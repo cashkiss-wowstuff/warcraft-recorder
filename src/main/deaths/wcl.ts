@@ -191,23 +191,26 @@ export function buildWclDeathLinks(args: {
   sortedEvents.forEach((event, index) => ordinalByEvent.set(event, index + 1));
 
   const sortedDeaths = [...deaths].sort((a, b) => a.timestamp - b.timestamp);
-  const usedEvents = new Set<WclDeathEvent>();
-  const links: Record<string, string> = {};
-
-  sortedDeaths.forEach((death, index) => {
-    const wantName = normalizeName(death.name);
-    const actor =
+  const actorFor = (name: string): WclActor | undefined => {
+    const wantName = normalizeName(name);
+    return (
       report.actors.find(
-        (a) => a.name.trim().toLowerCase() === death.name.trim().toLowerCase(),
-      ) ?? report.actors.find((a) => normalizeName(a.name) === wantName);
-    const expectedTs = fight.startTime + death.timestamp * 1000;
+        (a) => a.name.trim().toLowerCase() === name.trim().toLowerCase(),
+      ) ?? report.actors.find((a) => normalizeName(a.name) === wantName)
+    );
+  };
 
-    let matched: WclDeathEvent | undefined;
-    let bestDiff = Infinity;
+  // Pair deaths to WCL death events by closest timestamp first so an extra
+  // local death (e.g. a priest's Restitution) cannot take a real death's event.
+  const candidates: {
+    deathIndex: number;
+    event: WclDeathEvent;
+    diff: number;
+  }[] = [];
+  sortedDeaths.forEach((death, deathIndex) => {
+    const actor = actorFor(death.name);
+    const expectedTs = fight.startTime + death.timestamp * 1000;
     for (const event of sortedEvents) {
-      if (usedEvents.has(event)) {
-        continue;
-      }
       const ids = [event.targetID, event.sourceID].filter(
         (id): id is number => typeof id === 'number',
       );
@@ -216,13 +219,36 @@ export function buildWclDeathLinks(args: {
         continue;
       }
       const diff = Math.abs(event.timestamp - expectedTs);
-      if (diff <= DEATH_TIME_TOLERANCE_MS && diff < bestDiff) {
-        bestDiff = diff;
-        matched = event;
+      if (diff <= DEATH_TIME_TOLERANCE_MS) {
+        candidates.push({ deathIndex, event, diff });
       }
     }
-    if (matched) {
-      usedEvents.add(matched);
+  });
+  candidates.sort((a, b) => a.diff - b.diff);
+
+  const matchedEventByDeath = new Map<number, WclDeathEvent>();
+  const usedDeaths = new Set<number>();
+  const usedEvents = new Set<WclDeathEvent>();
+  for (const candidate of candidates) {
+    if (
+      usedDeaths.has(candidate.deathIndex) ||
+      usedEvents.has(candidate.event)
+    ) {
+      continue;
+    }
+    usedDeaths.add(candidate.deathIndex);
+    usedEvents.add(candidate.event);
+    matchedEventByDeath.set(candidate.deathIndex, candidate.event);
+  }
+
+  const links: Record<string, string> = {};
+  sortedDeaths.forEach((death, index) => {
+    const actor = actorFor(death.name);
+    const matched = matchedEventByDeath.get(index);
+    if (!matched && sortedEvents.length > 0) {
+      // This local death has no matching WCL death event; omit the link
+      // rather than pointing at the wrong death.
+      return;
     }
 
     const deathOrdinal = matched ? ordinalByEvent.get(matched) : index + 1;

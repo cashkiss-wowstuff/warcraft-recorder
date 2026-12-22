@@ -162,4 +162,38 @@ describe('Warcraft Logs report parsing and matching', () => {
       '#fight=1&type=deaths&source=5&death=2',
     );
   });
+
+  test('omits a local-only death instead of reusing another real death link', () => {
+    const report = makeReport();
+    const fight = report.fights[0];
+    const deaths = [
+      // Extra local death shortly before the real one (like a priest
+      // Restitution) that is within tolerance of the real death event.
+      { guid: 'Player-9a', name: 'Other', timestamp: 160.5 },
+      { guid: 'Player-9b', name: 'Other', timestamp: 162.0 },
+      { guid: 'Player-5', name: 'Normpabo', timestamp: 170.0 },
+    ];
+    const events = [
+      { timestamp: fight.startTime + 162_000, targetID: 9 },
+      { timestamp: fight.startTime + 170_000, targetID: 5 },
+    ];
+
+    const links = buildWclDeathLinks({
+      code: CODE,
+      report,
+      fight,
+      deaths,
+      events,
+    });
+
+    // The closest real death keeps its event even though the extra death is
+    // within tolerance of it too; the extra death gets no link.
+    expect(links[wclDeathKey(deaths[0])]).toBeUndefined();
+    expect(links[wclDeathKey(deaths[1])]).toBe(
+      `https://www.warcraftlogs.com/reports/${CODE}#fight=1&type=deaths&source=9&death=1`,
+    );
+    expect(links[wclDeathKey(deaths[2])]).toBe(
+      `https://www.warcraftlogs.com/reports/${CODE}#fight=1&type=deaths&source=5&death=2`,
+    );
+  });
 });
