@@ -566,62 +566,31 @@ function DeathRow({
               </span>
             </Tooltip>
           )}
-          <Tooltip
-            side="left"
-            delayDuration={150}
-            maxWidth={220}
-            interactiveTrigger
-            content={
-              <div>
-                <div className="font-semibold">Create clip</div>
-                <div className="mt-0.5 tabular-nums text-muted-foreground">
-                  {Math.round(clipDuration)}s · {CLIP_BEFORE_SEC}s before to{' '}
-                  {CLIP_AFTER_SEC}s after death
-                </div>
-              </div>
-            }
+          <button
+            type="button"
+            aria-label={`Create clip for ${death.name}'s death`}
+            className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClip(clipOffset, clipDuration);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
           >
+            <Scissors size={12} />
+          </button>
+          {wclUrl && (
             <button
               type="button"
-              aria-label={`Create clip for ${death.name}'s death`}
+              aria-label={`Open ${death.name}'s death on Warcraft Logs`}
               className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
               onClick={(e) => {
                 e.stopPropagation();
-                onClip(clipOffset, clipDuration);
+                window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
               }}
               onKeyDown={(e) => e.stopPropagation()}
             >
-              <Scissors size={12} />
+              <ExternalLink size={12} />
             </button>
-          </Tooltip>
-          {wclUrl && (
-            <Tooltip
-              side="left"
-              delayDuration={150}
-              maxWidth={220}
-              interactiveTrigger
-              content={
-                <div>
-                  <div className="font-semibold">Open in Warcraft Logs</div>
-                  <div className="mt-0.5 text-muted-foreground">
-                    Jump to this death on WCL.
-                  </div>
-                </div>
-              }
-            >
-              <button
-                type="button"
-                aria-label={`Open ${death.name}'s death on Warcraft Logs`}
-                className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
-                }}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <ExternalLink size={12} />
-              </button>
-            </Tooltip>
           )}
         </div>
       </div>
