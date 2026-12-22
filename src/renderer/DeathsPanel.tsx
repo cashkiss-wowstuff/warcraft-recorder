@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  HeartPulse,
   Link2,
   Scissors,
   TriangleAlert,
@@ -617,9 +616,8 @@ function DeathRow({
           )}
         </div>
         {hasHp && (
-          <span className="inline-flex shrink-0 items-center gap-1.5">
-            <HeartPulse size={11} className="text-muted-foreground" />
-            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+          <span className="inline-flex shrink-0 flex-col items-end gap-0.5">
+            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
               <span
                 className="block h-full rounded-full bg-error-text"
                 style={{
@@ -628,7 +626,7 @@ function DeathRow({
                 }}
               />
             </span>
-            <span className="whitespace-nowrap text-[10px] tabular-nums text-muted-foreground">
+            <span className="whitespace-nowrap text-[9px] leading-[11px] tabular-nums text-muted-foreground">
               <span className="text-foreground-lighter">
                 {formatNumber(death.hpBefore!)}
               </span>{' '}
