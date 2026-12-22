@@ -62,6 +62,8 @@ type AuraState = {
   sourceGuid: string;
   sourceName: string;
   auraType: string;
+  appliedAt: number;
+  removedAt?: number;
 };
 
 type CastState = { id: number; name: string; ts: number };
@@ -72,6 +74,8 @@ type PlayerState = {
   lastHp?: number;
   maxHp?: number;
   auras: Map<string, AuraState>;
+  /** Debuffs that were removed during the pull, kept for a lookback window. */
+  recentDebuffs: Map<string, AuraState>;
   casts: CastState[];
   /** Defensive casts kept for the whole pull, keyed by spell ID. */
   defCasts: Map<number, { name: string; times: number[] }>;
@@ -86,6 +90,7 @@ type DeathSnapshot = {
   hpBefore?: number;
   maxHp?: number;
   auras: AuraState[];
+  recentDebuffs: AuraState[];
   casts: CastState[];
   defCasts: Map<number, { name: string; times: number[] }>;
   bossPercent?: number;
@@ -220,6 +225,7 @@ export async function analyzePull(
         guid,
         name: shortName(fullName, guid),
         auras: new Map(),
+        recentDebuffs: new Map(),
         casts: [],
         defCasts: new Map(),
         recentDamage: [],
@@ -258,6 +264,7 @@ export async function analyzePull(
       hpBefore,
       maxHp: p.maxHp,
       auras: [...p.auras.values()],
+      recentDebuffs: [...p.recentDebuffs.values()],
       casts: [...p.casts],
       defCasts: new Map(
         [...p.defCasts].map(([id, v]) => [
@@ -349,9 +356,20 @@ export async function analyzePull(
       const auraType = parts[12] ?? '';
       const key = `${spellId}:${auraType}`;
       if (AURA_APPLY_EVENTS.has(ev)) {
-        if (!p.auras.has(key) || ev !== 'SPELL_AURA_REFRESH') {
+        const existing = p.auras.get(key);
+        p.recentDebuffs.delete(key);
+        if (!existing) {
           p.auras.set(key, {
             id: spellId,
+            name: unq(parts[10]),
+            sourceGuid: parts[1] ?? '',
+            sourceName: unq(parts[2]),
+            auraType,
+            appliedAt: ts,
+          });
+        } else if (ev !== 'SPELL_AURA_REFRESH') {
+          p.auras.set(key, {
+            ...existing,
             name: unq(parts[10]),
             sourceGuid: parts[1] ?? '',
             sourceName: unq(parts[2]),
@@ -364,7 +382,11 @@ export async function analyzePull(
           recordDeath(ts, dstGuid, unq(parts[6]));
         }
       } else {
+        const existing = p.auras.get(key);
         p.auras.delete(key);
+        if (existing && existing.auraType === 'DEBUFF') {
+          p.recentDebuffs.set(key, { ...existing, removedAt: ts });
+        }
       }
       continue;
     }
@@ -408,12 +430,18 @@ export async function analyzePull(
 
   const startMs = encStartMs ?? pullStartMs;
 
+  const secFromStart = (ts: number) =>
+    Math.round(((ts - startMs) / 1000) * 100) / 100;
+
   const toAuraFacts = (auras: AuraState[]): AuraFact[] =>
     auras.map((a) => ({
       id: a.id,
       name: a.name,
       sourceName: a.sourceName,
       selfApplied: a.sourceGuid.startsWith('Player-'),
+      appliedAt: secFromStart(a.appliedAt),
+      removedAt:
+        a.removedAt !== undefined ? secFromStart(a.removedAt) : undefined,
     }));
 
   const ordered = [...snapshots].sort((a, b) => a.tsMs - b.tsMs);
@@ -470,6 +498,19 @@ export async function analyzePull(
         at: Math.round(((c.ts - startMs) / 1000) * 100) / 100,
       }));
 
+    const isExternalDebuff = (a: AuraState) =>
+      a.auraType === 'DEBUFF' && !a.sourceGuid.startsWith('Player-');
+    const activeDebuffs = s.auras.filter(isExternalDebuff);
+    const recentDebuffs = s.recentDebuffs
+      .filter(
+        (a) =>
+          isExternalDebuff(a) &&
+          a.removedAt !== undefined &&
+          a.removedAt >= s.tsMs - 3000 &&
+          a.removedAt <= s.tsMs,
+      )
+      .sort((a, b) => (b.removedAt ?? 0) - (a.removedAt ?? 0));
+
     return {
       name: s.name,
       guid: s.guid,
@@ -487,11 +528,7 @@ export async function analyzePull(
           }
         : undefined,
       defensiveOptions,
-      debuffs: toAuraFacts(
-        s.auras.filter(
-          (a) => a.auraType === 'DEBUFF' && !a.sourceGuid.startsWith('Player-'),
-        ),
-      ),
+      debuffs: toAuraFacts([...activeDebuffs, ...recentDebuffs]),
       nearbyDeaths: ordered
         .filter((o) => o.guid !== s.guid && Math.abs(o.tsMs - s.tsMs) <= 3000)
         .map((o) => ({

@@ -13,7 +13,7 @@ import {
   SceneItem,
 } from './types';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, WclState } from './deaths/types';
+import type { PullAnnotations, SpellInfo, WclState } from './deaths/types';
 
 export type Channels =
   | 'window'
@@ -35,6 +35,7 @@ export type Channels =
   | 'getNextKeyPress'
   | 'clip'
   | 'deaths:analyze'
+  | 'deaths:spellInfo'
   | 'deaths:wcl'
   | 'deaths:wclSetReport'
   | 'deaths:wclSetCredentials'
@@ -284,6 +285,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     getDeaths(video: RendererVideo): Promise<PullAnnotations> {
       return ipcRenderer.invoke('deaths:analyze', video);
+    },
+
+    getSpellInfo(ids: number[]): Promise<Record<string, SpellInfo>> {
+      return ipcRenderer.invoke('deaths:spellInfo', ids);
     },
 
     getWcl(video: RendererVideo): Promise<WclState> {

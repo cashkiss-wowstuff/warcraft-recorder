@@ -23,7 +23,12 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
-import type { DeathFacts, PullAnnotations, WclState } from 'main/deaths/types';
+import type {
+  DeathFacts,
+  PullAnnotations,
+  SpellInfo,
+  WclState,
+} from 'main/deaths/types';
 import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
@@ -163,6 +168,11 @@ function groupDeaths(deaths: DeathFacts[]): DeathGroup[] {
   });
 }
 
+function formatAgo(seconds: number): string {
+  const s = Math.max(0, seconds);
+  return s >= 10 ? `${Math.round(s)}s` : `${s.toFixed(1)}s`;
+}
+
 function FactRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -172,16 +182,92 @@ function FactRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function DebuffChip({
+  debuff,
+  deathTimestamp,
+  spellInfo,
+  spellInfoLoading,
+}: {
+  debuff: DeathFacts['debuffs'][number];
+  deathTimestamp: number;
+  spellInfo?: SpellInfo;
+  spellInfoLoading: boolean;
+}) {
+  const expired = debuff.removedAt !== undefined;
+  const appliedBefore =
+    debuff.appliedAt !== undefined
+      ? deathTimestamp - debuff.appliedAt
+      : undefined;
+  const endedBefore = expired ? deathTimestamp - debuff.removedAt! : undefined;
+  const description = spellInfo?.description;
+
+  return (
+    <Tooltip
+      side="left"
+      delayDuration={150}
+      maxWidth={280}
+      content={
+        <div>
+          <div className="font-semibold">{spellInfo?.name || debuff.name}</div>
+          {debuff.sourceName && (
+            <div className="mt-0.5 text-muted-foreground">
+              From {debuff.sourceName}
+            </div>
+          )}
+          {description ? (
+            <div className="mt-1 whitespace-pre-line leading-4">
+              {description}
+            </div>
+          ) : (
+            <div className="mt-1 text-muted-foreground">
+              {spellInfoLoading
+                ? 'Loading description…'
+                : 'No description available.'}
+            </div>
+          )}
+          <div className="mt-1 text-muted-foreground">
+            <div>
+              {expired
+                ? `Ended ${formatAgo(endedBefore!)} before death`
+                : 'Active at death'}
+            </div>
+            {appliedBefore !== undefined && (
+              <div>Applied {formatAgo(appliedBefore)} before death</div>
+            )}
+          </div>
+        </div>
+      }
+    >
+      <span
+        tabIndex={0}
+        aria-label={`${debuff.name} debuff details`}
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex max-w-full items-center rounded px-1.5 py-px text-[10px] leading-4 outline-none focus-visible:ring-1 focus-visible:ring-primary ${
+          expired
+            ? 'border border-dashed border-border bg-transparent text-foreground-lighter'
+            : 'bg-card text-card-foreground'
+        }`}
+      >
+        <span className="truncate">{debuff.name}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
 function DeathRow({
   death,
   videoDuration,
   wclUrl,
+  spellInfos,
+  spellInfoLoading,
   onSeek,
   onClip,
 }: {
   death: DeathFacts;
   videoDuration: number;
   wclUrl?: string;
+  spellInfos: Record<string, SpellInfo>;
+  spellInfoLoading: boolean;
   onSeek: (seconds: number) => void;
   onClip: (offset: number, duration: number) => void;
 }) {
@@ -356,12 +442,13 @@ function DeathRow({
           <FactRow label="Debuffs">
             <div className="flex flex-wrap items-center gap-1">
               {death.debuffs.map((a, idx) => (
-                <span
-                  key={`${a.id}-${a.sourceName}-${idx}`}
-                  className="inline-flex max-w-full items-center rounded bg-card px-1.5 py-px text-[10px] leading-4 text-card-foreground"
-                >
-                  <span className="truncate">{a.name}</span>
-                </span>
+                <DebuffChip
+                  key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+                  debuff={a}
+                  deathTimestamp={death.timestamp}
+                  spellInfo={spellInfos[String(a.id)]}
+                  spellInfoLoading={spellInfoLoading}
+                />
               ))}
             </div>
           </FactRow>
@@ -415,6 +502,10 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   }>();
   const [ownSeek, setOwnSeek] = useState<{ key: string; index: number }>();
   const [jumpTick, setJumpTick] = useState(0);
+  const [spellInfoResult, setSpellInfoResult] = useState<{
+    key: string;
+    spells: Record<string, SpellInfo>;
+  }>();
   const [wclResult, setWclResult] = useState<{
     key: string;
     state?: WclState;
@@ -469,6 +560,52 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   const annotations = isCurrent ? result?.annotations : undefined;
   const error = isCurrent ? result?.error : undefined;
   const loading = !!video?.encounterID && !!video.start && !isCurrent;
+
+  // Fetch plain-text descriptions for the debuffs in this pull once.
+  useEffect(() => {
+    let cancelled = false;
+    if (
+      !requestKey ||
+      !result ||
+      result.key !== requestKey ||
+      result.error ||
+      !result.annotations
+    ) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const ids = [
+      ...new Set(
+        result.annotations.deaths.flatMap((d) => d.debuffs.map((a) => a.id)),
+      ),
+    ].filter((id) => id > 0);
+    if (ids.length === 0) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    window.electron.ipcRenderer
+      .getSpellInfo(ids)
+      .then((spells) => {
+        if (!cancelled) {
+          setSpellInfoResult({ key: requestKey, spells });
+        }
+      })
+      .catch((err) => {
+        console.warn('[Deaths] Could not load spell descriptions:', err);
+        if (!cancelled) {
+          setSpellInfoResult({ key: requestKey, spells: {} });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, result]);
+
+  const spellInfos =
+    spellInfoResult?.key === requestKey ? spellInfoResult.spells : {};
+  const spellInfoLoading = spellInfoResult?.key !== requestKey;
 
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
@@ -925,6 +1062,8 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                     death={death}
                     videoDuration={video.duration}
                     wclUrl={wclLinks[`${death.guid}|${death.timestamp}`]}
+                    spellInfos={spellInfos}
+                    spellInfoLoading={spellInfoLoading}
                     onSeek={onSeek}
                     onClip={onClip}
                   />

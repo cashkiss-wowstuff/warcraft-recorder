@@ -10,7 +10,7 @@ import { app } from 'electron';
 import type { RendererVideo } from '../types';
 import type { PullAnnotations } from './types';
 
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 
 type CachedEntry = {
   version: number;

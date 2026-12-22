@@ -28,6 +28,19 @@ export type AuraFact = {
   sourceName: string;
   /** True when the source is the player themself. */
   selfApplied: boolean;
+  /** Seconds from encounter start when this aura was applied. */
+  appliedAt?: number;
+  /**
+   * Seconds from encounter start when this aura ended. Present for debuffs
+   * that dropped shortly before death (kept for a short lookback window).
+   */
+  removedAt?: number;
+};
+
+export type SpellInfo = {
+  id: number;
+  name: string;
+  description: string;
 };
 
 export type DeathFacts = {
@@ -49,7 +62,10 @@ export type DeathFacts = {
    * moment of death. Empty when the spec is unknown.
    */
   defensiveOptions: DefensiveOption[];
-  /** Active debuffs on the player at death, excluding player-sourced ones. */
+  /**
+   * Debuffs on the player at death (excluding player-sourced ones), plus
+   * debuffs that ended within the last 3s before death.
+   */
   debuffs: AuraFact[];
   /** Other player deaths within +-3s of this one. */
   nearbyDeaths: { name: string; delta: number }[];

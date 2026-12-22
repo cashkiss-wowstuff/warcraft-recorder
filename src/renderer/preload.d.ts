@@ -9,7 +9,7 @@ import {
 } from 'main/types';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, WclState } from 'main/deaths/types';
+import type { PullAnnotations, SpellInfo, WclState } from 'main/deaths/types';
 
 declare global {
   interface Window {
@@ -104,6 +104,7 @@ declare global {
 
         clipVideo(video: RendererVideo, offset: number, duration: number): void;
         getDeaths(video: RendererVideo): Promise<PullAnnotations>;
+        getSpellInfo(ids: number[]): Promise<Record<string, SpellInfo>>;
         getWcl(video: RendererVideo): Promise<WclState>;
         setWclReport(video: RendererVideo, url: string): Promise<WclState>;
         setWclCredentials(

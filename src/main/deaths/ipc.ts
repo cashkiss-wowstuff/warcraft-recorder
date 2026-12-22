@@ -8,6 +8,7 @@ import type { RendererVideo } from '../types';
 import { readDeathCache, writeDeathCache } from './cache';
 import { analyzePull } from './engine';
 import { findLogFileForPull } from './logFile';
+import { getSpellInfos } from './spellInfoStore';
 import type { PullAnnotations, WclState } from './types';
 import {
   buildWclDeathLinks,
@@ -211,6 +212,15 @@ export function registerDeathsIpc(cfg: IConfigService): void {
     } catch (err) {
       console.error('[Deaths] Analysis failed:', err);
       return emptyResult(err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  ipcMain.handle('deaths:spellInfo', async (_event, ids: number[]) => {
+    try {
+      return await getSpellInfos(Array.isArray(ids) ? ids : []);
+    } catch (err) {
+      console.warn('[Deaths] Spell info lookup failed:', err);
+      return {};
     }
   });
 
