@@ -18,6 +18,10 @@ export type KillingBlow = {
   at: number;
 };
 
+import type { DefensiveOption } from './defensives';
+
+export type { DefensiveOption };
+
 export type AuraFact = {
   id: number;
   name: string;
@@ -40,6 +44,11 @@ export type DeathFacts = {
   defensives: AuraFact[];
   /** Last defensive cast by the player before death, if any. */
   lastDefensiveCast?: { name: string; at: number; beforeDeath: number };
+  /**
+   * Each known defensive ability for the player's spec with its state at the
+   * moment of death. Empty when the spec is unknown.
+   */
+  defensiveOptions: DefensiveOption[];
   /** Active debuffs on the player at death, excluding player-sourced ones. */
   debuffs: AuraFact[];
   /** Other player deaths within +-3s of this one. */

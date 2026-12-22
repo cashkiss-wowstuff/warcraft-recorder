@@ -51,6 +51,16 @@ async function analyzeVideo(
   const ownPlayerName = baseName(video.player?._name);
   const ownPlayerGuid = video.player?._GUID;
 
+  const specByGuid: Record<string, number> = {};
+  for (const combatant of video.combatants ?? []) {
+    if (combatant._GUID && combatant._specID && combatant._specID > 0) {
+      specByGuid[combatant._GUID] = combatant._specID;
+    }
+  }
+  if (video.player?._GUID && video.player._specID && video.player._specID > 0) {
+    specByGuid[video.player._GUID] = video.player._specID;
+  }
+
   const annotations: PullAnnotations = await analyzePull({
     logFile,
     pullStartMs: video.start,
@@ -59,6 +69,7 @@ async function analyzeVideo(
     encounterName: video.encounterName,
     ownPlayerName,
     ownPlayerGuid,
+    specByGuid,
   });
 
   if (!annotations.error) {

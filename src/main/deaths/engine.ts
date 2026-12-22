@@ -9,7 +9,11 @@
  * No Electron imports so it can be unit-tested and reused by a CLI.
  */
 
-import { isDefensiveSpell } from './defensives';
+import {
+  defensiveAbilitiesForSpec,
+  defensiveOptionsAt,
+  isDefensiveSpell,
+} from './defensives';
 import {
   findOffsetAtOrAfter,
   parseLogTimestamp,
@@ -32,6 +36,8 @@ export type AnalyzePullArgs = {
   encounterName?: string;
   ownPlayerName?: string;
   ownPlayerGuid?: string;
+  /** Spec ID per player GUID (from WCR's combatant list). */
+  specByGuid?: Record<string, number>;
   /** WCR JSON deaths, used only as a fallback when the log has none. */
   deaths?: { name: string; timestamp: number }[];
 };
@@ -67,6 +73,8 @@ type PlayerState = {
   maxHp?: number;
   auras: Map<string, AuraState>;
   casts: CastState[];
+  /** Defensive casts kept for the whole pull, keyed by spell ID. */
+  defCasts: Map<number, { name: string; times: number[] }>;
   recentDamage: DamageEvent[];
 };
 
@@ -79,6 +87,7 @@ type DeathSnapshot = {
   maxHp?: number;
   auras: AuraState[];
   casts: CastState[];
+  defCasts: Map<number, { name: string; times: number[] }>;
   bossPercent?: number;
 };
 
@@ -212,6 +221,7 @@ export async function analyzePull(
         name: shortName(fullName, guid),
         auras: new Map(),
         casts: [],
+        defCasts: new Map(),
         recentDamage: [],
       };
       players.set(guid, p);
@@ -249,6 +259,12 @@ export async function analyzePull(
       maxHp: p.maxHp,
       auras: [...p.auras.values()],
       casts: [...p.casts],
+      defCasts: new Map(
+        [...p.defCasts].map(([id, v]) => [
+          id,
+          { name: v.name, times: [...v.times] },
+        ]),
+      ),
       bossPercent:
         boss && boss.maxHp > 0 ? (boss.lastHp / boss.maxHp) * 100 : undefined,
     });
@@ -359,9 +375,19 @@ export async function analyzePull(
         continue;
       }
       const p = getPlayer(srcGuid, unq(parts[2]));
-      p.casts.push({ id: num(parts[9]), name: unq(parts[10]), ts });
+      const spellId = num(parts[9]);
+      const spellName = unq(parts[10]);
+      p.casts.push({ id: spellId, name: spellName, ts });
       if (p.casts.length > MAX_CASTS_KEPT) {
         p.casts.shift();
+      }
+      if (isDefensiveSpell(spellId)) {
+        const existing = p.defCasts.get(spellId);
+        if (existing) {
+          existing.times.push(ts);
+        } else {
+          p.defCasts.set(spellId, { name: spellName, times: [ts] });
+        }
       }
       continue;
     }
@@ -414,8 +440,28 @@ export async function analyzePull(
       };
     }
 
-    const defensiveCasts = s.casts.filter((c) => isDefensiveSpell(c.id));
-    const lastDef = defensiveCasts[defensiveCasts.length - 1];
+    let lastDef: { name: string; ts: number } | undefined;
+    for (const entry of s.defCasts.values()) {
+      for (const t of entry.times) {
+        if (t < startMs || t > s.tsMs) {
+          continue;
+        }
+        if (!lastDef || t > lastDef.ts) {
+          lastDef = { name: entry.name, ts: t };
+        }
+      }
+    }
+
+    const activeAuraIds = new Set(
+      s.auras.filter((a) => isDefensiveSpell(a.id)).map((a) => a.id),
+    );
+    const defensiveOptions = defensiveOptionsAt(
+      defensiveAbilitiesForSpec(args.specByGuid?.[s.guid]),
+      activeAuraIds,
+      s.defCasts,
+      startMs,
+      s.tsMs,
+    );
 
     const castsLast15s = s.casts
       .filter((c) => c.ts >= s.tsMs - 15_000)
@@ -440,6 +486,7 @@ export async function analyzePull(
             beforeDeath: Math.round(((s.tsMs - lastDef.ts) / 1000) * 100) / 100,
           }
         : undefined,
+      defensiveOptions,
       debuffs: toAuraFacts(
         s.auras.filter(
           (a) => a.auraType === 'DEBUFF' && !a.sourceGuid.startsWith('Player-'),

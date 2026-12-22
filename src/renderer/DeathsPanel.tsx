@@ -1,21 +1,32 @@
 /**
  * Deaths panel shown alongside the video player.
  *
- * Each death is laid out as an incident record: who died and when, the blow
- * that killed them, health before it landed, defensive and debuff status at
- * the moment of death, plus a clip action and any cascade deaths. Clicking a
- * record seeks the player to the death.
+ * Deaths are grouped into incident clusters when the same ability kills
+ * several players close together in time. Each death is a compact record:
+ * who and when, the killing blow, a slim health bar (details on hover),
+ * defensive / debuff status at death, and a clip action. Clicking a record
+ * seeks the player to the death.
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Play, Scissors, Shield, TriangleAlert } from 'lucide-react';
+import {
+  HeartPulse,
+  Play,
+  Scissors,
+  Shield,
+  TriangleAlert,
+} from 'lucide-react';
 import type { RendererVideo } from 'main/types';
 import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
+import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
 export const VIDEO_SYNC_OFFSET_SEC = 2;
 export const CLIP_BEFORE_SEC = 20;
 export const CLIP_AFTER_SEC = 4;
+
+/** Max gap (seconds) between consecutive same-cause deaths in one cluster. */
+const GROUP_WINDOW_SEC = 8;
 
 interface IProps {
   video?: RendererVideo;
@@ -24,6 +35,13 @@ interface IProps {
   /** Ask WCR to clip the video. */
   onClip: (offset: number, duration: number) => void;
 }
+
+type DeathGroup = {
+  key: string;
+  deaths: DeathFacts[];
+  /** Whole-second span from first to last death in the cluster. */
+  spanSec: number;
+};
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -39,6 +57,75 @@ function formatNumber(n: number): string {
     return `${(n / 1_000).toFixed(1)}K`;
   }
   return `${Math.round(n)}`;
+}
+
+function formatCooldown(seconds: number | undefined): string {
+  const s = Math.max(0, Math.round(seconds ?? 0));
+  if (s < 60) {
+    return `${s}s`;
+  }
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r === 0 ? `${m}m` : `${m}m ${r}s`;
+}
+
+function causeKey(death: DeathFacts): string {
+  if (!death.killingBlow) {
+    return 'none';
+  }
+  return death.killingBlow.abilityId
+    ? `spell:${death.killingBlow.abilityId}`
+    : `name:${death.killingBlow.abilityName}`;
+}
+
+/**
+ * Group deaths killed by the same ability within a short window, so a raid
+ * collapse reads as one incident instead of N unrelated rows. Groups holding
+ * the local player's death are ordered first.
+ */
+function groupDeaths(deaths: DeathFacts[]): DeathGroup[] {
+  const chronological = [...deaths].sort((a, b) => a.timestamp - b.timestamp);
+  const buckets: DeathFacts[][] = [];
+
+  for (const death of chronological) {
+    const current = buckets[buckets.length - 1];
+    if (current) {
+      const prev = current[current.length - 1];
+      const gap = death.timestamp - prev.timestamp;
+      if (gap <= GROUP_WINDOW_SEC && causeKey(death) === causeKey(prev)) {
+        current.push(death);
+        continue;
+      }
+    }
+    buckets.push([death]);
+  }
+
+  return buckets
+    .map((bucket, idx) => {
+      const sorted = [...bucket].sort((a, b) => {
+        if (a.isOwn !== b.isOwn) {
+          return a.isOwn ? -1 : 1;
+        }
+        return a.timestamp - b.timestamp;
+      });
+      const times = bucket.map((d) => d.timestamp);
+      const start = Math.min(...times);
+      const end = Math.max(...times);
+      return {
+        key: `${bucket[0].guid}-${start}-${idx}`,
+        deaths: sorted,
+        start,
+        spanSec: Math.max(1, Math.round(end - start)),
+      };
+    })
+    .sort((a, b) => {
+      const ownA = a.deaths.some((d) => d.isOwn) ? 0 : 1;
+      const ownB = b.deaths.some((d) => d.isOwn) ? 0 : 1;
+      if (ownA !== ownB) {
+        return ownA - ownB;
+      }
+      return a.start - b.start;
+    });
 }
 
 function FactRow({ label, children }: { label: string; children: ReactNode }) {
@@ -69,16 +156,18 @@ function DeathRow({
   );
 
   const kb = death.killingBlow;
-  const cascadeCount = death.nearbyDeaths.length;
-  const cascadeTitle = death.nearbyDeaths
-    .map((n) => `${n.name} ${n.delta > 0 ? '+' : ''}${n.delta.toFixed(1)}s`)
-    .join(', ');
-
   const hasHp =
     death.hpBefore !== undefined &&
     death.maxHp !== undefined &&
     death.maxHp > 0;
   const hpPct = hasHp ? (death.hpBefore! / death.maxHp!) * 100 : 0;
+  const hpDetail = hasHp
+    ? `${formatNumber(death.hpBefore!)} of ${formatNumber(death.maxHp!)} (${hpPct.toFixed(1)}%)`
+    : '';
+
+  const defOptions = death.defensiveOptions ?? [];
+  const readyDefs = defOptions.filter((o) => o.state === 'available');
+  const coolingDefs = defOptions.filter((o) => o.state === 'cooldown');
 
   return (
     <div
@@ -95,7 +184,7 @@ function DeathRow({
           onSeek(videoTime);
         }
       }}
-      className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+      className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
         death.isOwn
           ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-4'
           : 'px-4'
@@ -114,10 +203,37 @@ function DeathRow({
             You
           </span>
         )}
-        {death.bossPercent !== undefined && (
-          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            Boss {Math.round(death.bossPercent)}%
-          </span>
+        {hasHp && (
+          <Tooltip
+            side="left"
+            delayDuration={150}
+            maxWidth={200}
+            content={
+              <div>
+                <div className="font-semibold">
+                  Health before the killing blow
+                </div>
+                <div className="mt-0.5 tabular-nums">{hpDetail}</div>
+              </div>
+            }
+          >
+            <span
+              tabIndex={0}
+              aria-label={`Health before death: ${hpDetail}`}
+              className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            >
+              <HeartPulse size={11} className="text-muted-foreground" />
+              <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+                <span
+                  className="block h-full rounded-full bg-error-text"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, hpPct))}%`,
+                    minWidth: death.hpBefore! > 0 ? 2 : 0,
+                  }}
+                />
+              </span>
+            </span>
+          </Tooltip>
         )}
       </div>
 
@@ -140,31 +256,6 @@ function DeathRow({
       )}
 
       <dl className="mt-2 grid grid-cols-[56px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-[11px] leading-4">
-        {hasHp && (
-          <FactRow label="Health">
-            <div className="flex items-center gap-2">
-              <div className="h-1.5 min-w-[32px] flex-1 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-error-text"
-                  style={{
-                    width: `${Math.min(100, hpPct)}%`,
-                    minWidth: death.hpBefore! > 0 ? '2px' : 0,
-                  }}
-                />
-              </div>
-              <span className="shrink-0 whitespace-nowrap tabular-nums">
-                <span className="text-popover-foreground">
-                  {formatNumber(death.hpBefore!)}
-                </span>
-                <span className="text-muted-foreground">
-                  {' '}
-                  / {formatNumber(death.maxHp!)} ({hpPct.toFixed(1)}%)
-                </span>
-              </span>
-            </div>
-          </FactRow>
-        )}
-
         <FactRow label="Defenses">
           {death.defensives.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1">
@@ -184,7 +275,25 @@ function DeathRow({
               None active
             </span>
           )}
-          {death.lastDefensiveCast && (
+          {readyDefs.length > 0 && (
+            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+              Ready:{' '}
+              <span className="text-foreground-lighter">
+                {readyDefs.map((o) => o.name).join(', ')}
+              </span>
+            </div>
+          )}
+          {coolingDefs.length > 0 && (
+            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+              On cooldown:{' '}
+              <span className="text-foreground-lighter">
+                {coolingDefs
+                  .map((o) => `${o.name} (${formatCooldown(o.remainingSec)})`)
+                  .join(', ')}
+              </span>
+            </div>
+          )}
+          {defOptions.length === 0 && death.lastDefensiveCast && (
             <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
               Last cast: {death.lastDefensiveCast.name},{' '}
               {Math.round(death.lastDefensiveCast.beforeDeath)}s before
@@ -208,7 +317,7 @@ function DeathRow({
         )}
       </dl>
 
-      <div className="mt-2.5 flex items-center justify-between gap-2">
+      <div className="mt-2.5 flex items-center gap-2">
         <button
           type="button"
           className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
@@ -222,14 +331,6 @@ function DeathRow({
           <Scissors size={11} />
           Clip {Math.round(clipDuration)}s
         </button>
-        {cascadeCount > 0 && (
-          <span
-            className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
-            title={cascadeTitle}
-          >
-            +{cascadeCount} {cascadeCount === 1 ? 'other' : 'others'} within 3s
-          </span>
-        )}
       </div>
     </div>
   );
@@ -285,15 +386,8 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   const error = isCurrent ? result?.error : undefined;
   const loading = !!video?.encounterID && !!video.start && !isCurrent;
 
-  const deaths = useMemo(() => {
-    const list = annotations?.deaths ?? [];
-    return [...list].sort((a, b) => {
-      if (a.isOwn !== b.isOwn) {
-        return a.isOwn ? -1 : 1;
-      }
-      return a.timestamp - b.timestamp;
-    });
-  }, [annotations]);
+  const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
+  const groups = useMemo(() => groupDeaths(deaths), [deaths]);
 
   if (!video) {
     return null;
@@ -360,15 +454,40 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
             No deaths in this pull.
           </div>
         )}
-        {deaths.map((death, idx) => (
-          <DeathRow
-            key={`${death.guid}-${death.timestamp}-${idx}`}
-            death={death}
-            videoDuration={video.duration}
-            onSeek={onSeek}
-            onClip={onClip}
-          />
-        ))}
+        {groups.map((group) => {
+          const causeName =
+            group.deaths[0].killingBlow?.abilityName ?? 'No killing blow';
+          const grouped = group.deaths.length > 1;
+          return (
+            <section
+              key={group.key}
+              className="border-b border-border last:border-b-0"
+            >
+              {grouped && (
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-card/40 px-4 py-1.5">
+                  <span
+                    className="truncate text-[11px] font-semibold text-foreground-lighter"
+                    title={causeName}
+                  >
+                    {causeName}
+                  </span>
+                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                    {group.deaths.length} deaths in {group.spanSec}s
+                  </span>
+                </div>
+              )}
+              {group.deaths.map((death, idx) => (
+                <DeathRow
+                  key={`${death.guid}-${death.timestamp}-${idx}`}
+                  death={death}
+                  videoDuration={video.duration}
+                  onSeek={onSeek}
+                  onClip={onClip}
+                />
+              ))}
+            </section>
+          );
+        })}
       </div>
     </div>
   );

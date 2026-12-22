@@ -24,6 +24,7 @@ describeIfLogs('death engine on local combat logs', () => {
       encounterId: 3470,
       ownPlayerName: 'Normpabo',
       ownPlayerGuid: 'Player-162-0C22CD6D',
+      specByGuid: { 'Player-162-0C22CD6D': 254 },
     });
 
     console.log(
@@ -54,6 +55,10 @@ describeIfLogs('death engine on local combat logs', () => {
     expect(own!.hpBefore).toBeGreaterThan(0);
     expect(own!.maxHp).toBe(1052172);
     expect(own!.nearbyDeaths.length).toBeGreaterThanOrEqual(5);
+    expect(own!.defensiveOptions.length).toBeGreaterThan(0);
+    expect(
+      own!.defensiveOptions.some((o) => o.name === 'Aspect of the Turtle'),
+    ).toBe(true);
   });
 
   test("Kith'ix Mythic wipe: own death", async () => {
@@ -69,6 +74,7 @@ describeIfLogs('death engine on local combat logs', () => {
       encounterId: 3513,
       ownPlayerName: 'Normw',
       ownPlayerGuid: 'Player-162-0C0B93A9',
+      specByGuid: { 'Player-162-0C0B93A9': 266 },
     });
 
     console.log(
@@ -92,5 +98,10 @@ describeIfLogs('death engine on local combat logs', () => {
     expect(own!.timestamp).toBeGreaterThan(235);
     expect(own!.timestamp).toBeLessThan(241);
     expect(own!.killingBlow).toBeTruthy();
+    expect(own!.defensiveOptions.length).toBeGreaterThan(0);
+    const darkPact = own!.defensiveOptions.find((o) => o.name === 'Dark Pact');
+    expect(darkPact).toBeTruthy();
+    expect(darkPact!.state).toBe('cooldown');
+    expect(darkPact!.remainingSec).toBeGreaterThan(0);
   });
 });
