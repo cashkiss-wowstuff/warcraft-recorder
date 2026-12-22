@@ -520,7 +520,7 @@ function DeathRow({
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
               {death.name}
             </span>
@@ -529,7 +529,16 @@ function DeathRow({
                 You
               </span>
             )}
-            <span className="shrink-0 text-[10px] leading-5 text-muted-foreground">
+            <span
+              className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+              title="Time of death in video"
+            >
+              {formatClock(videoTime)}
+            </span>
+          </div>
+
+          <div className="mt-0.5 flex min-w-0 items-center gap-1">
+            <span className="shrink-0 text-[10px] leading-[18px] text-muted-foreground">
               killed by
             </span>
             {kb ? (
@@ -541,6 +550,12 @@ function DeathRow({
                   <div>
                     <div className="font-semibold">
                       {kbSpellInfo?.name || kb.abilityName}
+                    </div>
+                    <div className="mt-0.5 tabular-nums">
+                      Damage:{' '}
+                      <span className="font-semibold">
+                        {formatNumber(kb.amount)}
+                      </span>
                     </div>
                     {kbSpellInfo?.description ? (
                       <div className="mt-1 whitespace-pre-line leading-4">
@@ -559,27 +574,18 @@ function DeathRow({
                 <span
                   tabIndex={0}
                   aria-label={`${kb.abilityName}: killing blow details`}
-                  className="inline-flex min-w-0 items-baseline gap-1 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                  className="inline-flex min-w-0 items-baseline rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
                 >
                   <span className="truncate font-medium text-popover-foreground">
                     {kb.abilityName}
                   </span>
-                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-foreground-lighter">
-                    {formatNumber(kb.amount)}
-                  </span>
                 </span>
               </Tooltip>
             ) : (
-              <span className="truncate text-[11px] italic text-muted-foreground">
+              <span className="truncate text-[11px] italic leading-[18px] text-muted-foreground">
                 unknown
               </span>
             )}
-            <span
-              className="shrink-0 text-[9px] tabular-nums text-muted-foreground"
-              title="Time of death in video"
-            >
-              {formatClock(videoTime)}
-            </span>
           </div>
 
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
