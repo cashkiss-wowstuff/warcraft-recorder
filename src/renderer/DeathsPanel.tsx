@@ -520,15 +520,9 @@ function DeathRow({
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-0.5">
             <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
               {death.name}
-            </span>
-            <span
-              className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
-              title="Time of death in video"
-            >
-              {formatClock(videoTime)}
             </span>
             {death.isOwn && (
               <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
@@ -536,7 +530,7 @@ function DeathRow({
               </span>
             )}
             <span className="shrink-0 text-[10px] leading-5 text-muted-foreground">
-              ·
+              killed by
             </span>
             {kb ? (
               <Tooltip
@@ -570,16 +564,22 @@ function DeathRow({
                   <span className="truncate font-medium text-popover-foreground">
                     {kb.abilityName}
                   </span>
-                  <span className="shrink-0 text-[11px] font-medium tabular-nums text-foreground-lighter">
+                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-foreground-lighter">
                     {formatNumber(kb.amount)}
                   </span>
                 </span>
               </Tooltip>
             ) : (
               <span className="truncate text-[11px] italic text-muted-foreground">
-                No killing blow recorded
+                unknown
               </span>
             )}
+            <span
+              className="shrink-0 text-[9px] tabular-nums text-muted-foreground"
+              title="Time of death in video"
+            >
+              {formatClock(videoTime)}
+            </span>
           </div>
 
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
@@ -620,11 +620,11 @@ function DeathRow({
                 }}
               />
             </span>
-            <span className="whitespace-nowrap text-[9px] leading-[11px] tabular-nums text-muted-foreground">
-              <span className="text-foreground-lighter">
+            <span className="flex flex-col items-end text-[9px] leading-[11px] tabular-nums text-muted-foreground">
+              <span className="whitespace-nowrap text-foreground-lighter">
                 {formatNumber(death.hpBefore!)}
-              </span>{' '}
-              · {hpPctRounded}%
+              </span>
+              <span className="whitespace-nowrap">{hpPctRounded}%</span>
             </span>
           </span>
         )}
