@@ -585,7 +585,7 @@ function DeathRow({
             )}
           </div>
 
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1">
+          <div className="mt-4 flex min-w-0 flex-wrap items-center gap-1">
             <DefensiveIcons
               items={defensiveItems}
               spellInfos={spellInfos}
