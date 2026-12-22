@@ -192,7 +192,7 @@ const DEFENSIVE_STATE_ORDER: Record<DefensiveState, number> = {
 };
 
 const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
-  active: 'border-success ring-1 ring-success/70',
+  active: 'border-success bg-success/20 ring-2 ring-success',
   available: 'border-border',
   cooldown: 'border-border/40',
 };
@@ -228,6 +228,8 @@ function DefensiveIcon({
   item: DefensiveDisplay;
   spellInfo?: SpellInfo;
 }) {
+  const active = item.state === 'active';
+
   return (
     <Tooltip
       side="left"
@@ -251,7 +253,17 @@ function DefensiveIcon({
         tabIndex={0}
         aria-label={defensiveAriaLabel(item)}
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border bg-card outline-none focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
+        style={
+          active
+            ? {
+                boxShadow:
+                  '0 0 0 1px hsl(var(--success)), 0 0 10px 2px hsla(var(--success), 0.65)',
+              }
+            : undefined
+        }
+        className={`inline-flex ${
+          active ? 'h-6 w-6 border-2' : 'h-5 w-5 border'
+        } shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-card outline-none focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
       >
         {spellInfo?.icon ? (
           <img
