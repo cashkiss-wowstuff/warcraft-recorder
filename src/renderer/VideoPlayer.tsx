@@ -1528,7 +1528,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
 
       <DeathsPanel
         video={primaryVideo}
-        onSeek={(seconds) => seekAllPlayers(seconds)}
+        onSeek={(seconds) => {
+          seekAllPlayers(seconds);
+          setPlaying(true);
+        }}
         onClip={(offset, duration) => {
           if (primaryVideo) {
             ipc.clipVideo(primaryVideo, offset, duration);

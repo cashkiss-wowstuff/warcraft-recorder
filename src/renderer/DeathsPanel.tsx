@@ -6,7 +6,7 @@
  * collapsible incident header. Each death is a compact record:
  * who and when, the killing blow, a slim health bar (details on hover),
  * defensive / debuff status at death, and a clip action. Clicking a record
- * seeks the player to the death.
+ * plays from a few seconds before the death so the lead-up context shows.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -28,13 +28,15 @@ import { Tooltip } from './components/Tooltip/Tooltip';
 export const VIDEO_SYNC_OFFSET_SEC = 2;
 export const CLIP_BEFORE_SEC = 20;
 export const CLIP_AFTER_SEC = 4;
+/** Lead-in before a chosen death so playback shows what led up to it. */
+export const SEEK_BEFORE_SEC = 5;
 
 /** Max gap (seconds) between consecutive deaths in one incident cluster. */
 const EVENT_GAP_SEC = 3;
 
 interface IProps {
   video?: RendererVideo;
-  /** Seek the video player to an absolute video time in seconds. */
+  /** Seek the video player to an absolute video time in seconds and play. */
   onSeek: (seconds: number) => void;
   /** Ask WCR to clip the video. */
   onClip: (offset: number, duration: number) => void;
@@ -160,6 +162,7 @@ function DeathRow({
   onClip: (offset: number, duration: number) => void;
 }) {
   const videoTime = death.timestamp + VIDEO_SYNC_OFFSET_SEC;
+  const playFrom = Math.max(0, videoTime - SEEK_BEFORE_SEC);
   const clipOffset = Math.max(0, videoTime - CLIP_BEFORE_SEC);
   const clipDuration = Math.min(
     CLIP_BEFORE_SEC + CLIP_AFTER_SEC,
@@ -185,15 +188,15 @@ function DeathRow({
       data-death-id={deathDomId(death)}
       role="button"
       tabIndex={0}
-      aria-label={`Jump to ${death.name}'s death at ${formatClock(videoTime)}`}
-      onClick={() => onSeek(videoTime)}
+      aria-label={`Play from before ${death.name}'s death at ${formatClock(videoTime)}`}
+      onClick={() => onSeek(playFrom)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) {
           return;
         }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSeek(videoTime);
+          onSeek(playFrom);
         }
       }}
       className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
@@ -443,7 +446,12 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
           d.timestamp === nextOwnDeath.timestamp,
       ),
     );
-    onSeek(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC);
+    onSeek(
+      Math.max(
+        0,
+        nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC - SEEK_BEFORE_SEC,
+      ),
+    );
     setOwnSeek({
       key: requestKey,
       index: (ownIndex + 1) % ownDeaths.length,
