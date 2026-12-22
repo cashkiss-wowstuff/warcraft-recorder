@@ -280,6 +280,7 @@ function DeathRow({
   );
 
   const kb = death.killingBlow;
+  const kbSpellInfo = kb ? spellInfos[String(kb.abilityId)] : undefined;
   const hasHp =
     death.hpBefore !== undefined &&
     death.maxHp !== undefined &&
@@ -372,18 +373,32 @@ function DeathRow({
           maxWidth={240}
           content={
             <div>
-              <div className="font-semibold">{kb.abilityName}</div>
+              <div className="font-semibold">
+                {kbSpellInfo?.name || kb.abilityName}
+              </div>
               <div className="mt-0.5">
                 {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
                 <span className="font-semibold tabular-nums">
                   {formatNumber(kb.amount)}
                 </span>
               </div>
+              {kbSpellInfo?.description ? (
+                <div className="mt-1 whitespace-pre-line leading-4">
+                  {kbSpellInfo.description}
+                </div>
+              ) : (
+                <div className="mt-1 text-muted-foreground">
+                  {spellInfoLoading
+                    ? 'Loading description.'
+                    : 'No description available.'}
+                </div>
+              )}
             </div>
           }
         >
           <span
             tabIndex={0}
+            aria-label={`${kb.abilityName} killing blow details`}
             className="mt-1 inline-flex max-w-full rounded text-[12px] font-medium leading-[18px] text-popover-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
           >
             <span className="truncate">{kb.abilityName}</span>
@@ -580,7 +595,10 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     }
     const ids = [
       ...new Set(
-        result.annotations.deaths.flatMap((d) => d.debuffs.map((a) => a.id)),
+        result.annotations.deaths.flatMap((d) => [
+          ...d.debuffs.map((a) => a.id),
+          ...(d.killingBlow?.abilityId ? [d.killingBlow.abilityId] : []),
+        ]),
       ),
     ].filter((id) => id > 0);
     if (ids.length === 0) {
