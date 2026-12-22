@@ -518,105 +518,99 @@ function DeathRow({
           : 'px-4'
       }`}
     >
-      <div className="flex items-center gap-2">
-        <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
-          {death.name}
-        </span>
-        <span
-          className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
-          title="Time of death in video"
-        >
-          {formatClock(videoTime)}
-        </span>
-        {death.isOwn && (
-          <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
-            You
-          </span>
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label={`Create clip for ${death.name}'s death`}
-            disabled={clipDuration <= 0}
-            className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClip(clipOffset, clipDuration);
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <Scissors size={12} />
-          </button>
-          {wclUrl && (
-            <button
-              type="button"
-              aria-label={`Open ${death.name}'s death on Warcraft Logs`}
-              className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <ExternalLink size={12} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-1 flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {kb ? (
-            <Tooltip
-              side="left"
-              delayDuration={150}
-              maxWidth={240}
-              content={
-                <div>
-                  <div className="font-semibold">
-                    {kbSpellInfo?.name || kb.abilityName}
-                  </div>
-                  <div className="mt-0.5">
-                    {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
-                    <span className="font-semibold tabular-nums">
-                      {formatNumber(kb.amount)}
-                    </span>
-                  </div>
-                  {kbSpellInfo?.description ? (
-                    <div className="mt-1 whitespace-pre-line leading-4">
-                      {kbSpellInfo.description}
-                    </div>
-                  ) : (
-                    <div className="mt-1 text-muted-foreground">
-                      {spellInfoLoading
-                        ? 'Loading description.'
-                        : 'No description available.'}
-                    </div>
-                  )}
-                </div>
-              }
-            >
-              <span
-                tabIndex={0}
-                aria-label={`${kb.abilityName} killing blow for ${formatNumber(kb.amount)}: details`}
-                className="inline-flex max-w-full items-baseline gap-1.5 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              >
-                <span className="truncate font-medium text-popover-foreground">
-                  {kb.abilityName}
-                </span>
-                <span className="shrink-0 text-[11px] font-medium tabular-nums text-foreground-lighter">
-                  {formatNumber(kb.amount)}
-                </span>
-              </span>
-            </Tooltip>
-          ) : (
-            <span className="text-[11px] italic text-muted-foreground">
-              No killing blow recorded
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
+              {death.name}
             </span>
+            <span
+              className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+              title="Time of death in video"
+            >
+              {formatClock(videoTime)}
+            </span>
+            {death.isOwn && (
+              <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
+                You
+              </span>
+            )}
+            <span className="shrink-0 text-[10px] leading-5 text-muted-foreground">
+              ·
+            </span>
+            {kb ? (
+              <Tooltip
+                side="left"
+                delayDuration={150}
+                maxWidth={240}
+                content={
+                  <div>
+                    <div className="font-semibold">
+                      {kbSpellInfo?.name || kb.abilityName}
+                    </div>
+                    {kbSpellInfo?.description ? (
+                      <div className="mt-1 whitespace-pre-line leading-4">
+                        {kbSpellInfo.description}
+                      </div>
+                    ) : (
+                      <div className="mt-1 text-muted-foreground">
+                        {spellInfoLoading
+                          ? 'Loading description.'
+                          : 'No description available.'}
+                      </div>
+                    )}
+                  </div>
+                }
+              >
+                <span
+                  tabIndex={0}
+                  aria-label={`${kb.abilityName}: killing blow details`}
+                  className="inline-flex min-w-0 items-baseline gap-1 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                >
+                  <span className="truncate font-medium text-popover-foreground">
+                    {kb.abilityName}
+                  </span>
+                  <span className="shrink-0 text-[11px] font-medium tabular-nums text-foreground-lighter">
+                    {formatNumber(kb.amount)}
+                  </span>
+                </span>
+              </Tooltip>
+            ) : (
+              <span className="truncate text-[11px] italic text-muted-foreground">
+                No killing blow recorded
+              </span>
+            )}
+          </div>
+
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
+            <DefensiveIcons
+              items={defensiveItems}
+              spellInfos={spellInfos}
+              playerName={death.name}
+              lastCast={death.lastDefensiveCast}
+            />
+          </div>
+
+          {visibleDebuffs.length > 0 && (
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1">
+              <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
+                Debuffs
+              </span>
+              {visibleDebuffs.map((a, idx) => (
+                <DebuffChip
+                  key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+                  debuff={a}
+                  deathTimestamp={death.timestamp}
+                  spellInfo={spellInfos[String(a.id)]}
+                  spellInfoLoading={spellInfoLoading}
+                />
+              ))}
+            </div>
           )}
         </div>
+
         {hasHp && (
-          <span className="inline-flex shrink-0 flex-col items-end gap-0.5">
+          <span className="inline-flex shrink-0 flex-col items-end gap-0.5 pt-0.5">
             <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
               <span
                 className="block h-full rounded-full bg-error-text"
@@ -636,30 +630,33 @@ function DeathRow({
         )}
       </div>
 
-      <div className="mt-1.5 flex flex-col gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <DefensiveIcons
-            items={defensiveItems}
-            spellInfos={spellInfos}
-            playerName={death.name}
-            lastCast={death.lastDefensiveCast}
-          />
-        </div>
-        {visibleDebuffs.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
-              Debuffs
-            </span>
-            {visibleDebuffs.map((a, idx) => (
-              <DebuffChip
-                key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
-                debuff={a}
-                deathTimestamp={death.timestamp}
-                spellInfo={spellInfos[String(a.id)]}
-                spellInfoLoading={spellInfoLoading}
-              />
-            ))}
-          </div>
+      <div className="mt-2 flex items-center justify-end gap-1">
+        <button
+          type="button"
+          aria-label={`Create clip for ${death.name}'s death`}
+          disabled={clipDuration <= 0}
+          className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClip(clipOffset, clipDuration);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Scissors size={12} />
+        </button>
+        {wclUrl && (
+          <button
+            type="button"
+            aria-label={`Open ${death.name}'s death on Warcraft Logs`}
+            className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <ExternalLink size={12} />
+          </button>
         )}
       </div>
     </div>
