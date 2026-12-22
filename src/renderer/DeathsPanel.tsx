@@ -636,13 +636,15 @@ function DeathRow({
         )}
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <DefensiveIcons
-          items={defensiveItems}
-          spellInfos={spellInfos}
-          playerName={death.name}
-          lastCast={death.lastDefensiveCast}
-        />
+      <div className="mt-1.5 flex flex-col gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <DefensiveIcons
+            items={defensiveItems}
+            spellInfos={spellInfos}
+            playerName={death.name}
+            lastCast={death.lastDefensiveCast}
+          />
+        </div>
         {visibleDebuffs.length > 0 && (
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
