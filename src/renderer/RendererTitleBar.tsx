@@ -121,34 +121,33 @@ export default function RendererTitleBar({
           )}
         </button>
       </Tooltip>
-      {sidebarCollapsed && (
-        <div
-          id="title-bar-quick-nav"
-          className="absolute left-8 top-0 flex h-8 items-center"
-        >
-          {quickNavItems.map((item) => {
-            return (
-              <Tooltip key={item.id} content={item.label} side="bottom">
-                <button
-                  id={item.id}
-                  type="button"
-                  className={cn(
-                    'flex h-8 w-8 items-center justify-center border-0 bg-transparent outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-                    item.active
-                      ? 'bg-foreground text-white'
-                      : 'text-white/80 hover:bg-foreground hover:text-white',
-                  )}
-                  aria-label={item.label}
-                  aria-current={item.active ? 'page' : undefined}
-                  onClick={item.onClick}
-                >
-                  {item.icon}
-                </button>
-              </Tooltip>
-            );
-          })}
-        </div>
-      )}
+      <div
+        id="title-bar-quick-nav"
+        className="absolute top-0 flex h-8 items-center"
+        style={{ left: (sidebarCollapsed ? 0 : sidebarWidth) + 32 }}
+      >
+        {quickNavItems.map((item) => {
+          return (
+            <Tooltip key={item.id} content={item.label} side="bottom">
+              <button
+                id={item.id}
+                type="button"
+                className={cn(
+                  'flex h-8 w-8 items-center justify-center border-0 bg-transparent outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                  item.active
+                    ? 'bg-foreground text-white'
+                    : 'text-white/80 hover:bg-foreground hover:text-white',
+                )}
+                aria-label={item.label}
+                aria-current={item.active ? 'page' : undefined}
+                onClick={item.onClick}
+              >
+                {item.icon}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
       <img
         src={icon}
         style={{ width: '20px', height: '20px', marginRight: 8 }}
