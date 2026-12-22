@@ -242,6 +242,12 @@ export type CueSettings = {
   damageSequence: DamageSequenceKey[];
 };
 
+export type CueSelfTestResult = {
+  ok: boolean;
+  message: string;
+  cards: CueCard[];
+};
+
 export type CueButton = {
   id: number;
   name: string;

@@ -57,6 +57,7 @@ const makeLatest = (
 
 const makeIpc = () => ({
   getLatestCue: jest.fn(),
+  runCueSelfTest: jest.fn(),
   getCueSettings: jest.fn(),
   getCuePlan: jest.fn(),
   getCueProfile: jest.fn(),
@@ -72,6 +73,11 @@ let ipc: ReturnType<typeof makeIpc>;
 beforeEach(() => {
   ipc = makeIpc();
   ipc.getLatestCue.mockResolvedValue({ cards: [] });
+  ipc.runCueSelfTest.mockResolvedValue({
+    ok: true,
+    message: 'Test log captured.',
+    cards: [],
+  });
   ipc.getCueSettings.mockResolvedValue({ settings: DEFAULT_SETTINGS });
   ipc.getCuePlan.mockResolvedValue({
     ...SCOPE,
@@ -128,6 +134,73 @@ const LOCAL_VIDEO = {
 };
 
 describe('LatestPullPage quiet and unavailable states', () => {
+  it('runs the cue self-test button and renders the returned card inline', async () => {
+    const card = makeCard({
+      id: 'self-test-1',
+      primary: 'If Test Hit hits again, press Ice Block.',
+      finding: 'missedCover',
+      findingLabel: 'Missed cover',
+      repeat: false,
+      fallback: false,
+      watch: false,
+      defaultButton: { id: 45438, name: 'Ice Block', cooldownSec: 300 },
+      backupButton: undefined,
+    });
+    ipc.runCueSelfTest.mockResolvedValue({
+      ok: true,
+      message:
+        'Test log captured. Passed: expected missed-cover cue and button recommendation produced.',
+      cards: [card],
+    });
+    renderPage();
+    await screen.findByText(/No raid pull recorded yet/);
+    fireEvent.click(screen.getByRole('button', { name: /Run cue test/ }));
+    const result = await screen.findByRole('region', {
+      name: 'Cue test result',
+    });
+    expect(within(result).getByText('Passed')).toBeInTheDocument();
+    expect(within(result).getByText('Cue card self-test')).toBeInTheDocument();
+    expect(
+      within(result).getByText('If Test Hit hits again, press Ice Block.'),
+    ).toBeInTheDocument();
+    expect(within(result).getByText('Missed cover')).toBeInTheDocument();
+    expect(
+      within(result).getByRole('button', { name: 'Video not attached yet' }),
+    ).toBeDisabled();
+    expect(ipc.runCueSelfTest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a failed cue self-test result and renders its card when present', async () => {
+    const card = makeCard({
+      id: 'self-test-2',
+      finding: 'watch',
+      findingLabel: 'Watch for',
+      watch: true,
+      fallback: true,
+      primary: 'Log unavailable - review the death later.',
+      defaultButton: undefined,
+      backupButton: undefined,
+    });
+    ipc.runCueSelfTest.mockResolvedValue({
+      ok: false,
+      message: 'Test log was captured but capture failed.',
+      cards: [card],
+    });
+    renderPage();
+    await screen.findByText(/No raid pull recorded yet/);
+    fireEvent.click(screen.getByRole('button', { name: /Run cue test/ }));
+    const result = await screen.findByRole('region', {
+      name: 'Cue test result',
+    });
+    expect(within(result).getByText('Failed')).toBeInTheDocument();
+    expect(
+      within(result).getByText('Test log was captured but capture failed.'),
+    ).toBeInTheDocument();
+    expect(
+      within(result).getByText('Log unavailable - review the death later.'),
+    ).toBeInTheDocument();
+  });
+
   it('shows the quiet initial state when no pull is recorded', async () => {
     renderPage();
     expect(

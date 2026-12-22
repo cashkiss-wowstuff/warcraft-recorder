@@ -16,6 +16,7 @@ import { TChatMessageWithId } from 'types/api';
 import type { PullAnnotations, SpellInfo, WclState } from './deaths/types';
 import type {
   CharacterProfile,
+  CueSelfTestResult,
   CueSettings,
   DamageSequenceKey,
   FindingKey,
@@ -58,6 +59,7 @@ export type Channels =
   | 'cues:resetSettings'
   | 'cues:getProfile'
   | 'cues:saveProfile'
+  | 'cues:selfTest'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -333,6 +335,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     getLatestCue(): Promise<LatestPullResponse> {
       return ipcRenderer.invoke('cues:latest');
+    },
+
+    runCueSelfTest(): Promise<CueSelfTestResult> {
+      return ipcRenderer.invoke('cues:selfTest');
     },
 
     getCuePlan(scope: PlanScope): Promise<StoredPlan> {

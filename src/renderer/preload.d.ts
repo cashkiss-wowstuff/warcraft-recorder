@@ -12,6 +12,7 @@ import { TChatMessageWithId } from 'types/api';
 import type { PullAnnotations, SpellInfo, WclState } from 'main/deaths/types';
 import type {
   CharacterProfile,
+  CueSelfTestResult,
   CueSettings,
   DamageSequenceKey,
   FindingKey,
@@ -122,6 +123,7 @@ declare global {
           clientSecret: string,
         ): Promise<WclState>;
         getLatestCue(): Promise<LatestPullResponse>;
+        runCueSelfTest(): Promise<CueSelfTestResult>;
         getCuePlan(scope: PlanScope): Promise<StoredPlan>;
         saveCuePlan(
           scope: PlanScope,

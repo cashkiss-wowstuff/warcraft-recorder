@@ -4,6 +4,7 @@
  */
 
 import { ipcMain } from 'electron';
+import { runCueSelfTest } from './cueSelfTest';
 import type { CueService } from './cueService';
 import type {
   CueSettings,
@@ -23,6 +24,14 @@ export function registerCueIpc(service: CueService): void {
     } catch (err) {
       console.error('[Cues] Latest pull failed:', err);
       return { cards: [], warning: errorMessage(err) };
+    }
+  });
+
+  ipcMain.handle('cues:selfTest', async () => {
+    try {
+      return await runCueSelfTest();
+    } catch (err) {
+      return { ok: false, message: errorMessage(err), cards: [] };
     }
   });
 

@@ -10,6 +10,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Play,
   RefreshCw,
   RotateCcw,
   Save,
@@ -20,6 +21,7 @@ import { Pages } from 'main/types';
 import { VideoCategory } from 'types/VideoCategory';
 import type {
   CueCard as CueCardData,
+  CueSelfTestResult,
   CueSettings,
   DamageSequenceKey,
   FindingKey,
@@ -58,6 +60,10 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [selfTestPending, setSelfTestPending] = useState(false);
+  const [selfTest, setSelfTest] = useState<CueSelfTestResult | undefined>(
+    undefined,
+  );
 
   const [nsrtText, setNsrtText] = useState('');
   const [priorityText, setPriorityText] = useState('');
@@ -111,6 +117,23 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRunSelfTest = async () => {
+    setSelfTestPending(true);
+    setSelfTest(undefined);
+    try {
+      const result = await window.electron.ipcRenderer.runCueSelfTest();
+      setSelfTest(result);
+    } catch (err) {
+      setSelfTest({
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+        cards: [],
+      });
+    } finally {
+      setSelfTestPending(false);
     }
   };
 
@@ -331,14 +354,63 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
               video processing finishes.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadLatest()}
-            className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter hover:bg-card"
-          >
-            <RefreshCw size={12} /> Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRunSelfTest()}
+              disabled={selfTestPending}
+              className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter hover:bg-card disabled:opacity-50"
+            >
+              <Play size={12} />{' '}
+              {selfTestPending ? 'Running cue test…' : 'Run cue test'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadLatest()}
+              className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter hover:bg-card"
+            >
+              <RefreshCw size={12} /> Refresh
+            </button>
+          </div>
         </header>
+
+        {selfTest && (
+          <section
+            aria-label="Cue test result"
+            className={`rounded-md border p-4 ${
+              selfTest.ok
+                ? 'border-emerald-500/50 bg-emerald-500/[0.05]'
+                : 'border-red-500/50 bg-red-500/[0.05]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Cue card self-test</h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  selfTest.ok
+                    ? 'bg-emerald-500/10 text-emerald-400'
+                    : 'bg-red-500/10 text-red-400'
+                }`}
+              >
+                {selfTest.ok ? 'Passed' : 'Failed'}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {selfTest.message}
+            </p>
+            {selfTest.cards.length > 0 && (
+              <div className="mt-3 flex flex-col gap-2">
+                {selfTest.cards.map((card) => (
+                  <CueCard
+                    key={`self-test-${card.id}`}
+                    card={card}
+                    videoAttached={false}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {loading && (
           <p className="text-sm text-muted-foreground">Loading latest pull…</p>
