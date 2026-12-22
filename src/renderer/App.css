@@ -121,6 +121,10 @@ div#root {
   -webkit-app-region: no-drag;
 }
 
+#title-bar-quick-nav {
+  -webkit-app-region: no-drag;
+}
+
 #navigator {
   color: white;
 }

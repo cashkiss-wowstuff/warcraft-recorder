@@ -546,6 +546,7 @@ const RUSSIAN: Translations = {
   [Phrase.OpenLockDialog]: 'Открыть меню блокировки',
   [Phrase.OpenTagDialog]: 'Открыть меню меток',
   [Phrase.InstantReplayLabel]: 'Мгновенный повтор',
+  [Phrase.ReplaySectionLabel]: 'Повтор',
   [Phrase.InstantReplayDisabled]: 'Мгновенный повтор доступен только во время записи.',
   [Phrase.LatestCombatLogFileText]: 'Последний журнал боя в этой папке:',
   [Phrase.LatestCombatLogFileNotFound]: 'журналы не найдены',
@@ -588,6 +589,11 @@ const RUSSIAN: Translations = {
   [Phrase.ViewpointNoLogData]: 'Нет данных',
   [Phrase.ViewpointNoLogDataTooltip]: 'Невозможно определить точку зрения: для этой записи нет данных журнала боя.',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Проверьте, что у этого игрока включён расширенный журнал боя в игре.',
+  [Phrase.CollapseSidebarTooltip]: 'Свернуть боковую панель',
+  [Phrase.ExpandSidebarTooltip]: 'Развернуть боковую панель',
+  [Phrase.ResizeSidebarTooltip]: 'Изменить ширину боковой панели. Перетащите, чтобы настроить, дважды щелкните, чтобы сбросить.',
+  [Phrase.SidebarCollapsedDescription]: 'Скрывает боковую панель, чтобы дать больше места основному представлению.',
+  [Phrase.SidebarWidthDescription]: 'Ширина боковой панели в пикселях.',
 };
 
 export default RUSSIAN;

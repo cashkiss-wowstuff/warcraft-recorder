@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
 const customConsoleLogger = {
@@ -12,6 +12,8 @@ const customConsoleLogger = {
 
 export default class AppUpdater {
   constructor(window: BrowserWindow) {
+    let confirmingUpdate = false;
+
     autoUpdater.logger = customConsoleLogger;
 
     // Don't auto-install on quit. This would force users to update which
@@ -23,11 +25,53 @@ export default class AppUpdater {
       window.webContents.send('updateAvailable');
     });
 
-    // If the user accepted the update on the frontend, actually
-    // do it.
-    ipcMain.on('doAppUpdate', () => {
-      console.info('[AutoUpdater] User triggered auto-update');
-      autoUpdater.quitAndInstall();
+    // If the user accepted the update on the frontend, make them explicitly
+    // confirm overwriting the locally modified fork before installing.
+    ipcMain.on('doAppUpdate', async () => {
+      if (confirmingUpdate) {
+        return;
+      }
+
+      console.info(
+        '[AutoUpdater] User triggered auto-update; opening fork warning gate',
+      );
+      confirmingUpdate = true;
+
+      try {
+        if (window.isDestroyed()) {
+          console.info('[AutoUpdater] Window destroyed; not installing update');
+          return;
+        }
+
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'warning',
+          title: 'Replace your Warcraft Recorder fork?',
+          message:
+            'Install the upstream update and overwrite your modified fork?',
+          detail:
+            `This installed app is your locally built Warcraft Recorder fork (v${app.getVersion()}).\n\n` +
+            'Installing the upstream update will overwrite the fork with the official release and remove your custom changes (including the deaths panel, WCL links and other local modifications).\n\n' +
+            'This cannot be undone by the updater. Choose "Keep My Fork" unless you intentionally want to replace it.',
+          buttons: ['Keep My Fork', 'Overwrite Fork & Install Update'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+
+        if (response !== 1) {
+          console.info('[AutoUpdater] Fork warning gate: update cancelled');
+          return;
+        }
+
+        console.info(
+          '[AutoUpdater] Fork warning gate: user confirmed overwrite',
+        );
+        autoUpdater.quitAndInstall();
+      } catch (error) {
+        console.error('[AutoUpdater] Fork warning gate failed', error);
+      } finally {
+        confirmingUpdate = false;
+      }
     });
 
     this.periodicallyCheckUpdate();

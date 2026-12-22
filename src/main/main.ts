@@ -36,14 +36,17 @@ import Poller from 'utils/Poller';
 import Recorder from './Recorder';
 import AsyncQueue from 'utils/AsyncQueue';
 import { getApplicationLogDir, setupApplicationLogging } from './logging';
+import appPackage from '../../release/app/package.json';
 
 setupApplicationLogging();
 const appVersion = app.getVersion();
+const isForkBuild = appPackage.isFork === true;
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const tzOffset = new Date().getTimezoneOffset() * -1; // Offset is wrong direction so flip it.
 const tzOffsetStr = `UTC${tzOffset >= 0 ? '+' : ''}${tzOffset / 60}`;
 
 console.info('[Main] App starting, version:', appVersion);
+console.info('[Main] Fork build:', isForkBuild);
 console.info('[Main] Node version', process.versions.node);
 console.info('[Main] Electron version:', process.versions.electron);
 console.info('[Main] ICU version', process.versions.icu);
@@ -237,10 +240,10 @@ const createWindow = async () => {
     }
 
     // This shows the correct version on a release build, not during development.
-    window.webContents.send(
-      'updateVersionDisplay',
-      `Warcraft Recorder v${appVersion}`,
-    );
+    window.webContents.send('updateVersionDisplay', {
+      version: appVersion,
+      isFork: isForkBuild,
+    });
 
     const startMinimized = cfg.get<boolean>('startMinimized');
     if (!startMinimized) window.show();

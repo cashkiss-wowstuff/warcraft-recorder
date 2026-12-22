@@ -544,6 +544,7 @@ enum Phrase {
   OpenLockDialog,
   OpenTagDialog,
   InstantReplayLabel,
+  ReplaySectionLabel,
   InstantReplayDisabled,
   LatestCombatLogFileText,
   LatestCombatLogFileNotFound,
@@ -586,6 +587,11 @@ enum Phrase {
   ViewpointNoLogData,
   ViewpointNoLogDataTooltip,
   ViewpointNoLogDataCheckAdvancedLogging,
+  CollapseSidebarTooltip,
+  ExpandSidebarTooltip,
+  ResizeSidebarTooltip,
+  SidebarCollapsedDescription,
+  SidebarWidthDescription,
 }
 
 enum Language {

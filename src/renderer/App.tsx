@@ -21,9 +21,11 @@ import { getLocalePhrase, Language } from 'localisation/translations';
 import Layout from './Layout';
 import RendererTitleBar from './RendererTitleBar';
 import './App.css';
-import { useSettings } from './useSettings';
+import { setConfigValue, useSettings } from './useSettings';
+import { clampSidebarWidth } from 'main/constants';
 import {
   getCategoryFromConfig,
+  getCategoryIndex,
   videoMatch,
   videoMatchName,
 } from './rendererutils';
@@ -46,6 +48,12 @@ const queryClient = new QueryClient();
 
 const WarcraftRecorder = () => {
   const [config, setConfig] = useSettings();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    config.sidebarCollapsed,
+  );
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
+    clampSidebarWidth(config.sidebarWidth),
+  );
   const [error, setError] = useState<string>('');
   const [micStatus, setMicStatus] = useState<MicStatus>(MicStatus.NONE);
   const [errorReports, setErrorReports] = useState<ErrorReport[]>([]);
@@ -498,6 +506,57 @@ const WarcraftRecorder = () => {
     };
   }, []);
 
+  const handleSidebarWidthChange = (width: number, commit = false) => {
+    const clampedWidth = clampSidebarWidth(width);
+    setSidebarWidth(clampedWidth);
+
+    if (commit) {
+      setConfigValue('sidebarWidth', clampedWidth);
+    }
+  };
+
+  const handleToggleSidebar = () => {
+    const nextCollapsed = !sidebarCollapsed;
+    setSidebarCollapsed(nextCollapsed);
+    setConfigValue('sidebarCollapsed', nextCollapsed);
+  };
+
+  const handleTitleBarSelectCategory = (newCategory: VideoCategory) => {
+    if (appState.page === Pages.None && appState.category === newCategory) {
+      return;
+    }
+
+    persistentProgressRef.current = 0;
+    setConfigValue('selectedCategory', getCategoryIndex(newCategory));
+
+    setAppState((prevState) => {
+      return {
+        ...prevState,
+        videoFilterTags: [],
+        page: Pages.None,
+        category: newCategory,
+        selectedVideos: [],
+        multiPlayerMode: false,
+        playing: false,
+      };
+    });
+  };
+
+  const handleTitleBarSelectPage = (newPage: Pages) => {
+    if (appState.page === newPage) {
+      return;
+    }
+
+    persistentProgressRef.current = 0;
+
+    setAppState((prevState) => {
+      return {
+        ...prevState,
+        page: newPage,
+      };
+    });
+  };
+
   return (
     <ErrorBoundary fallbackRender={renderErrorPage}>
       <Box
@@ -513,9 +572,21 @@ const WarcraftRecorder = () => {
         <KillVideoProgress language={appState.language} />
         <QueryClientProvider client={queryClient}>
           <TooltipProvider>
-            <RendererTitleBar />
+            <RendererTitleBar
+              language={appState.language}
+              sidebarWidth={sidebarWidth}
+              sidebarCollapsed={sidebarCollapsed}
+              onToggleSidebar={handleToggleSidebar}
+              page={appState.page}
+              category={appState.category}
+              onSelectCategory={handleTitleBarSelectCategory}
+              onSelectPage={handleTitleBarSelectPage}
+            />
             <div className="flex flex-row items-center h-full w-full font-sans">
               <SideMenu
+                sidebarWidth={sidebarWidth}
+                sidebarCollapsed={sidebarCollapsed}
+                onSidebarWidthChange={handleSidebarWidthChange}
                 recorderStatus={recorderStatus}
                 replayBufferSeconds={replayBufferSeconds}
                 videoCounters={videoCounters}

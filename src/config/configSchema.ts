@@ -1,5 +1,10 @@
 import { Phrase } from 'localisation/phrases';
-import { defaultAudioTrack } from 'main/constants';
+import {
+  defaultAudioTrack,
+  sidebarDefaultWidth,
+  sidebarMaxWidth,
+  sidebarMinWidth,
+} from 'main/constants';
 import { AudioSource, AudioSourceType, CharacterFilter } from 'main/types';
 
 export type ConfigurationSchema = {
@@ -89,6 +94,8 @@ export type ConfigurationSchema = {
   cloudUploadClips: boolean;
   language: string;
   hideEmptyCategories: boolean;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
   hardwareAcceleration: boolean;
   recordCurrentRaidEncountersOnly: boolean;
   recordCalibrationChamber: boolean;
@@ -580,6 +587,18 @@ export const configSchema = {
     description: Phrase.HideEmptyCategoriesDescription,
     type: 'boolean',
     default: false,
+  },
+  sidebarCollapsed: {
+    description: Phrase.SidebarCollapsedDescription,
+    type: 'boolean',
+    default: false,
+  },
+  sidebarWidth: {
+    description: Phrase.SidebarWidthDescription,
+    type: 'integer',
+    default: sidebarDefaultWidth,
+    minimum: sidebarMinWidth,
+    maximum: sidebarMaxWidth,
   },
   hardwareAcceleration: {
     description: Phrase.HardwareAccelerationDescription,
