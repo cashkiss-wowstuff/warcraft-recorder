@@ -1183,7 +1183,10 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
         </div>
       )}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={listRef}
+        className="deaths-scrollbar min-h-0 flex-1 overflow-y-auto"
+      >
         {nextOwnDeath && (
           <button
             type="button"
