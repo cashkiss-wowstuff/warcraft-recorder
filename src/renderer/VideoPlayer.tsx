@@ -1526,18 +1526,20 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         {renderControls()}
       </div>
 
-      <DeathsPanel
-        video={primaryVideo}
-        onSeek={(seconds) => {
-          seekAllPlayers(seconds);
-          setPlaying(true);
-        }}
-        onClip={(offset, duration) => {
-          if (primaryVideo) {
-            ipc.clipVideo(primaryVideo, offset, duration);
-          }
-        }}
-      />
+      {primaryVideo?.category === VideoCategory.Raids && (
+        <DeathsPanel
+          video={primaryVideo}
+          onSeek={(seconds) => {
+            seekAllPlayers(seconds);
+            setPlaying(true);
+          }}
+          onClip={(offset, duration) => {
+            if (primaryVideo) {
+              ipc.clipVideo(primaryVideo, offset, duration);
+            }
+          }}
+        />
+      )}
 
       <ShortcutLegendDialog
         open={shortcutDialogOpen}
