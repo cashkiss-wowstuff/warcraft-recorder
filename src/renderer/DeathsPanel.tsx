@@ -612,7 +612,7 @@ function DeathRow({
           )}
         </div>
 
-        <div className="flex shrink-0 items-start gap-1">
+        <div className="flex shrink-0 items-start gap-3">
           {hasHp && (
             <span className="inline-flex shrink-0 flex-col items-end gap-0.5 pt-1.5">
               <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
