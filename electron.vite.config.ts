@@ -57,9 +57,12 @@ export default defineConfig(({ mode }) => {
         sourcemap: true,
         externalizeDeps: false,
         rolldownOptions: {
-          input: path.join(root, 'src/main/main.ts'),
+          input: {
+            main: path.join(root, 'src/main/main.ts'),
+            cueWorker: path.join(root, 'src/main/cues/cueWorker.ts'),
+          },
           external,
-          output: { entryFileNames: 'main.js' },
+          output: { entryFileNames: '[name].js' },
         },
       },
     },

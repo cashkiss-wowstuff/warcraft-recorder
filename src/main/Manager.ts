@@ -57,6 +57,8 @@ import {
 import VideoProcessQueue from './VideoProcessQueue';
 import { getAudioPeaks } from './audioPeaks';
 import { registerDeathsIpc } from './deaths/ipc';
+import { CueService, setActiveCueService } from './cues/cueService';
+import { registerCueIpc } from './cues/cueIpc';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -109,6 +111,8 @@ export default class Manager {
    */
   private audioSettingsOpen = false;
 
+  private cueService: CueService;
+
   /**
    * It's confusing if you try to change the hotkey to something similar and
    * it starts a recording mid changing it, so set this to true while doing so.
@@ -138,6 +142,13 @@ export default class Manager {
    */
   constructor() {
     console.info('[Manager] Creating manager');
+    this.cueService = new CueService({
+      baseDir: path.join(app.getPath('userData'), 'deaths', 'cues'),
+      push: send,
+      lookupSavedVideo: (identity) =>
+        DiskClient.getInstance().findSavedRaidVideo(identity),
+    });
+    setActiveCueService(this.cueService);
     this.setupListeners();
 
     this.recorder.on('state-change', () => {
@@ -936,6 +947,10 @@ export default class Manager {
 
     // Death annotations for the video player's deaths panel.
     registerDeathsIpc(this.cfg);
+    registerCueIpc(this.cueService);
+    void this.cueService.initialize().catch((err) => {
+      console.warn('[Cues] Initialization failed:', err);
+    });
 
     // Listens for a manual recording being started via the button. The
     // hotkey listener is handled separately.

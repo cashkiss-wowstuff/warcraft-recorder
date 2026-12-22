@@ -1,5 +1,9 @@
 import ConfigService from 'config/ConfigService';
+import path from 'node:path';
 import StorageClient from './StorageClient';
+import { getActiveCueService } from 'main/cues/cueService';
+import { metadataMatchesIdentity } from 'main/cues/videoAttach';
+import type { PullIdentity } from 'main/cues/types';
 import {
   delayedDeleteVideo,
   deleteVideoDisk,
@@ -134,10 +138,43 @@ export default class DiskClient implements StorageClient {
     return toDisplay;
   }
 
-  public async deleteVideos(videoPaths: string[]) {
-    return this.applyToVideos('delete', videoPaths, (videoPath) =>
-      this.deleteVideoDisk(videoPath),
+  /** Find an already-saved raid video matching a pull identity. */
+  public async findSavedRaidVideo(
+    identity: PullIdentity,
+  ): Promise<
+    { videoName: string; category: RendererVideo['category'] } | undefined
+  > {
+    const videos = await this.getVideos();
+    const match = videos.find(
+      (video) =>
+        !video.delete &&
+        Boolean(video.videoName) &&
+        Boolean(video.category) &&
+        metadataMatchesIdentity(video, identity),
     );
+    if (!match) {
+      return undefined;
+    }
+    return {
+      videoName: match.videoName,
+      category: match.category,
+    };
+  }
+
+  public async deleteVideos(videoPaths: string[]) {
+    const deleted = await this.applyToVideos(
+      'delete',
+      videoPaths,
+      (videoPath) => this.deleteVideoDisk(videoPath),
+    );
+    const cueService = getActiveCueService();
+    if (cueService) {
+      for (const videoPath of deleted) {
+        const videoName = path.basename(videoPath, path.extname(videoPath));
+        cueService.detachVideo(videoName);
+      }
+    }
+    return deleted;
   }
 
   public async tagVideos(videoPaths: string[], tag: string) {

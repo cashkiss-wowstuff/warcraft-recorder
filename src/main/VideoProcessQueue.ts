@@ -38,6 +38,8 @@ import { send } from './main';
 import ffmpeg from 'fluent-ffmpeg';
 import axios from 'axios';
 import DiskClient from 'storage/DiskClient';
+import { getActiveCueService } from './cues/cueService';
+import { identityFromVideoMetadata } from './cues/videoAttach';
 import Recorder from './Recorder';
 import { promises as fspromise } from 'fs';
 
@@ -458,6 +460,16 @@ export default class VideoProcessQueue {
       data.metadata.size = stat.size;
 
       await writeMetadataFile(videoPath, data.metadata);
+
+      const cueService = getActiveCueService();
+      const cueIdentity = identityFromVideoMetadata(data.metadata);
+      if (cueService && cueIdentity && data.metadata.category) {
+        cueService.attachVideoFromMetadata(
+          cueIdentity,
+          path.basename(videoPath, path.extname(videoPath)),
+          data.metadata.category,
+        );
+      }
 
       const readyToUpload = await CloudClient.getInstance().ready();
       const upload = readyToUpload && shouldUpload(this.cfg, data.metadata);

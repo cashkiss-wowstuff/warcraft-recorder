@@ -8,6 +8,8 @@ import type { RendererVideo } from '../types';
 import { readDeathCache, writeDeathCache } from './cache';
 import { analyzePull } from './engine';
 import { findLogFileForPull } from './logFile';
+import { buildAnnotationsFromRecord } from './deathAnnotations';
+import { getActiveCueService } from '../cues/cueService';
 import { getSpellInfos } from './spellInfoStore';
 import type { PullAnnotations, WclState } from './types';
 import {
@@ -54,6 +56,13 @@ async function analyzeVideo(
   cfg: IConfigService,
   video: RendererVideo,
 ): Promise<PullAnnotations> {
+  const cueService = getActiveCueService();
+  const record = cueService?.findRecordForVideo(video);
+  if (cueService && record) {
+    const derived = cueService.getCardsForRecord(record);
+    return buildAnnotationsFromRecord(record, derived.cards);
+  }
+
   const cached = readDeathCache(video);
   if (cached) {
     return cached;
