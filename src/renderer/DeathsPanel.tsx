@@ -194,13 +194,13 @@ const DEFENSIVE_STATE_ORDER: Record<DefensiveState, number> = {
 const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
   active: 'border-success ring-1 ring-success/70',
   available: 'border-border',
-  cooldown: 'border-border/60',
+  cooldown: 'border-border/40',
 };
 
 const DEFENSIVE_IMAGE_STYLE: Record<DefensiveState, string> = {
   active: '',
   available: '',
-  cooldown: 'opacity-40 grayscale',
+  cooldown: 'opacity-25 grayscale',
 };
 
 const WOWHEAD_ICON_BASE = 'https://wow.zamimg.com/images/wow/icons/large/';
