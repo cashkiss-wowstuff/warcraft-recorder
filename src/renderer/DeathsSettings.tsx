@@ -1,14 +1,33 @@
 import { useEffect, useState } from 'react';
 import type {
+  DeathClipJobStatus,
+  DeathClipLogRow,
   DeathsSettingsResult,
   DeathsSettingsState,
 } from 'main/deaths/types';
 import { Button } from './components/Button/Button';
 import { Input } from './components/Input/Input';
 import Label from './components/Label/Label';
+import Switch from './components/Switch/Switch';
 
 const WCL_API_CLIENTS_URL = 'https://www.warcraftlogs.com/api/clients/';
 const ipc = window.electron.ipcRenderer;
+
+const STATUS_LABELS: Record<DeathClipJobStatus, string> = {
+  pending: 'Pending',
+  available: 'Cloud POV ready',
+  clipping: 'Cutting clip',
+  uploading: 'Uploading',
+  uploaded: 'Uploaded',
+  failed: 'Failed',
+  'needs-check': 'Needs check',
+};
+
+function povLabel(row: DeathClipLogRow): string {
+  return row.povSource === 'cloud'
+    ? `Cloud POV (${row.povOwnerName})`
+    : `Local POV (${row.povOwnerName})`;
+}
 
 type FormMessage = { tone: 'success' | 'error'; text: string };
 type BusySection = 'clip' | 'wcl' | 'credentials' | 'discord' | undefined;
@@ -54,6 +73,8 @@ const DeathsSettings = () => {
   const [wclMessage, setWclMessage] = useState<FormMessage>();
   const [credentialsMessage, setCredentialsMessage] = useState<FormMessage>();
   const [discordMessage, setDiscordMessage] = useState<FormMessage>();
+  const [discordLog, setDiscordLog] = useState<DeathClipLogRow[]>([]);
+  const [retryingJobId, setRetryingJobId] = useState<string>();
 
   const applySettings = (next: DeathsSettingsState) => {
     setSettings(next);
@@ -87,6 +108,30 @@ const DeathsSettings = () => {
       });
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadLog = () => {
+      ipc
+        .getDiscordClipLog()
+        .then((rows) => {
+          if (!cancelled) {
+            setDiscordLog(rows);
+          }
+        })
+        .catch(() => {
+          // The settings page remains usable if the log cannot be read.
+        });
+    };
+    loadLog();
+    const unsubscribe = ipc.on('discordClipJobsChanged', loadLog);
+    return () => {
+      cancelled = true;
+      if (unsubscribe) {
+        unsubscribe();
+      }
     };
   }, []);
 
@@ -245,7 +290,7 @@ const DeathsSettings = () => {
         setDiscordWebhook('');
         setDiscordMessage({
           tone: 'success',
-          text: 'Discord webhook removed.',
+          text: 'Discord webhook removed. Auto-uploading is off.',
         });
       });
       if (error) {
@@ -258,6 +303,116 @@ const DeathsSettings = () => {
       });
     } finally {
       setBusy(undefined);
+    }
+  };
+
+  const testDiscordWebhook = async () => {
+    if (!settings?.hasDiscordWebhook) {
+      setDiscordMessage({
+        tone: 'error',
+        text: 'Save a webhook before sending a test message.',
+      });
+      return;
+    }
+    setBusy('discord');
+    try {
+      const result = await ipc.testDiscordWebhook();
+      if (result.ok) {
+        setDiscordMessage({
+          tone: 'success',
+          text: 'Test message sent to Discord.',
+        });
+      } else {
+        setDiscordMessage({
+          tone: 'error',
+          text: result.message ?? `Test message failed (${result.code}).`,
+        });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const setAutoUpload = async (enabled: boolean) => {
+    if (enabled && !settings?.hasDiscordWebhook) {
+      setDiscordMessage({
+        tone: 'error',
+        text: 'Save a valid webhook before enabling auto uploads.',
+      });
+      return;
+    }
+    setBusy('discord');
+    try {
+      const result = await ipc.setDiscordAutoUpload(enabled);
+      const error = handleResult(result, () => {
+        setDiscordMessage({
+          tone: 'success',
+          text: enabled
+            ? 'Automatic raid death clip uploads are on.'
+            : 'Automatic raid death clip uploads are off.',
+        });
+      });
+      if (error) {
+        setDiscordMessage({ tone: 'error', text: error });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const setDebugLogging = async (enabled: boolean) => {
+    setBusy('discord');
+    try {
+      const result = await ipc.setDiscordDebug(enabled);
+      const error = handleResult(result, () => {
+        setDiscordMessage({
+          tone: 'success',
+          text: enabled
+            ? 'Discord debug logging enabled.'
+            : 'Discord debug logging disabled.',
+        });
+      });
+      if (error) {
+        setDiscordMessage({ tone: 'error', text: error });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const retryDiscordJob = async (jobId: string) => {
+    setRetryingJobId(jobId);
+    try {
+      const result = await ipc.retryDiscordJob(jobId);
+      if (!result.ok) {
+        setDiscordMessage({
+          tone: 'error',
+          text:
+            result.message ?? `Could not retry the upload (${result.code}).`,
+        });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setRetryingJobId(undefined);
     }
   };
 
@@ -417,14 +572,16 @@ const DeathsSettings = () => {
 
       <div className="flex flex-col gap-y-3 border-t border-border pt-6">
         <h3 className="text-sm font-semibold text-foreground-lighter">
-          Discord clip upload
+          Discord death clips
         </h3>
         <p className="text-xs leading-5 text-muted-foreground">
-          Paste a channel webhook URL to enable the Discord button on the
-          Clips page. In Discord, open the channel&apos; settings, go to
-          Integrations, create a webhook and copy its URL.
+          Paste a channel webhook URL to enable the Discord buttons on Clips and
+          automatic raid death clip uploads. In Discord, open the channel&apos;s
+          settings, go to Integrations, create a webhook and copy its URL. The
+          webhook is encrypted on this computer and is never shown again after
+          saving.
           {settings?.hasDiscordWebhook
-            ? ' A webhook is saved; enter a new URL to replace it or remove it.'
+            ? ' A webhook is saved; enter a new URL to change it or remove it.'
             : ''}
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +600,16 @@ const DeathsSettings = () => {
             onClick={saveDiscordWebhook}
             disabled={busy !== undefined}
           >
-            Save webhook
+            {settings?.hasDiscordWebhook ? 'Change webhook' : 'Save webhook'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={testDiscordWebhook}
+            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+          >
+            Test webhook
           </Button>
           <Button
             type="button"
@@ -455,7 +621,122 @@ const DeathsSettings = () => {
             Remove
           </Button>
         </div>
+
+        <div className="mt-2 flex items-start justify-between gap-4 rounded-md border border-border px-3 py-3">
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor="deaths-discord-auto-upload" className="text-xs">
+              Auto-upload raid death clips
+            </Label>
+            <p className="text-xs leading-5 text-muted-foreground">
+              Off by default. While on, each new raid pull queues every friendly
+              death for Discord using your saved clip timing (or 10s before / 5s
+              after if you never saved one). Your local POV uploads
+              automatically. When the dead player&apos;s cloud POV is available
+              it appears below as a manual-only upload.
+              {!settings?.hasDiscordWebhook
+                ? ' Save a valid webhook first to enable this.'
+                : ''}
+            </p>
+          </div>
+          <Switch
+            id="deaths-discord-auto-upload"
+            checked={!!settings?.autoUploadEnabled}
+            onCheckedChange={(checked) => void setAutoUpload(checked)}
+            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+            aria-label="Auto-upload raid death clips"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+          <div className="flex items-center gap-3">
+            <Switch
+              id="deaths-discord-debug"
+              checked={!!settings?.debugLogging}
+              onCheckedChange={(checked) => void setDebugLogging(checked)}
+              disabled={busy !== undefined}
+              aria-label="Discord debug logging"
+            />
+            <div className="text-xs text-muted-foreground">
+              Debug logging (extra local log lines for troubleshooting)
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => ipc.sendMessage('logPath', ['open'])}
+          >
+            Open logs folder
+          </Button>
+        </div>
+
         <Message message={discordMessage} />
+
+        <div className="flex flex-col gap-y-2 border-t border-border pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h4 className="text-xs font-semibold text-foreground-lighter">
+              Discord upload log
+            </h4>
+            <span className="text-[11px] text-muted-foreground">
+              Kept for 90 days or 1000 rows; unresolved failures stay listed.
+            </span>
+          </div>
+          {discordLog.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No Discord death clips yet.
+            </p>
+          ) : (
+            <div className="flex max-h-96 flex-col gap-y-2 overflow-y-auto pr-1">
+              {discordLog.map((row) => {
+                const actionLabel =
+                  row.povSource === 'cloud' && row.status === 'available'
+                    ? 'Upload cloud POV'
+                    : row.status === 'needs-check'
+                      ? 'Retry after check'
+                      : 'Retry';
+                return (
+                  <div
+                    key={row.id}
+                    className="flex items-start justify-between gap-3 rounded-md border border-border bg-card/40 px-3 py-2"
+                  >
+                    <div className="flex min-w-0 flex-col gap-y-0.5">
+                      <div className="text-xs text-foreground">
+                        {row.fightTime} — {row.playerName} — {povLabel(row)}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {STATUS_LABELS[row.status]}
+                        {row.completedAt
+                          ? ` • Finished ${new Date(
+                              row.completedAt,
+                            ).toLocaleString()}`
+                          : ''}
+                        {row.encounterName ? ` • ${row.encounterName}` : ''}
+                      </div>
+                      {row.error && (
+                        <div className="text-[11px] text-error">
+                          {row.error}
+                        </div>
+                      )}
+                    </div>
+                    {row.canRetry && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void retryDiscordJob(row.id)}
+                        disabled={
+                          retryingJobId === row.id || busy !== undefined
+                        }
+                      >
+                        {actionLabel}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

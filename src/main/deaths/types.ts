@@ -77,6 +77,11 @@ export type DeathFacts = {
   bossPercent?: number;
   /** Player casts in the 15s leading up to death (newest last). */
   castsLast15s: { name: string; at: number }[];
+  /**
+   * Positive combat-log evidence that the player came back to life through a
+   * class ability. The Discord auto-upload pipeline skips these deaths.
+   */
+  selfResurrection?: 'restitution' | 'reincarnation';
 };
 
 /** Clip timing configured from the settings page, in whole seconds. */
@@ -92,6 +97,8 @@ export type DeathsSettingsState = ClipTimingSettings & {
   wclSourceLabel?: string;
   hasWclCredentials: boolean;
   hasDiscordWebhook: boolean;
+  autoUploadEnabled: boolean;
+  debugLogging: boolean;
 };
 
 export type DeathsSettingsResult = {
@@ -103,11 +110,77 @@ export type PullAnnotations = {
   encounterId?: number;
   encounterName?: string;
   encounterStartMs: number;
+  encounterEndMs?: number;
   logFile: string;
   deaths: DeathFacts[];
   /** Non-fatal error describing why no annotations were produced. */
   error?: string;
 };
+
+export type DeathClipPovSource = 'local' | 'cloud';
+
+export type DeathClipJobStatus =
+  | 'pending'
+  | 'available'
+  | 'clipping'
+  | 'uploading'
+  | 'uploaded'
+  | 'failed'
+  | 'needs-check';
+
+export type DeathClipJob = {
+  id: string;
+  deathKey: string;
+  povSource: DeathClipPovSource;
+  /** Player whose recording this POV comes from. */
+  povOwnerName: string;
+  playerName: string;
+  playerGuid: string;
+  /** Seconds from encounter start. */
+  deathTimestamp: number;
+  pullVideoName: string;
+  pullUniqueHash?: string;
+  pullStartMs?: number;
+  pullDurationSec: number;
+  encounterName?: string;
+  clipOffsetSec: number;
+  clipDurationSec: number;
+  localVideoPath?: string;
+  cloudVideoName?: string;
+  caption: string;
+  status: DeathClipJobStatus;
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
+};
+
+export type DeathClipLogRow = {
+  id: string;
+  deathKey: string;
+  povSource: DeathClipPovSource;
+  povOwnerName: string;
+  playerName: string;
+  fightTime: string;
+  fightSeconds: number;
+  pullVideoName: string;
+  encounterName?: string;
+  caption: string;
+  status: DeathClipJobStatus;
+  error?: string;
+  createdAt: number;
+  completedAt?: number;
+  canRetry: boolean;
+};
+
+export type DiscordClipAutoSettings = {
+  autoUploadEnabled: boolean;
+  debugLogging: boolean;
+};
+
+export type DiscordClipActionResult =
+  | { ok: true }
+  | { ok: false; code: string; message?: string };
 
 /**
  * Warcraft Logs state for a pull: whether a report URL is saved for its raid

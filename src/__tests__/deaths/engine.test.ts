@@ -223,3 +223,52 @@ describe('death engine debuff lookback', () => {
     }
   });
 });
+
+describe('death engine self-resurrection evidence', () => {
+  test('marks only shaman deaths followed by Reincarnation and marks Restitution', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-death-engine-'));
+    const logFile = path.join(dir, 'WoWCombatLog-120826_203900.txt');
+    const base = Date.UTC(2026, 11, 8, 20, 39, 0) + 5 * 3600_000;
+    const stamp = (offsetMs: number) => {
+      const d = new Date(base + offsetMs - 5 * 3600_000);
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mm = String(d.getUTCMinutes()).padStart(2, '0');
+      const ss = String(d.getUTCSeconds()).padStart(2, '0');
+      const ms = String(d.getUTCMilliseconds()).padStart(3, '0');
+      return `12/8/2026 ${hh}:${mm}:${ss}.${ms}-5`;
+    };
+    const cast = (
+      offsetMs: number,
+      guid: string,
+      name: string,
+      id: number,
+      spell: string,
+    ) =>
+      `${stamp(offsetMs)}  SPELL_CAST_SUCCESS,${guid},"${name}",0x511,0x0,${guid},"${name}",0x511,0x0,${id},"${spell}",0x0,0x0`;
+    const lines = [
+      `${stamp(0)}  ENCOUNTER_START,1234,"Test Boss",16,20,3004`,
+      `${stamp(10000)}  UNIT_DIED,0x0,0x0,0x0,0x0,Player-1,"Shaman",0x511,0x0,0`,
+      cast(11000, 'Player-1', 'Shaman', 21169, 'Reincarnation'),
+      `${stamp(20000)}  UNIT_DIED,0x0,0x0,0x0,0x0,Player-2,"Hero",0x511,0x0,0`,
+      `${stamp(30000)}  SPELL_AURA_APPLIED,Player-3,"Priest",0x511,0x0,Player-3,"Priest",0x511,0x0,211319,"Restitution",0x20,BUFF`,
+    ];
+    fs.writeFileSync(logFile, `${lines.join('\n')}\n`, 'utf8');
+
+    try {
+      const res = await analyzePull({
+        logFile,
+        pullStartMs: base,
+        pullDurationSec: 35,
+        encounterId: 1234,
+        ownPlayerName: 'Tester',
+        ownPlayerGuid: 'Player-1',
+      });
+      const byGuid = Object.fromEntries(res.deaths.map((d) => [d.guid, d]));
+      expect(byGuid['Player-1'].selfResurrection).toBe('reincarnation');
+      expect(byGuid['Player-2'].selfResurrection).toBeUndefined();
+      expect(byGuid['Player-3'].selfResurrection).toBe('restitution');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

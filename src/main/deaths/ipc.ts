@@ -5,9 +5,7 @@
 import { ipcMain } from 'electron';
 import type { IConfigService } from '../../config/ConfigService';
 import type { RendererVideo } from '../types';
-import { readDeathCache, writeDeathCache } from './cache';
-import { analyzePull } from './engine';
-import { findLogFileForPull } from './logFile';
+import { analyzeVideoForPull, emptyPullAnnotations } from './analyzeVideo';
 import { getSpellInfos } from './spellInfoStore';
 import {
   clearWclReport,
@@ -21,15 +19,25 @@ import {
 import { getClipTiming, setClipTiming } from './settingsStore';
 import {
   clearDiscordWebhook,
+  getDiscordWebhook,
   hasDiscordWebhook,
   setDiscordWebhook,
+  validateDiscordWebhookUrl,
 } from '../discord/webhookStore';
+import { sendMessageToDiscordWebhook } from '../discord/client';
+import {
+  getDiscordClipAutoSettings,
+  setDiscordAutoUploadEnabled,
+} from './discordClipStore';
+import { getDiscordDeathClipService } from './discordClipService';
 import type {
+  DeathClipLogRow,
   DeathsSettingsResult,
   DeathsSettingsState,
-  PullAnnotations,
+  DiscordClipActionResult,
   WclState,
 } from './types';
+import type { DiscordUploadResult } from '../discord/types';
 import {
   buildWclDeathLinks,
   fetchFightDeathEvents,
@@ -48,10 +56,6 @@ import {
   type WclReportScope,
 } from './wcl';
 
-function emptyResult(error: string): PullAnnotations {
-  return { encounterStartMs: 0, logFile: '', deaths: [], error };
-}
-
 function emptyWclState(raidNight: string, error?: string): WclState {
   return {
     raidNight,
@@ -61,70 +65,6 @@ function emptyWclState(raidNight: string, error?: string): WclState {
     needsCredentials: !getWclCredentials(),
     error,
   };
-}
-
-/** Short player name without realm suffix. */
-function baseName(name: string | undefined): string | undefined {
-  if (!name) {
-    return undefined;
-  }
-  const dash = name.indexOf('-');
-  return dash > 0 ? name.slice(0, dash) : name;
-}
-
-async function analyzeVideo(
-  cfg: IConfigService,
-  video: RendererVideo,
-): Promise<PullAnnotations> {
-  const cached = readDeathCache(video);
-  if (cached) {
-    return cached;
-  }
-
-  if (!video.start || !video.duration) {
-    return emptyResult('Video has no start time or duration');
-  }
-
-  const logsDir = cfg.get<string>('retailLogPath');
-  if (!logsDir) {
-    return emptyResult('No retail combat log path configured');
-  }
-
-  const logFile = findLogFileForPull(logsDir, video.start);
-  if (!logFile) {
-    return emptyResult(
-      'No local combat log file covers this pull (logs may have been cleared)',
-    );
-  }
-
-  const ownPlayerName = baseName(video.player?._name);
-  const ownPlayerGuid = video.player?._GUID;
-
-  const specByGuid: Record<string, number> = {};
-  for (const combatant of video.combatants ?? []) {
-    if (combatant._GUID && combatant._specID && combatant._specID > 0) {
-      specByGuid[combatant._GUID] = combatant._specID;
-    }
-  }
-  if (video.player?._GUID && video.player._specID && video.player._specID > 0) {
-    specByGuid[video.player._GUID] = video.player._specID;
-  }
-
-  const annotations: PullAnnotations = await analyzePull({
-    logFile,
-    pullStartMs: video.start,
-    pullDurationSec: video.duration,
-    encounterId: video.encounterID,
-    encounterName: video.encounterName,
-    ownPlayerName,
-    ownPlayerGuid,
-    specByGuid,
-  });
-
-  if (!annotations.error) {
-    writeDeathCache(video, annotations);
-  }
-  return annotations;
 }
 
 /**
@@ -150,6 +90,7 @@ function currentSettings(): DeathsSettingsState {
     wclSourceLabel: wclSourceLabel(),
     hasWclCredentials: !!getWclCredentials(),
     hasDiscordWebhook: hasDiscordWebhook(),
+    ...getDiscordClipAutoSettings(),
   };
 }
 
@@ -310,7 +251,7 @@ async function resolveWclState(
       reportTitle: report.title || undefined,
     };
 
-    const annotations = await analyzeVideo(cfg, video);
+    const annotations = await analyzeVideoForPull(cfg, video);
     if (annotations.error) {
       return {
         ...withReport,
@@ -359,10 +300,12 @@ async function resolveWclState(
 export function registerDeathsIpc(cfg: IConfigService): void {
   ipcMain.handle('deaths:analyze', async (_event, video: RendererVideo) => {
     try {
-      return await analyzeVideo(cfg, video);
+      return await analyzeVideoForPull(cfg, video);
     } catch (err) {
       console.error('[Deaths] Analysis failed:', err);
-      return emptyResult(err instanceof Error ? err.message : String(err));
+      return emptyPullAnnotations(
+        err instanceof Error ? err.message : String(err),
+      );
     }
   });
 
@@ -423,11 +366,17 @@ export function registerDeathsIpc(cfg: IConfigService): void {
       const trimmed = String(input ?? '').trim();
       if (!trimmed) {
         clearDiscordWebhook();
+        setDiscordAutoUploadEnabled(false);
         return settingsResult();
+      }
+      if (!validateDiscordWebhookUrl(trimmed)) {
+        return settingsResult(
+          'That does not look like a Discord webhook URL. Paste the webhook URL from Discord channel settings.',
+        );
       }
       if (!setDiscordWebhook(trimmed)) {
         return settingsResult(
-          'That does not look like a Discord webhook URL. Paste the webhook URL from Discord channel settings.',
+          'Could not store the webhook securely. Make sure Windows credential encryption is available and try again.',
         );
       }
       return settingsResult();
@@ -435,6 +384,93 @@ export function registerDeathsIpc(cfg: IConfigService): void {
       return settingsResult(err instanceof Error ? err.message : String(err));
     }
   });
+
+  ipcMain.handle(
+    'deaths:testDiscordWebhook',
+    async (): Promise<DiscordUploadResult> => {
+      try {
+        const webhook = getDiscordWebhook();
+        if (!webhook) {
+          return {
+            ok: false,
+            code: 'no-webhook',
+            message: 'Save a valid Discord webhook first.',
+          };
+        }
+        return await sendMessageToDiscordWebhook(
+          webhook,
+          'Warcraft Recorder test message: Discord death clip uploads are connected.',
+          { maxAttempts: 2 },
+        );
+      } catch (err) {
+        console.warn(
+          '[Deaths] Discord webhook test failed:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+        return {
+          ok: false,
+          code: 'unknown',
+          message: 'Could not send the Discord test message.',
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:setDiscordAutoUpload',
+    async (_event, enabled: boolean): Promise<DeathsSettingsResult> => {
+      try {
+        const result = getDiscordDeathClipService().setAutoUploadEnabled(
+          Boolean(enabled),
+        );
+        return settingsResult(result.ok ? undefined : result.message);
+      } catch (err) {
+        return settingsResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:setDiscordDebug',
+    async (_event, enabled: boolean): Promise<DeathsSettingsResult> => {
+      try {
+        getDiscordDeathClipService().setDebugLogging(Boolean(enabled));
+        return settingsResult();
+      } catch (err) {
+        return settingsResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:getDiscordClipLog',
+    async (): Promise<DeathClipLogRow[]> => {
+      try {
+        return getDiscordDeathClipService().getLogRows();
+      } catch (err) {
+        console.warn(
+          '[Deaths] Could not read Discord clip log:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:retryDiscordJob',
+    async (_event, jobId: string): Promise<DiscordClipActionResult> => {
+      try {
+        return getDiscordDeathClipService().retryJob(String(jobId ?? ''));
+      } catch (err) {
+        return {
+          ok: false,
+          code: 'unknown',
+          message: err instanceof Error ? err.message : String(err),
+        };
+      }
+    },
+  );
 
   ipcMain.handle('deaths:setWclReport', async (_event, input: string) => {
     try {

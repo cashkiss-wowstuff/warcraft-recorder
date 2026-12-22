@@ -52,11 +52,7 @@ export async function uploadFileToDiscord(
     };
   }
 
-  const original = await sendFileToDiscordWebhook(
-    webhook,
-    filePath,
-    options,
-  );
+  const original = await sendFileToDiscordWebhook(webhook, filePath, options);
   if (original.ok || original.code !== 'too-large') {
     return original;
   }

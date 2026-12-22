@@ -481,6 +481,15 @@ const WarcraftRecorder = () => {
     ipc.on('displayTagCloudVideo', displayTagCloudVideo);
     ipc.on('updateCombatLoggingStatus', updateCombatLoggingStatus);
     ipc.on('updateInstantReplayState', updateInstantReplayState);
+    ipc.on('discordClipFailed', (...args: unknown[]) => {
+      const data = (args[0] ?? {}) as { title?: string; message?: string };
+      toast({
+        title: data.title ?? 'Discord clip upload failed',
+        description: data.message,
+        variant: 'destructive',
+        duration: 8000,
+      });
+    });
 
     return () => {
       ipc.removeAllListeners('updateRecStatus');
@@ -503,6 +512,7 @@ const WarcraftRecorder = () => {
       ipc.removeAllListeners('displayTagCloudVideo');
       ipc.removeAllListeners('updateCombatLoggingStatus');
       ipc.removeAllListeners('updateInstantReplayState');
+      ipc.removeAllListeners('discordClipFailed');
     };
   }, []);
 

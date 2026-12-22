@@ -10,8 +10,10 @@ import {
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
 import type {
+  DeathClipLogRow,
   DeathsSettingsResult,
   DeathsSettingsState,
+  DiscordClipActionResult,
   PullAnnotations,
   SpellInfo,
   WclState,
@@ -124,9 +126,12 @@ declare global {
           clientSecret: string,
         ): Promise<DeathsSettingsResult>;
         setDiscordWebhook(url: string): Promise<DeathsSettingsResult>;
-        uploadClipToDiscord(
-          video: RendererVideo,
-        ): Promise<DiscordUploadResult>;
+        testDiscordWebhook(): Promise<DiscordUploadResult>;
+        setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult>;
+        setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult>;
+        getDiscordClipLog(): Promise<DeathClipLogRow[]>;
+        retryDiscordJob(jobId: string): Promise<DiscordClipActionResult>;
+        uploadClipToDiscord(video: RendererVideo): Promise<DiscordUploadResult>;
         clipAndUploadToDiscord(
           video: RendererVideo,
           offset: number,

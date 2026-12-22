@@ -196,6 +196,41 @@ export default class CloudClient implements StorageClient {
   private videoProtectBatch: string[] = [];
   private videoUnprotectBatch: string[] = [];
 
+  /** Latest cloud video list, kept in main for the Discord auto pipeline. */
+  private cachedVideos: RendererVideo[] = [];
+  private videoListeners: Array<(videos: RendererVideo[]) => void> = [];
+
+  /** Snapshot of the cloud video list. Signed URLs stay main-process only. */
+  public getCachedVideos(): RendererVideo[] {
+    return [...this.cachedVideos];
+  }
+
+  /** Subscribe to cloud list changes. Returns an unsubscribe function. */
+  public onVideosChanged(
+    listener: (videos: RendererVideo[]) => void,
+  ): () => void {
+    this.videoListeners.push(listener);
+    return () => {
+      this.videoListeners = this.videoListeners.filter(
+        (entry) => entry !== listener,
+      );
+    };
+  }
+
+  private setCachedVideos(videos: RendererVideo[]): void {
+    this.cachedVideos = [...videos];
+    for (const listener of this.videoListeners) {
+      try {
+        listener(this.getCachedVideos());
+      } catch (err) {
+        console.warn(
+          '[CloudClient] Video listener failed:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+      }
+    }
+  }
+
   /**
    * Constructor.
    */
@@ -272,6 +307,9 @@ export default class CloudClient implements StorageClient {
     setInterval(() => {
       if (this.videoDeleteBatch.length > 0) {
         const batch = this.videoDeleteBatch.splice(0);
+        this.setCachedVideos(
+          this.cachedVideos.filter((video) => !batch.includes(video.videoName)),
+        );
         send('displayRemoveCloudVideos', batch);
       }
 
@@ -341,6 +379,7 @@ export default class CloudClient implements StorageClient {
 
     if (!rdy) {
       // Remove the cloud videos from the UI if we're not ready.
+      this.setCachedVideos([]);
       send('setCloudVideos', []);
     }
 
@@ -352,6 +391,7 @@ export default class CloudClient implements StorageClient {
    */
   public async refreshVideos() {
     const videos = await this.getVideos();
+    this.setCachedVideos(videos);
     send('setCloudVideos', videos);
   }
 
@@ -479,6 +519,14 @@ export default class CloudClient implements StorageClient {
     this.write = false;
     this.del = false;
     this.stopPolling();
+    this.cachedVideos = [];
+    for (const listener of this.videoListeners) {
+      try {
+        listener([]);
+      } catch {
+        // Listener failures must not break cloud reconfiguration.
+      }
+    }
   }
 
   /**
@@ -1372,6 +1420,10 @@ export default class CloudClient implements StorageClient {
       const video = JSON.parse(value);
       console.info('[CloudClient] Adding cloud video', video.videoName);
       const rv = cloudSignedMetadataToRendererVideo(video);
+      this.setCachedVideos([
+        ...this.cachedVideos.filter((v) => v.videoName !== rv.videoName),
+        rv,
+      ]);
       send('displayAddCloudVideo', rv);
       return;
     }

@@ -70,6 +70,19 @@ export function getClipTiming(): ClipTimingSettings {
   return normalizeClipTiming(readStored());
 }
 
+/**
+ * The player's explicitly saved WCR death-clip timing, if they ever saved one
+ * from the Deaths settings. Absence means WCR's built-in 20s/4s defaults were
+ * never chosen, so the Discord auto pipeline can use its own 10s/5s default.
+ */
+export function getExplicitClipTiming(): ClipTimingSettings | undefined {
+  const stored = readStored();
+  if (stored.clipBeforeSec === undefined && stored.clipAfterSec === undefined) {
+    return undefined;
+  }
+  return normalizeClipTiming(stored);
+}
+
 export function setClipTiming(
   clipBeforeSec: number,
   clipAfterSec: number,

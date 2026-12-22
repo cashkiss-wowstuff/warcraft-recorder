@@ -1,14 +1,17 @@
 /**
  * Local secret storage for the Discord webhook URL, kept under the app's
- * userData directory (never in the WCR storage dir and never sent back to
- * the renderer once saved).
+ * userData directory and encrypted with Electron safeStorage (DPAPI on
+ * Windows). The URL is never returned to the renderer.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 
 type DiscordConfig = {
+  /** Base64 ciphertext from safeStorage.encryptString. */
+  webhookEncrypted?: string;
+  /** Legacy plaintext field read once for compatibility; never written. */
   webhookUrl?: string;
 };
 
@@ -87,34 +90,64 @@ function writeConfig(config: DiscordConfig): void {
   });
 }
 
-/** Returns the stored webhook URL for main-process use only. */
-export function getDiscordWebhook(): string | undefined {
-  const stored = readConfig().webhookUrl;
-  if (typeof stored !== 'string') {
+function decryptStored(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value) {
     return undefined;
   }
-  return validateDiscordWebhookUrl(stored);
+  try {
+    if (!safeStorage.isEncryptionAvailable()) {
+      return undefined;
+    }
+    return safeStorage.decryptString(Buffer.from(value, 'base64'));
+  } catch {
+    return undefined;
+  }
+}
+
+function encryptWebhook(url: string): string | undefined {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) {
+      return undefined;
+    }
+    return safeStorage.encryptString(url).toString('base64');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns the stored webhook URL for main-process use only. */
+export function getDiscordWebhook(): string | undefined {
+  const config = readConfig();
+  const encrypted = decryptStored(config.webhookEncrypted);
+  if (encrypted) {
+    return validateDiscordWebhookUrl(encrypted);
+  }
+  // Legacy plaintext config from before safeStorage was enabled.
+  return validateDiscordWebhookUrl(config.webhookUrl);
 }
 
 export function hasDiscordWebhook(): boolean {
   return getDiscordWebhook() !== undefined;
 }
 
-/** Validate and save a webhook URL. Returns false when invalid. */
+/**
+ * Validate, encrypt and save a webhook URL. Returns false when the URL is
+ * invalid or safeStorage is unavailable/fails.
+ */
 export function setDiscordWebhook(input: string): boolean {
   const url = validateDiscordWebhookUrl(input);
   if (!url) {
     return false;
   }
-  const config = readConfig();
-  config.webhookUrl = url;
-  writeConfig(config);
+  const encrypted = encryptWebhook(url);
+  if (!encrypted) {
+    return false;
+  }
+  writeConfig({ webhookEncrypted: encrypted });
   return true;
 }
 
 /** Remove the stored webhook URL. */
 export function clearDiscordWebhook(): void {
-  const config = readConfig();
-  delete config.webhookUrl;
-  writeConfig(config);
+  writeConfig({});
 }

@@ -14,8 +14,10 @@ import {
 } from './types';
 import { TChatMessageWithId } from 'types/api';
 import type {
+  DeathClipLogRow,
   DeathsSettingsResult,
   DeathsSettingsState,
+  DiscordClipActionResult,
   PullAnnotations,
   SpellInfo,
   WclState,
@@ -49,6 +51,13 @@ export type Channels =
   | 'deaths:setWclReport'
   | 'deaths:setWclCredentials'
   | 'deaths:setDiscordWebhook'
+  | 'deaths:testDiscordWebhook'
+  | 'deaths:setDiscordAutoUpload'
+  | 'deaths:setDiscordDebug'
+  | 'deaths:getDiscordClipLog'
+  | 'deaths:retryDiscordJob'
+  | 'discordClipJobsChanged'
+  | 'discordClipFailed'
   | 'discord:uploadClip'
   | 'discord:clipAndUpload'
   | 'writeClipboard'
@@ -341,9 +350,27 @@ contextBridge.exposeInMainWorld('electron', {
       return ipcRenderer.invoke('deaths:setDiscordWebhook', url);
     },
 
-    uploadClipToDiscord(
-      video: RendererVideo,
-    ): Promise<DiscordUploadResult> {
+    testDiscordWebhook(): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke('deaths:testDiscordWebhook');
+    },
+
+    setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordAutoUpload', enabled);
+    },
+
+    setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordDebug', enabled);
+    },
+
+    getDiscordClipLog(): Promise<DeathClipLogRow[]> {
+      return ipcRenderer.invoke('deaths:getDiscordClipLog');
+    },
+
+    retryDiscordJob(jobId: string): Promise<DiscordClipActionResult> {
+      return ipcRenderer.invoke('deaths:retryDiscordJob', jobId);
+    },
+
+    uploadClipToDiscord(video: RendererVideo): Promise<DiscordUploadResult> {
       return ipcRenderer.invoke('discord:uploadClip', video);
     },
 

@@ -4,9 +4,18 @@ import path from 'node:path';
 
 jest.mock('electron', () => ({
   app: { getPath: jest.fn() },
+  safeStorage: {
+    isEncryptionAvailable: jest.fn(() => true),
+    encryptString: jest.fn((value: string) =>
+      Buffer.from(`enc:${value}`, 'utf8'),
+    ),
+    decryptString: jest.fn((value: Buffer) =>
+      value.toString('utf8').replace(/^enc:/, ''),
+    ),
+  },
 }));
 
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import {
   clearDiscordWebhook,
   getDiscordWebhook,
@@ -24,6 +33,7 @@ describe('Discord webhook store', () => {
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-discord-store-'));
     mockGetPath.mockReset();
     mockGetPath.mockReturnValue(userDataDir);
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -95,9 +105,10 @@ describe('Discord webhook store', () => {
 
     const file = path.join(userDataDir, 'deaths', 'discord.json');
     expect(fs.existsSync(file)).toBe(true);
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({
-      webhookUrl: first,
-    });
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(stored).toEqual({ webhookEncrypted: expect.any(String) });
+    expect(stored.webhookUrl).toBeUndefined();
+    expect(fs.readFileSync(file, 'utf8')).not.toContain(first);
     if (process.platform !== 'win32') {
       expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     }
@@ -114,6 +125,33 @@ describe('Discord webhook store', () => {
     expect(hasDiscordWebhook()).toBe(false);
     expect(getDiscordWebhook()).toBeUndefined();
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({});
+  });
+
+  test('refuses to save when Windows credential encryption is unavailable', () => {
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(false);
+    expect(
+      setDiscordWebhook('https://discord.com/api/webhooks/111/token_ABC'),
+    ).toBe(false);
+    expect(getDiscordWebhook()).toBeUndefined();
+  });
+
+  test('reads a legacy plaintext webhook and replaces it with ciphertext', () => {
+    const dir = path.join(userDataDir, 'deaths');
+    fs.mkdirSync(dir, { recursive: true });
+    const legacy = 'https://discord.com/api/webhooks/111/legacy_Token';
+    fs.writeFileSync(
+      path.join(dir, 'discord.json'),
+      JSON.stringify({ webhookUrl: legacy }),
+    );
+    expect(getDiscordWebhook()).toBe(legacy);
+
+    const replacement = 'https://discord.com/api/webhooks/222/new_Token';
+    expect(setDiscordWebhook(replacement)).toBe(true);
+    const stored = JSON.parse(
+      fs.readFileSync(path.join(dir, 'discord.json'), 'utf8'),
+    );
+    expect(stored).toEqual({ webhookEncrypted: expect.any(String) });
+    expect(getDiscordWebhook()).toBe(replacement);
   });
 
   test('ignores an unreadable or corrupt config', () => {

@@ -53,6 +53,7 @@ import {
 import VideoProcessQueue from './VideoProcessQueue';
 import { getAudioPeaks } from './audioPeaks';
 import { registerDeathsIpc } from './deaths/ipc';
+import { initializeDiscordDeathClips } from './deaths/discordClipService';
 import { registerDiscordIpc } from './discord/ipc';
 import { queueClipVideo } from './clipQueue';
 import LogHandler from 'parsing/LogHandler';
@@ -152,6 +153,7 @@ export default class Manager {
    */
   public async startup() {
     console.info('[Manager] Starting up');
+    initializeDiscordDeathClips(this.cfg);
     this.reconfiguring = true;
     let success = false;
 

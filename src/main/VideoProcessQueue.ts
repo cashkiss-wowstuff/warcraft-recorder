@@ -226,6 +226,12 @@ const shouldUpload = (cfg: ConfigService, metadata: Metadata) => {
 /**
  * A queue for cutting videos to size.
  */
+export type ProcessedVideoEvent = {
+  videoPath: string;
+  metadata: Metadata;
+};
+export type ProcessedVideoListener = (event: ProcessedVideoEvent) => void;
+
 export default class VideoProcessQueue {
   /**
    * Singleton instance.
@@ -287,6 +293,32 @@ export default class VideoProcessQueue {
    * processing, or in progress currently.
    */
   private inProgressKillVideos: string[] = [];
+
+  /** Listeners notified after a video's file and metadata have been saved. */
+  private processedVideoListeners: ProcessedVideoListener[] = [];
+
+  /** Subscribe to completed video processing. Returns an unsubscribe function. */
+  public onVideoProcessed(listener: ProcessedVideoListener): () => void {
+    this.processedVideoListeners.push(listener);
+    return () => {
+      this.processedVideoListeners = this.processedVideoListeners.filter(
+        (entry) => entry !== listener,
+      );
+    };
+  }
+
+  private notifyVideoProcessed(event: ProcessedVideoEvent): void {
+    for (const listener of this.processedVideoListeners) {
+      try {
+        listener(event);
+      } catch (err) {
+        console.warn(
+          '[VideoProcessQueue] Processed-video listener failed:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+      }
+    }
+  }
 
   /**
    * Constructor.
@@ -475,6 +507,8 @@ export default class VideoProcessQueue {
       data.metadata.size = stat.size;
 
       await writeMetadataFile(videoPath, data.metadata);
+
+      this.notifyVideoProcessed({ videoPath, metadata: data.metadata });
 
       notifyCompletion({
         ok: true,

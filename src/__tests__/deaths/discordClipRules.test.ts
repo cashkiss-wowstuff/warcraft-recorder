@@ -1,0 +1,201 @@
+import { VideoCategory } from '../../types/VideoCategory';
+import type { DeathFacts } from '../../main/deaths/types';
+import {
+  buildCloudCaption,
+  buildLocalCaption,
+  createCloudDeathClipJob,
+  createLocalDeathClipJob,
+  DEFAULT_DISCORD_CLIP_TIMING,
+  findCloudPovForJob,
+  formatFightTime,
+  selectEligibleDeaths,
+  shortPlayerName,
+} from '../../main/deaths/discordClipRules';
+
+function death(
+  name: string,
+  timestamp: number,
+  extra: Partial<DeathFacts> = {},
+): DeathFacts {
+  return {
+    name,
+    guid: `Player-1-${name}`,
+    timestamp,
+    isOwn: false,
+    maxHp: 100,
+    defensives: [],
+    defensiveOptions: [],
+    debuffs: [],
+    nearbyDeaths: [],
+    castsLast15s: [],
+    ...extra,
+  };
+}
+
+describe('Discord death clip rules', () => {
+  test('uses 10s before and 5s after by default, with the +2s video sync', () => {
+    expect(DEFAULT_DISCORD_CLIP_TIMING).toEqual({
+      clipBeforeSec: 10,
+      clipAfterSec: 5,
+    });
+    const [eligible] = selectEligibleDeaths({
+      deaths: [death('Thrall', 20)],
+      encounterDurationSec: 100,
+      recordingDurationSec: 110,
+    });
+    expect(eligible.clipOffsetSec).toBe(12);
+    expect(eligible.clipDurationSec).toBe(15);
+  });
+
+  test('uses explicit WCR timing and clamps clips to the recording', () => {
+    const [early, late] = selectEligibleDeaths({
+      deaths: [death('Thrall', 5), death('Jaina', 22)],
+      encounterDurationSec: 100,
+      recordingDurationSec: 25,
+      timing: { clipBeforeSec: 20, clipAfterSec: 4 },
+    });
+    expect(early.clipOffsetSec).toBe(0);
+    expect(early.clipDurationSec).toBe(24);
+    expect(late.clipOffsetSec).toBe(4);
+    expect(late.clipDurationSec).toBe(21);
+  });
+
+  test('skips self-resurrection deaths before counting mass deaths', () => {
+    const deaths = [
+      death('Priest', 10, { selfResurrection: 'restitution' }),
+      death('Shaman', 10.5, { selfResurrection: 'reincarnation' }),
+      death('A', 10.1),
+      death('B', 10.2),
+      death('C', 10.3),
+    ];
+    // Only 3 eligible deaths remain, so the mass-death filter does not drop them.
+    expect(
+      selectEligibleDeaths({
+        deaths,
+        encounterDurationSec: 100,
+        recordingDurationSec: 110,
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['A', 'B', 'C']);
+  });
+
+  test('ignores every death in a 4+ death group spanning at most 5s', () => {
+    const deaths = [
+      death('A', 10),
+      death('B', 11),
+      death('C', 14),
+      death('D', 15), // 10..15 is exactly 5s inclusive
+      death('E', 20.1), // outside that group
+    ];
+    expect(
+      selectEligibleDeaths({
+        deaths,
+        encounterDurationSec: 100,
+        recordingDurationSec: 110,
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['E']);
+
+    const spread = [
+      death('A', 10),
+      death('B', 11),
+      death('C', 14),
+      death('D', 15.01), // span 5.01s, not a mass death
+    ];
+    expect(
+      selectEligibleDeaths({
+        deaths: spread,
+        encounterDurationSec: 100,
+        recordingDurationSec: 110,
+      }),
+    ).toHaveLength(4);
+  });
+
+  test('drops deaths in the last 5s of the encounter and outside it', () => {
+    const eligible = selectEligibleDeaths({
+      deaths: [
+        death('Before', -0.1),
+        death('Early', 94.99),
+        death('Edge', 95),
+        death('Late', 97),
+        death('After', 101),
+      ],
+      encounterDurationSec: 100,
+      recordingDurationSec: 120,
+    });
+    expect(eligible.map((entry) => entry.fact.name)).toEqual(['Early']);
+  });
+
+  test('formats in-fight time and captions by POV', () => {
+    expect(formatFightTime(5)).toBe('00:05');
+    expect(formatFightTime(83)).toBe('01:23');
+    expect(formatFightTime(3723)).toBe('1:02:03');
+    expect(shortPlayerName('Thrall-Area52-US')).toBe('Thrall');
+    expect(buildLocalCaption('Thrall', 83, 'Eric')).toBe(
+      '**Thrall** died at 01:23 — local POV (Eric)',
+    );
+    expect(buildCloudCaption('Thrall', 83, 'Thrall')).toBe(
+      '**Thrall** died at 01:23 — cloud POV (Thrall)',
+    );
+  });
+
+  test('builds deterministic local/cloud jobs and matches only the dead player cloud POV', () => {
+    const now = 1_700_000_000_000;
+    const [entry] = selectEligibleDeaths({
+      deaths: [death('Thrall-Area52-US', 83)],
+      encounterDurationSec: 200,
+      recordingDurationSec: 220,
+    });
+    const local = createLocalDeathClipJob({
+      pullVideoName: 'Raid 2026-12-22',
+      pullUniqueHash: 'pull-hash',
+      pullStartMs: 1000,
+      pullDurationSec: 220,
+      encounterName: 'Test Boss',
+      localVideoPath: 'C:/videos/Raid.mp4',
+      localPlayerName: 'Eric',
+      death: entry,
+      now,
+    });
+    expect(local.id).toBe(
+      createLocalDeathClipJob({
+        pullVideoName: 'Raid 2026-12-22',
+        pullUniqueHash: 'pull-hash',
+        pullStartMs: 1000,
+        pullDurationSec: 220,
+        localVideoPath: 'C:/videos/Raid.mp4',
+        localPlayerName: 'Eric',
+        death: entry,
+        now: now + 500,
+      }).id,
+    );
+    expect(local.status).toBe('pending');
+    expect(local.povOwnerName).toBe('Eric');
+    expect(local.playerName).toBe('Thrall');
+
+    const cloudPov = {
+      videoName: 'Thrall Raid',
+      cloud: true,
+      category: VideoCategory.Raids,
+      uniqueHash: 'pull-hash',
+      start: 1000,
+      player: { _name: 'Thrall-Area52-US' },
+    };
+    const wrongPlayer = {
+      ...cloudPov,
+      videoName: 'Jaina Raid',
+      player: { _name: 'Jaina' },
+    };
+    const wrongCategory = { ...cloudPov, category: VideoCategory.MythicPlus };
+    expect(
+      findCloudPovForJob(local, [wrongPlayer, wrongCategory, cloudPov]),
+    ).toBe(cloudPov);
+
+    const cloud = createCloudDeathClipJob(local, cloudPov, now);
+    expect(cloud.status).toBe('available');
+    expect(cloud.povSource).toBe('cloud');
+    expect(cloud.povOwnerName).toBe('Thrall');
+    expect(cloud.caption).toBe('**Thrall** died at 01:23 — cloud POV (Thrall)');
+    expect(
+      findCloudPovForJob({ ...local, povSource: 'cloud' }, [cloudPov]),
+    ).toBeUndefined();
+  });
+});
