@@ -1,13 +1,14 @@
 /**
  * Deaths panel shown alongside the video player.
  *
- * Lists every player death in the pull, pinned/highlighted for the local
- * player, with the killing blow, HP, defensives, debuffs, cascade deaths and
- * boss HP. Clicking a row seeks the player to the death; the Clip button asks
- * WCR to cut a clip around it.
+ * Each death is laid out as an incident record: who died and when, the blow
+ * that killed them, health before it landed, defensive and debuff status at
+ * the moment of death, plus a clip action and any cascade deaths. Clicking a
+ * record seeks the player to the death.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Play, Scissors, Shield, TriangleAlert } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
 import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
 
@@ -40,11 +41,13 @@ function formatNumber(n: number): string {
   return `${Math.round(n)}`;
 }
 
-function formatPercent(part: number, whole: number): string {
-  if (!whole) {
-    return '';
-  }
-  return `${((part / whole) * 100).toFixed(1)}%`;
+function FactRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="pt-px text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </>
+  );
 }
 
 function DeathRow({
@@ -67,117 +70,166 @@ function DeathRow({
 
   const kb = death.killingBlow;
   const cascadeCount = death.nearbyDeaths.length;
+  const cascadeTitle = death.nearbyDeaths
+    .map((n) => `${n.name} ${n.delta > 0 ? '+' : ''}${n.delta.toFixed(1)}s`)
+    .join(', ');
+
+  const hasHp =
+    death.hpBefore !== undefined &&
+    death.maxHp !== undefined &&
+    death.maxHp > 0;
+  const hpPct = hasHp ? (death.hpBefore! / death.maxHp!) * 100 : 0;
 
   return (
     <div
       role="button"
       tabIndex={0}
+      aria-label={`Jump to ${death.name}'s death at ${formatClock(videoTime)}`}
       onClick={() => onSeek(videoTime)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) {
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSeek(videoTime);
         }
       }}
-      className={`cursor-pointer border-b border-border px-3 py-2 text-left text-xs transition-colors hover:bg-muted ${
-        death.isOwn ? 'border-l-2 border-l-primary bg-primary/10' : ''
+      className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+        death.isOwn
+          ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-4'
+          : 'px-4'
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="font-mono tabular-nums text-muted-foreground">
-            {formatClock(videoTime)}
+      <div className="flex items-center gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors group-hover:text-primary">
+          <Play size={9} className="fill-current" />
+          {formatClock(videoTime)}
+        </span>
+        <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
+          {death.name}
+        </span>
+        {death.isOwn && (
+          <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
+            You
           </span>
-          <span
-            className={`truncate font-semibold ${death.isOwn ? 'text-primary' : ''}`}
-          >
-            {death.name}
-          </span>
-          {death.isOwn && (
-            <span className="shrink-0 rounded bg-primary px-1 text-[10px] font-bold uppercase text-primary-foreground">
-              you
-            </span>
-          )}
-        </div>
+        )}
         {death.bossPercent !== undefined && (
-          <span className="shrink-0 text-muted-foreground">
-            boss {death.bossPercent.toFixed(0)}%
+          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
+            Boss {Math.round(death.bossPercent)}%
           </span>
         )}
       </div>
 
       {kb ? (
-        <div className="mt-1">
-          <span className="font-medium">{kb.abilityName}</span>
-          {kb.sourceName && (
-            <span className="text-muted-foreground"> · {kb.sourceName}</span>
-          )}
-          <span className="text-muted-foreground">
-            {' '}
-            · {formatNumber(kb.amount)}
-          </span>
-        </div>
+        <>
+          <div className="mt-1.5 text-[13px] font-semibold leading-[18px] text-popover-foreground">
+            {kb.abilityName}
+          </div>
+          <div className="mt-0.5 text-[11px] leading-4 text-foreground-lighter">
+            {kb.sourceName && `${kb.sourceName} `}hit for{' '}
+            <span className="font-semibold tabular-nums text-popover-foreground">
+              {formatNumber(kb.amount)}
+            </span>
+          </div>
+        </>
       ) : (
-        <div className="mt-1 italic text-muted-foreground">
+        <div className="mt-1.5 text-[11px] italic text-muted-foreground">
           No killing blow recorded
         </div>
       )}
 
-      {death.hpBefore !== undefined && death.maxHp !== undefined && (
-        <div className="mt-0.5 text-muted-foreground">
-          HP {formatNumber(death.hpBefore)} / {formatNumber(death.maxHp)} (
-          {formatPercent(death.hpBefore, death.maxHp)})
-        </div>
-      )}
+      <dl className="mt-2 grid grid-cols-[56px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-[11px] leading-4">
+        {hasHp && (
+          <FactRow label="Health">
+            <div className="flex items-center gap-2">
+              <div className="h-1.5 min-w-[32px] flex-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-error-text"
+                  style={{
+                    width: `${Math.min(100, hpPct)}%`,
+                    minWidth: death.hpBefore! > 0 ? '2px' : 0,
+                  }}
+                />
+              </div>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
+                <span className="text-popover-foreground">
+                  {formatNumber(death.hpBefore!)}
+                </span>
+                <span className="text-muted-foreground">
+                  {' '}
+                  / {formatNumber(death.maxHp!)} ({hpPct.toFixed(1)}%)
+                </span>
+              </span>
+            </div>
+          </FactRow>
+        )}
 
-      {death.defensives.length > 0 && (
-        <div className="mt-0.5">
-          <span className="text-muted-foreground">Defensives: </span>
-          {death.defensives.map((a) => a.name).join(', ')}
-        </div>
-      )}
-      {death.defensives.length === 0 && (
-        <div className="mt-0.5 text-muted-foreground">
-          No defensive running
-          {death.lastDefensiveCast
-            ? ` (last: ${death.lastDefensiveCast.name} ${Math.round(
-                death.lastDefensiveCast.beforeDeath,
-              )}s before)`
-            : ''}
-        </div>
-      )}
-      {death.defensives.length > 0 && death.lastDefensiveCast && (
-        <div className="mt-0.5 text-muted-foreground">
-          Last defensive cast: {death.lastDefensiveCast.name}{' '}
-          {Math.round(death.lastDefensiveCast.beforeDeath)}s before
-        </div>
-      )}
+        <FactRow label="Defenses">
+          {death.defensives.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {death.defensives.map((a, idx) => (
+                <span
+                  key={`${a.id}-${a.sourceName}-${idx}`}
+                  className="inline-flex max-w-full items-center gap-1 rounded bg-success/15 px-1.5 py-px text-[10px] font-medium leading-4 text-success"
+                >
+                  <Shield size={10} className="shrink-0" />
+                  <span className="truncate">{a.name}</span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1 font-medium text-warning">
+              <TriangleAlert size={11} className="shrink-0" />
+              None active
+            </span>
+          )}
+          {death.lastDefensiveCast && (
+            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+              Last cast: {death.lastDefensiveCast.name},{' '}
+              {Math.round(death.lastDefensiveCast.beforeDeath)}s before
+            </div>
+          )}
+        </FactRow>
 
-      {death.debuffs.length > 0 && (
-        <div className="mt-0.5">
-          <span className="text-muted-foreground">Debuffs: </span>
-          {death.debuffs.map((a) => a.name).join(', ')}
-        </div>
-      )}
+        {death.debuffs.length > 0 && (
+          <FactRow label="Debuffs">
+            <div className="flex flex-wrap items-center gap-1">
+              {death.debuffs.map((a, idx) => (
+                <span
+                  key={`${a.id}-${a.sourceName}-${idx}`}
+                  className="inline-flex max-w-full items-center rounded bg-card px-1.5 py-px text-[10px] leading-4 text-card-foreground"
+                >
+                  <span className="truncate">{a.name}</span>
+                </span>
+              ))}
+            </div>
+          </FactRow>
+        )}
+      </dl>
 
-      {cascadeCount > 0 && (
-        <div className="mt-0.5 text-muted-foreground">
-          +{cascadeCount} other{death.isOwn ? '' : 's'} died within 3s
-        </div>
-      )}
-
-      <div className="mt-1.5 flex gap-1.5">
+      <div className="mt-2.5 flex items-center justify-between gap-2">
         <button
           type="button"
-          className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+          className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
           onClick={(e) => {
             e.stopPropagation();
             onClip(clipOffset, clipDuration);
           }}
-          title="Clip this death with context"
+          onKeyDown={(e) => e.stopPropagation()}
+          title="Create a clip from 20s before to 4s after this death"
         >
+          <Scissors size={11} />
           Clip {Math.round(clipDuration)}s
         </button>
+        {cascadeCount > 0 && (
+          <span
+            className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+            title={cascadeTitle}
+          >
+            +{cascadeCount} {cascadeCount === 1 ? 'other' : 'others'} within 3s
+          </span>
+        )}
       </div>
     </div>
   );
@@ -269,9 +321,9 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   }
 
   return (
-    <div className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background text-foreground">
-      <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <div className="text-sm font-semibold">
+    <div className="flex h-full w-[22rem] shrink-0 flex-col border-l border-border bg-background text-foreground">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2">
+        <div className="text-sm font-semibold text-foreground-lighter">
           Deaths
           {deaths.length > 0 && (
             <span className="ml-1 font-normal text-muted-foreground">
@@ -291,20 +343,20 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!video.encounterID && (
-          <div className="p-3 text-xs text-muted-foreground">
+          <div className="p-4 text-[11px] text-muted-foreground">
             Not an encounter recording.
           </div>
         )}
         {video.encounterID && loading && (
-          <div className="p-3 text-xs text-muted-foreground">
+          <div className="p-4 text-[11px] text-muted-foreground">
             Analyzing deaths…
           </div>
         )}
         {video.encounterID && !loading && error && (
-          <div className="p-3 text-xs text-muted-foreground">{error}</div>
+          <div className="p-4 text-[11px] text-muted-foreground">{error}</div>
         )}
         {video.encounterID && !loading && !error && deaths.length === 0 && (
-          <div className="p-3 text-xs text-muted-foreground">
+          <div className="p-4 text-[11px] text-muted-foreground">
             No deaths in this pull.
           </div>
         )}
