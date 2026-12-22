@@ -9,7 +9,7 @@
  * plays from a few seconds before the death so the lead-up context shows.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -20,7 +20,10 @@ import {
   Play,
   Scissors,
   Shield,
-  TriangleAlert,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
+  ShieldX,
 } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
 import type {
@@ -173,12 +176,151 @@ function formatAgo(seconds: number): string {
   return s >= 10 ? `${Math.round(s)}s` : `${s.toFixed(1)}s`;
 }
 
-function FactRow({ label, children }: { label: string; children: ReactNode }) {
+type DefensiveState = 'active' | 'available' | 'cooldown';
+
+type DefensiveDisplay = {
+  id: number;
+  name: string;
+  state: DefensiveState;
+  cooldownSec?: number;
+  remainingSec?: number;
+  sourceName?: string;
+  selfApplied?: boolean;
+};
+
+const DEFENSIVE_STATE_ORDER: Record<DefensiveState, number> = {
+  active: 0,
+  available: 1,
+  cooldown: 2,
+};
+
+const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
+  active: 'bg-success/15 text-success',
+  available: 'border border-border bg-card/50 text-foreground-lighter',
+  cooldown: 'bg-card/25 text-muted-foreground',
+};
+
+function defensiveStateLabel(item: DefensiveDisplay): string {
+  if (item.state === 'active') {
+    return 'Active at death';
+  }
+  if (item.state === 'available') {
+    return item.cooldownSec
+      ? `Ready at death · ${formatCooldown(item.cooldownSec)} cooldown`
+      : 'Ready at death';
+  }
+  return `On cooldown · ${formatCooldown(item.remainingSec)}`;
+}
+
+function defensiveAriaLabel(item: DefensiveDisplay): string {
+  return `${item.name}: ${defensiveStateLabel(item)}`;
+}
+
+function DefensiveIcon({ item }: { item: DefensiveDisplay }) {
+  const Icon =
+    item.state === 'active'
+      ? ShieldCheck
+      : item.state === 'available'
+        ? Shield
+        : ShieldX;
+
   return (
-    <>
-      <dt className="pt-px text-muted-foreground">{label}</dt>
-      <dd className="min-w-0">{children}</dd>
-    </>
+    <Tooltip
+      side="left"
+      delayDuration={150}
+      maxWidth={230}
+      content={
+        <div>
+          <div className="font-semibold">{item.name}</div>
+          <div className="mt-0.5 text-muted-foreground">
+            {defensiveStateLabel(item)}
+          </div>
+          {item.state === 'active' && item.sourceName && !item.selfApplied && (
+            <div className="mt-0.5 text-muted-foreground">
+              From {item.sourceName}
+            </div>
+          )}
+        </div>
+      }
+    >
+      <span
+        tabIndex={0}
+        aria-label={defensiveAriaLabel(item)}
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
+      >
+        <Icon size={11} />
+      </span>
+    </Tooltip>
+  );
+}
+
+function DefensiveIcons({
+  items,
+  playerName,
+  lastCast,
+}: {
+  items: DefensiveDisplay[];
+  playerName: string;
+  lastCast?: DeathFacts['lastDefensiveCast'];
+}) {
+  const hasActive = items.some((item) => item.state === 'active');
+
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {!hasActive && (
+        <Tooltip
+          side="left"
+          delayDuration={150}
+          maxWidth={210}
+          content={
+            <div>
+              <div className="font-semibold">No defensive active</div>
+              <div className="mt-0.5 text-muted-foreground">
+                None were running when {playerName} died.
+              </div>
+            </div>
+          }
+        >
+          <span
+            tabIndex={0}
+            aria-label="No defensive active at death"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-warning outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          >
+            <ShieldAlert size={12} />
+          </span>
+        </Tooltip>
+      )}
+      {items.map((item) => (
+        <DefensiveIcon key={`${item.id}-${item.name}`} item={item} />
+      ))}
+      {items.length === 0 && lastCast && (
+        <Tooltip
+          side="left"
+          delayDuration={150}
+          maxWidth={220}
+          content={
+            <div>
+              <div className="font-semibold">Last defensive cast</div>
+              <div className="mt-0.5 text-muted-foreground">
+                {lastCast.name} · {Math.round(lastCast.beforeDeath)}s before
+                death
+              </div>
+            </div>
+          }
+        >
+          <span
+            tabIndex={0}
+            aria-label={`Last defensive cast: ${lastCast.name}, ${Math.round(lastCast.beforeDeath)}s before death`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          >
+            <ShieldQuestion size={12} />
+          </span>
+        </Tooltip>
+      )}
+    </div>
   );
 }
 
@@ -291,8 +433,46 @@ function DeathRow({
     : '';
 
   const defOptions = death.defensiveOptions ?? [];
-  const readyDefs = defOptions.filter((o) => o.state === 'available');
-  const coolingDefs = defOptions.filter((o) => o.state === 'cooldown');
+  const activeById = new Map<number, DeathFacts['defensives'][number]>();
+  for (const aura of death.defensives) {
+    if (!activeById.has(aura.id)) {
+      activeById.set(aura.id, aura);
+    }
+  }
+  const seenDefIds = new Set<number>();
+  const defensiveItems: DefensiveDisplay[] = [];
+  for (const option of defOptions) {
+    if (seenDefIds.has(option.id)) {
+      continue;
+    }
+    seenDefIds.add(option.id);
+    const aura = activeById.get(option.id);
+    defensiveItems.push({
+      id: option.id,
+      name: option.name,
+      state: option.state,
+      cooldownSec: option.cooldownSec,
+      remainingSec: option.remainingSec,
+      sourceName: aura?.sourceName,
+      selfApplied: aura?.selfApplied,
+    });
+  }
+  for (const aura of death.defensives) {
+    if (seenDefIds.has(aura.id)) {
+      continue;
+    }
+    seenDefIds.add(aura.id);
+    defensiveItems.push({
+      id: aura.id,
+      name: aura.name,
+      state: 'active',
+      sourceName: aura.sourceName,
+      selfApplied: aura.selfApplied,
+    });
+  }
+  defensiveItems.sort(
+    (a, b) => DEFENSIVE_STATE_ORDER[a.state] - DEFENSIVE_STATE_ORDER[b.state],
+  );
   const visibleDebuffs = death.debuffs.filter(
     (a) => spellInfos[String(a.id)]?.hasDuration !== false,
   );
@@ -332,177 +512,168 @@ function DeathRow({
             You
           </span>
         )}
-        {hasHp && (
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {hasHp && (
+            <Tooltip
+              side="left"
+              delayDuration={150}
+              maxWidth={200}
+              content={
+                <div>
+                  <div className="font-semibold">
+                    Health before the killing blow
+                  </div>
+                  <div className="mt-0.5 tabular-nums">{hpDetail}</div>
+                </div>
+              }
+            >
+              <span
+                tabIndex={0}
+                aria-label={`Health before death: ${hpDetail}`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              >
+                <HeartPulse size={11} className="text-muted-foreground" />
+                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+                  <span
+                    className="block h-full rounded-full bg-error-text"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, hpPct))}%`,
+                      minWidth: death.hpBefore! > 0 ? 2 : 0,
+                    }}
+                  />
+                </span>
+              </span>
+            </Tooltip>
+          )}
           <Tooltip
             side="left"
             delayDuration={150}
-            maxWidth={200}
+            maxWidth={220}
+            interactiveTrigger
             content={
               <div>
-                <div className="font-semibold">
-                  Health before the killing blow
+                <div className="font-semibold">Create clip</div>
+                <div className="mt-0.5 tabular-nums text-muted-foreground">
+                  {Math.round(clipDuration)}s · {CLIP_BEFORE_SEC}s before to{' '}
+                  {CLIP_AFTER_SEC}s after death
                 </div>
-                <div className="mt-0.5 tabular-nums">{hpDetail}</div>
               </div>
             }
           >
-            <span
-              tabIndex={0}
-              aria-label={`Health before death: ${hpDetail}`}
-              className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            <button
+              type="button"
+              aria-label={`Create clip for ${death.name}'s death`}
+              className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClip(clipOffset, clipDuration);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
             >
-              <HeartPulse size={11} className="text-muted-foreground" />
-              <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
-                <span
-                  className="block h-full rounded-full bg-error-text"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, hpPct))}%`,
-                    minWidth: death.hpBefore! > 0 ? 2 : 0,
-                  }}
-                />
-              </span>
-            </span>
+              <Scissors size={12} />
+            </button>
           </Tooltip>
-        )}
+          {wclUrl && (
+            <Tooltip
+              side="left"
+              delayDuration={150}
+              maxWidth={220}
+              interactiveTrigger
+              content={
+                <div>
+                  <div className="font-semibold">Open in Warcraft Logs</div>
+                  <div className="mt-0.5 text-muted-foreground">
+                    Jump to this death on WCL.
+                  </div>
+                </div>
+              }
+            >
+              <button
+                type="button"
+                aria-label={`Open ${death.name}'s death on Warcraft Logs`}
+                className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <ExternalLink size={12} />
+              </button>
+            </Tooltip>
+          )}
+        </div>
       </div>
 
-      {kb ? (
-        <Tooltip
-          side="left"
-          delayDuration={150}
-          maxWidth={240}
-          content={
-            <div>
-              <div className="font-semibold">
-                {kbSpellInfo?.name || kb.abilityName}
-              </div>
-              <div className="mt-0.5">
-                {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
-                <span className="font-semibold tabular-nums">
-                  {formatNumber(kb.amount)}
-                </span>
-              </div>
-              {kbSpellInfo?.description ? (
-                <div className="mt-1 whitespace-pre-line leading-4">
-                  {kbSpellInfo.description}
+      <div className="mt-1 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          {kb ? (
+            <Tooltip
+              side="left"
+              delayDuration={150}
+              maxWidth={240}
+              content={
+                <div>
+                  <div className="font-semibold">
+                    {kbSpellInfo?.name || kb.abilityName}
+                  </div>
+                  <div className="mt-0.5">
+                    {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
+                    <span className="font-semibold tabular-nums">
+                      {formatNumber(kb.amount)}
+                    </span>
+                  </div>
+                  {kbSpellInfo?.description ? (
+                    <div className="mt-1 whitespace-pre-line leading-4">
+                      {kbSpellInfo.description}
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-muted-foreground">
+                      {spellInfoLoading
+                        ? 'Loading description.'
+                        : 'No description available.'}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="mt-1 text-muted-foreground">
-                  {spellInfoLoading
-                    ? 'Loading description.'
-                    : 'No description available.'}
-                </div>
-              )}
-            </div>
-          }
-        >
-          <span
-            tabIndex={0}
-            aria-label={`${kb.abilityName} killing blow details`}
-            className="mt-1 inline-flex max-w-full rounded text-[12px] font-medium leading-[18px] text-popover-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
-          >
-            <span className="truncate">{kb.abilityName}</span>
+              }
+            >
+              <span
+                tabIndex={0}
+                aria-label={`${kb.abilityName} killing blow details`}
+                className="inline-flex max-w-full rounded text-[12px] font-medium leading-[18px] text-popover-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              >
+                <span className="truncate">{kb.abilityName}</span>
+              </span>
+            </Tooltip>
+          ) : (
+            <span className="text-[11px] italic text-muted-foreground">
+              No killing blow recorded
+            </span>
+          )}
+        </div>
+        <DefensiveIcons
+          items={defensiveItems}
+          playerName={death.name}
+          lastCast={death.lastDefensiveCast}
+        />
+      </div>
+
+      {visibleDebuffs.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
+            Debuffs
           </span>
-        </Tooltip>
-      ) : (
-        <div className="mt-1 text-[11px] italic text-muted-foreground">
-          No killing blow recorded
+          {visibleDebuffs.map((a, idx) => (
+            <DebuffChip
+              key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+              debuff={a}
+              deathTimestamp={death.timestamp}
+              spellInfo={spellInfos[String(a.id)]}
+              spellInfoLoading={spellInfoLoading}
+            />
+          ))}
         </div>
       )}
-
-      <dl className="mt-2 grid grid-cols-[56px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-[11px] leading-4">
-        <FactRow label="Defenses">
-          {death.defensives.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {death.defensives.map((a, idx) => (
-                <span
-                  key={`${a.id}-${a.sourceName}-${idx}`}
-                  className="inline-flex max-w-full items-center gap-1 rounded bg-success/15 px-1.5 py-px text-[10px] font-medium leading-4 text-success"
-                >
-                  <Shield size={10} className="shrink-0" />
-                  <span className="truncate">{a.name}</span>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <span className="inline-flex items-center gap-1 font-medium text-warning">
-              <TriangleAlert size={11} className="shrink-0" />
-              None active
-            </span>
-          )}
-          {readyDefs.length > 0 && (
-            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-              Ready:{' '}
-              <span className="text-foreground-lighter">
-                {readyDefs.map((o) => o.name).join(', ')}
-              </span>
-            </div>
-          )}
-          {coolingDefs.length > 0 && (
-            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-              On cooldown:{' '}
-              <span className="text-foreground-lighter">
-                {coolingDefs
-                  .map((o) => `${o.name} (${formatCooldown(o.remainingSec)})`)
-                  .join(', ')}
-              </span>
-            </div>
-          )}
-          {defOptions.length === 0 && death.lastDefensiveCast && (
-            <div className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-              Last cast: {death.lastDefensiveCast.name},{' '}
-              {Math.round(death.lastDefensiveCast.beforeDeath)}s before
-            </div>
-          )}
-        </FactRow>
-
-        {visibleDebuffs.length > 0 && (
-          <FactRow label="Debuffs">
-            <div className="flex flex-wrap items-center gap-1">
-              {visibleDebuffs.map((a, idx) => (
-                <DebuffChip
-                  key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
-                  debuff={a}
-                  deathTimestamp={death.timestamp}
-                  spellInfo={spellInfos[String(a.id)]}
-                  spellInfoLoading={spellInfoLoading}
-                />
-              ))}
-            </div>
-          </FactRow>
-        )}
-      </dl>
-
-      <div className="mt-2.5 flex items-center gap-2">
-        <button
-          type="button"
-          className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
-          onClick={(e) => {
-            e.stopPropagation();
-            onClip(clipOffset, clipDuration);
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-          title="Create a clip from 20s before to 4s after this death"
-        >
-          <Scissors size={11} />
-          Clip {Math.round(clipDuration)}s
-        </button>
-        {wclUrl && (
-          <button
-            type="button"
-            className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-            title="Open this death on Warcraft Logs"
-          >
-            <ExternalLink size={11} />
-            WCL
-          </button>
-        )}
-      </div>
     </div>
   );
 }
