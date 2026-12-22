@@ -159,10 +159,26 @@ describe('death engine debuff lookback', () => {
         'Tester',
       ),
       aura(
+        8800,
+        'SPELL_AURA_APPLIED',
+        995,
+        'Near Death Debuff',
+        'Creature-1',
+        'Boss',
+      ),
+      aura(
         9500,
         'SPELL_AURA_REMOVED',
         999,
         'Recent Debuff',
+        'Creature-1',
+        'Boss',
+      ),
+      aura(
+        9960,
+        'SPELL_AURA_REMOVED',
+        995,
+        'Near Death Debuff',
         'Creature-1',
         'Boss',
       ),
@@ -183,7 +199,12 @@ describe('death engine debuff lookback', () => {
       expect(res.deaths).toHaveLength(1);
       const death = res.deaths[0];
       expect(death.timestamp).toBeCloseTo(10, 2);
-      expect(death.debuffs.map((d) => d.id)).toEqual([997, 999]);
+      expect(death.debuffs.map((d) => d.id)).toEqual([997, 995, 999]);
+
+      const nearDeath = death.debuffs.find((d) => d.id === 995)!;
+      expect(nearDeath.name).toBe('Near Death Debuff');
+      expect(nearDeath.appliedAt).toBeCloseTo(8.8, 2);
+      expect(nearDeath.removedAt).toBeUndefined();
 
       const recent = death.debuffs.find((d) => d.id === 999)!;
       expect(recent.name).toBe('Recent Debuff');

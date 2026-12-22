@@ -118,6 +118,12 @@ const AURA_REMOVE_EVENTS = new Set([
 
 const MAX_CASTS_KEPT = 80;
 const MAX_DAMAGE_KEPT = 16;
+/**
+ * Server-side aura clears around a death can be logged just before the
+ * UNIT_DIED event. Debuffs removed inside this window were still on the
+ * player when the killing blow landed, so show them as active at death.
+ */
+const DEATH_AURA_CLEAR_WINDOW_MS = 100;
 
 function num(s: string | undefined): number {
   if (!s) {
@@ -501,13 +507,22 @@ export async function analyzePull(
     const isExternalDebuff = (a: AuraState) =>
       a.auraType === 'DEBUFF' && !a.sourceGuid.startsWith('Player-');
     const activeDebuffs = s.auras.filter(isExternalDebuff);
-    const recentDebuffs = s.recentDebuffs
+    const recentlyRemoved = s.recentDebuffs.filter(
+      (a) =>
+        isExternalDebuff(a) &&
+        a.removedAt !== undefined &&
+        a.removedAt <= s.tsMs,
+    );
+    // Aura clears logged milliseconds before UNIT_DIED are death cleanup, not
+    // an expired debuff: treat them as active when the player died.
+    const clearedAtDeath = recentlyRemoved.filter(
+      (a) => a.removedAt! >= s.tsMs - DEATH_AURA_CLEAR_WINDOW_MS,
+    );
+    const recentDebuffs = recentlyRemoved
       .filter(
         (a) =>
-          isExternalDebuff(a) &&
-          a.removedAt !== undefined &&
-          a.removedAt >= s.tsMs - 3000 &&
-          a.removedAt <= s.tsMs,
+          a.removedAt! >= s.tsMs - 3000 &&
+          a.removedAt! < s.tsMs - DEATH_AURA_CLEAR_WINDOW_MS,
       )
       .sort((a, b) => (b.removedAt ?? 0) - (a.removedAt ?? 0));
 
@@ -528,7 +543,11 @@ export async function analyzePull(
           }
         : undefined,
       defensiveOptions,
-      debuffs: toAuraFacts([...activeDebuffs, ...recentDebuffs]),
+      debuffs: toAuraFacts([
+        ...activeDebuffs,
+        ...clearedAtDeath.map((a) => ({ ...a, removedAt: undefined })),
+        ...recentDebuffs,
+      ]),
       nearbyDeaths: ordered
         .filter((o) => o.guid !== s.guid && Math.abs(o.tsMs - s.tsMs) <= 3000)
         .map((o) => ({
