@@ -1081,7 +1081,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
               key={group.key}
               className={
                 grouped
-                  ? 'mx-2 my-2 overflow-hidden rounded-md border border-border bg-card/20 shadow-sm shadow-black/20'
+                  ? 'border-b border-border bg-card/20 last:border-b-0'
                   : 'border-b border-border last:border-b-0'
               }
             >
@@ -1090,13 +1090,15 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                   type="button"
                   aria-expanded={!groupCollapsed}
                   onClick={() => toggleGroup(group.key)}
-                  className={`flex w-full items-center gap-1.5 bg-card px-3 py-1.5 text-left outline-none transition-colors hover:bg-card/80 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
-                    groupCollapsed ? '' : 'border-b border-border'
+                  className={`relative flex w-full items-center px-4 py-1.5 text-left outline-none transition-colors hover:bg-card/80 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                    groupCollapsed
+                      ? 'bg-card/50'
+                      : 'border-b border-border bg-card'
                   }`}
                 >
                   <ChevronDown
-                    size={13}
-                    className={`shrink-0 text-foreground-lighter transition-transform ${
+                    size={12}
+                    className={`absolute left-1 top-1/2 -translate-y-1/2 shrink-0 text-foreground-lighter transition-transform ${
                       groupCollapsed ? '-rotate-90' : ''
                     }`}
                   />
