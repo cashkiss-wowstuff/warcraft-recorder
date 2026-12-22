@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Defensive cooldown tables used to annotate player deaths.
  *
  * Values are the base (talent-agnostic) cooldowns for active self-defensives
@@ -80,18 +80,17 @@ const CLASS_DEFENSIVES: Record<DefensiveClass, DefensiveAbility[]> = {
   DEATHKNIGHT: [
     { id: 48707, name: 'Anti-Magic Shell', cooldownSec: 60 },
     { id: 48792, name: 'Icebound Fortitude', cooldownSec: 120 },
-    { id: 48743, name: 'Death Pact', cooldownSec: 120 },
+    { id: 194679, name: 'Rune Tap', cooldownSec: 25, charges: 2 },
   ],
-  DEMONHUNTER: [{ id: 198589, name: 'Blur', cooldownSec: 60 }],
+  DEMONHUNTER: [
+    { id: 198589, name: 'Blur', cooldownSec: 60 },
+    { id: 196718, name: 'Darkness', cooldownSec: 300 },
+  ],
   DRUID: [
     { id: 22812, name: 'Barkskin', cooldownSec: 60 },
-    { id: 61336, name: 'Survival Instincts', cooldownSec: 120, charges: 2 },
     { id: 108238, name: 'Renewal', cooldownSec: 90 },
   ],
-  EVOKER: [
-    { id: 363916, name: 'Obsidian Scales', cooldownSec: 90, charges: 2 },
-    { id: 374250, name: 'Renewing Blaze', cooldownSec: 120 },
-  ],
+  EVOKER: [{ id: 363916, name: 'Obsidian Scales', cooldownSec: 90 }],
   HUNTER: [
     {
       id: 264735,
@@ -103,62 +102,96 @@ const CLASS_DEFENSIVES: Record<DefensiveClass, DefensiveAbility[]> = {
     { id: 109304, name: 'Exhilaration', cooldownSec: 120 },
   ],
   MAGE: [
-    { id: 11426, name: 'Ice Barrier', cooldownSec: 25 },
     { id: 45438, name: 'Ice Block', cooldownSec: 240 },
     { id: 342245, name: 'Alter Time', cooldownSec: 60 },
-    { id: 110960, name: 'Greater Invisibility', cooldownSec: 120 },
     { id: 55342, name: 'Mirror Image', cooldownSec: 120 },
   ],
   MONK: [
-    { id: 115203, name: 'Fortifying Brew', cooldownSec: 120 },
+    { id: 115203, name: 'Fortifying Brew', cooldownSec: 360 },
     { id: 122278, name: 'Dampen Harm', cooldownSec: 120 },
     { id: 122783, name: 'Diffuse Magic', cooldownSec: 90 },
   ],
   PALADIN: [
-    { id: 642, name: 'Divine Shield', cooldownSec: 300 },
     { id: 498, name: 'Divine Protection', cooldownSec: 60 },
+    { id: 642, name: 'Divine Shield', cooldownSec: 300 },
     { id: 633, name: 'Lay on Hands', cooldownSec: 600 },
-    { id: 6940, name: 'Blessing of Sacrifice', cooldownSec: 120 },
   ],
   PRIEST: [{ id: 19236, name: 'Desperate Prayer', cooldownSec: 90 }],
   ROGUE: [
     { id: 5277, name: 'Evasion', cooldownSec: 120 },
     { id: 31224, name: 'Cloak of Shadows', cooldownSec: 120 },
+    { id: 1966, name: 'Feint', cooldownSec: 15 },
+    { id: 185311, name: 'Crimson Vial', cooldownSec: 30 },
   ],
-  SHAMAN: [{ id: 108271, name: 'Astral Shift', cooldownSec: 90 }],
+  SHAMAN: [{ id: 108271, name: 'Astral Shift', cooldownSec: 120 }],
   WARLOCK: [
-    { id: 108416, name: 'Dark Pact', cooldownSec: 60 },
     { id: 104773, name: 'Unending Resolve', cooldownSec: 180 },
+    { id: 108416, name: 'Dark Pact', cooldownSec: 60 },
     { id: 6789, name: 'Mortal Coil', cooldownSec: 45 },
+    { id: 6262, name: 'Healthstone', cooldownSec: 60 },
   ],
   WARRIOR: [
     { id: 118038, name: 'Die by the Sword', cooldownSec: 120 },
-    { id: 184364, name: 'Enraged Regeneration', cooldownSec: 120 },
-    { id: 12975, name: 'Last Stand', cooldownSec: 180 },
-    { id: 871, name: 'Shield Wall', cooldownSec: 180 },
     { id: 23920, name: 'Spell Reflection', cooldownSec: 25 },
+    { id: 202168, name: 'Impending Victory', cooldownSec: 25 },
   ],
 };
 
-/** Extra or overriding abilities for a specific specialization. */
+/**
+ * Extra or overriding abilities for a specific specialization. An entry with
+ * the same spell ID as a class ability replaces it (e.g. extra charges).
+ */
 const SPEC_DEFENSIVES: Record<number, DefensiveAbility[]> = {
-  250: [{ id: 55233, name: 'Vampiric Blood', cooldownSec: 90 }],
-  577: [{ id: 196555, name: 'Netherwalk', cooldownSec: 180 }],
-  581: [
-    { id: 196555, name: 'Netherwalk', cooldownSec: 180 },
-    { id: 204021, name: 'Fiery Brand', cooldownSec: 60 },
+  // Death Knight
+  250: [
+    { id: 55233, name: 'Vampiric Blood', cooldownSec: 90 },
+    { id: 49028, name: 'Dancing Rune Weapon', cooldownSec: 120 },
   ],
-  1480: [{ id: 196555, name: 'Netherwalk', cooldownSec: 180 }],
-  104: [{ id: 22842, name: 'Frenzied Regeneration', cooldownSec: 30 }],
+  // Demon Hunter
+  577: [{ id: 198589, name: 'Blur', cooldownSec: 60, charges: 2 }],
+  581: [{ id: 204021, name: 'Fiery Brand', cooldownSec: 60 }],
+  1480: [{ id: 1241937, name: 'Soul Immolation', cooldownSec: 60 }],
+  // Druid
+  102: [{ id: 22842, name: 'Frenzied Regeneration', cooldownSec: 36 }],
+  103: [
+    { id: 61336, name: 'Survival Instincts', cooldownSec: 180 },
+    { id: 22842, name: 'Frenzied Regeneration', cooldownSec: 36 },
+  ],
+  104: [
+    { id: 61336, name: 'Survival Instincts', cooldownSec: 180 },
+    { id: 22842, name: 'Frenzied Regeneration', cooldownSec: 36 },
+  ],
+  105: [{ id: 102342, name: 'Ironbark', cooldownSec: 90 }],
+  // Evoker
+  1468: [{ id: 363916, name: 'Obsidian Scales', cooldownSec: 90, charges: 2 }],
+  // Mage
+  62: [{ id: 235450, name: 'Prismatic Barrier', cooldownSec: 30 }],
+  63: [{ id: 235313, name: 'Blazing Barrier', cooldownSec: 30, charges: 2 }],
+  64: [{ id: 11426, name: 'Ice Barrier', cooldownSec: 25 }],
+  // Monk
   269: [{ id: 122470, name: 'Touch of Karma', cooldownSec: 90 }],
+  // Paladin
   66: [
-    { id: 31850, name: 'Ardent Defender', cooldownSec: 120 },
+    { id: 31850, name: 'Ardent Defender', cooldownSec: 90 },
     { id: 86659, name: 'Guardian of Ancient Kings', cooldownSec: 180 },
   ],
-  70: [{ id: 184662, name: 'Shield of Vengeance', cooldownSec: 120 }],
-  258: [{ id: 47585, name: 'Dispersion', cooldownSec: 120 }],
+  70: [{ id: 205191, name: 'Eye for an Eye', cooldownSec: 60 }],
+  // Priest
+  256: [{ id: 33206, name: 'Pain Suppression', cooldownSec: 180 }],
+  257: [{ id: 47788, name: 'Guardian Spirit', cooldownSec: 180 }],
+  258: [
+    { id: 47585, name: 'Dispersion', cooldownSec: 120 },
+    { id: 15286, name: 'Vampiric Embrace', cooldownSec: 120 },
+  ],
+  // Shaman
+  264: [{ id: 98008, name: 'Spirit Link Totem', cooldownSec: 180 }],
+  // Warrior
+  72: [{ id: 184364, name: 'Enraged Regeneration', cooldownSec: 120 }],
+  73: [
+    { id: 12975, name: 'Last Stand', cooldownSec: 180 },
+    { id: 871, name: 'Shield Wall', cooldownSec: 180 },
+  ],
 };
-
 /** Every known defensive spell ID, used to spot defensive auras and casts. */
 export const DEFENSIVE_SPELL_IDS: ReadonlySet<number> = new Set<number>([
   ...Object.values(CLASS_DEFENSIVES).flatMap((list) => list.map((a) => a.id)),

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Disk cache for pull death annotations, stored under the app's userData
  * directory (never in the WCR video storage directory).
  */
@@ -10,7 +10,7 @@ import { app } from 'electron';
 import type { RendererVideo } from '../types';
 import type { PullAnnotations } from './types';
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 type CachedEntry = {
   version: number;
