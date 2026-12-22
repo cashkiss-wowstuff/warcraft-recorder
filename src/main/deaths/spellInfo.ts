@@ -89,6 +89,8 @@ export function parseWowheadSpellInfo(
   const name = typeof rec.name === 'string' ? rec.name.trim() : '';
   const tooltip = typeof rec.tooltip === 'string' ? rec.tooltip : '';
   const buff = typeof rec.buff === 'string' ? rec.buff : '';
+  const rawIcon = typeof rec.icon === 'string' ? rec.icon.trim() : '';
+  const icon = /^[a-z0-9_-]+$/i.test(rawIcon) ? rawIcon : undefined;
   let description = '';
 
   if (tooltip) {
@@ -109,5 +111,6 @@ export function parseWowheadSpellInfo(
     name: name || `Spell ${id}`,
     description: description.trim(),
     hasDuration: tooltipHasDuration(buff) || tooltipHasDuration(tooltip),
+    ...(icon ? { icon } : {}),
   };
 }

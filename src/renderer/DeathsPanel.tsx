@@ -14,16 +14,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   ExternalLink,
   HeartPulse,
   Link2,
   Play,
   Scissors,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
-  ShieldX,
+  TriangleAlert,
 } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
 import type {
@@ -195,10 +192,18 @@ const DEFENSIVE_STATE_ORDER: Record<DefensiveState, number> = {
 };
 
 const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
-  active: 'bg-success/15 text-success',
-  available: 'border border-border bg-card/50 text-foreground-lighter',
-  cooldown: 'bg-card/25 text-muted-foreground',
+  active: 'border-success ring-1 ring-success/70',
+  available: 'border-border',
+  cooldown: 'border-border/60',
 };
+
+const DEFENSIVE_IMAGE_STYLE: Record<DefensiveState, string> = {
+  active: '',
+  available: '',
+  cooldown: 'opacity-40 grayscale',
+};
+
+const WOWHEAD_ICON_BASE = 'https://wow.zamimg.com/images/wow/icons/large/';
 
 function defensiveStateLabel(item: DefensiveDisplay): string {
   if (item.state === 'active') {
@@ -216,14 +221,13 @@ function defensiveAriaLabel(item: DefensiveDisplay): string {
   return `${item.name}: ${defensiveStateLabel(item)}`;
 }
 
-function DefensiveIcon({ item }: { item: DefensiveDisplay }) {
-  const Icon =
-    item.state === 'active'
-      ? ShieldCheck
-      : item.state === 'available'
-        ? Shield
-        : ShieldX;
-
+function DefensiveIcon({
+  item,
+  spellInfo,
+}: {
+  item: DefensiveDisplay;
+  spellInfo?: SpellInfo;
+}) {
   return (
     <Tooltip
       side="left"
@@ -247,9 +251,20 @@ function DefensiveIcon({ item }: { item: DefensiveDisplay }) {
         tabIndex={0}
         aria-label={defensiveAriaLabel(item)}
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
+        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border bg-card outline-none focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
       >
-        <Icon size={11} />
+        {spellInfo?.icon ? (
+          <img
+            src={`${WOWHEAD_ICON_BASE}${spellInfo.icon}.jpg`}
+            alt=""
+            draggable={false}
+            className={`h-full w-full object-cover ${DEFENSIVE_IMAGE_STYLE[item.state]}`}
+          />
+        ) : (
+          <span className="text-[10px] font-semibold text-muted-foreground">
+            ?
+          </span>
+        )}
       </span>
     </Tooltip>
   );
@@ -257,10 +272,12 @@ function DefensiveIcon({ item }: { item: DefensiveDisplay }) {
 
 function DefensiveIcons({
   items,
+  spellInfos,
   playerName,
   lastCast,
 }: {
   items: DefensiveDisplay[];
+  spellInfos: Record<string, SpellInfo>;
   playerName: string;
   lastCast?: DeathFacts['lastDefensiveCast'];
 }) {
@@ -288,12 +305,16 @@ function DefensiveIcons({
             onClick={(e) => e.stopPropagation()}
             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-warning outline-none focus-visible:ring-1 focus-visible:ring-primary"
           >
-            <ShieldAlert size={12} />
+            <TriangleAlert size={12} />
           </span>
         </Tooltip>
       )}
       {items.map((item) => (
-        <DefensiveIcon key={`${item.id}-${item.name}`} item={item} />
+        <DefensiveIcon
+          key={`${item.id}-${item.name}`}
+          item={item}
+          spellInfo={spellInfos[String(item.id)]}
+        />
       ))}
       {items.length === 0 && lastCast && (
         <Tooltip
@@ -316,7 +337,7 @@ function DefensiveIcons({
             onClick={(e) => e.stopPropagation()}
             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
           >
-            <ShieldQuestion size={12} />
+            <Clock size={12} />
           </span>
         </Tooltip>
       )}
@@ -653,6 +674,7 @@ function DeathRow({
         </div>
         <DefensiveIcons
           items={defensiveItems}
+          spellInfos={spellInfos}
           playerName={death.name}
           lastCast={death.lastDefensiveCast}
         />
@@ -768,6 +790,8 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       ...new Set(
         result.annotations.deaths.flatMap((d) => [
           ...d.debuffs.map((a) => a.id),
+          ...d.defensives.map((a) => a.id),
+          ...(d.defensiveOptions ?? []).map((o) => o.id),
           ...(d.killingBlow?.abilityId ? [d.killingBlow.abilityId] : []),
         ]),
       ),

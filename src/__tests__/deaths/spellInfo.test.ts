@@ -65,6 +65,27 @@ describe('parseWowheadSpellInfo', () => {
     });
   });
 
+  test('extracts the Wowhead icon slug for defensive icons', () => {
+    const info = parseWowheadSpellInfo(264735, {
+      name: 'Survival of the Fittest',
+      icon: 'spell_nature_spiritarmor',
+      tooltip:
+        '<div class="q">Reduces all damage you and your pet take by 30% for 6 sec.</div>',
+    });
+
+    expect(info?.icon).toBe('spell_nature_spiritarmor');
+  });
+
+  test('ignores an unsafe icon slug', () => {
+    const info = parseWowheadSpellInfo(264735, {
+      name: 'Survival of the Fittest',
+      icon: 'https://evil.example/icon.jpg',
+      tooltip: '<div class="q">Reduces damage taken.</div>',
+    });
+
+    expect(info?.icon).toBeUndefined();
+  });
+
   test('returns undefined when Wowhead has neither a name nor a description', () => {
     expect(parseWowheadSpellInfo(1, null)).toBeUndefined();
     expect(parseWowheadSpellInfo(1, { tooltip: '', buff: '' })).toBeUndefined();

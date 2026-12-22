@@ -43,6 +43,8 @@ export type SpellInfo = {
   description: string;
   /** Whether the aura has a duration (from Wowhead's buff tooltip timer). */
   hasDuration: boolean;
+  /** Wowhead icon slug, e.g. `spell_nature_spiritarmor`. */
+  icon?: string;
 };
 
 export type DeathFacts = {
