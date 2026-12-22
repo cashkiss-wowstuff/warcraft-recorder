@@ -18,7 +18,6 @@ import {
   ExternalLink,
   HeartPulse,
   Link2,
-  Play,
   Scissors,
   TriangleAlert,
 } from 'lucide-react';
@@ -533,12 +532,14 @@ function DeathRow({
       }`}
     >
       <div className="flex items-center gap-2">
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors group-hover:text-primary">
-          <Play size={9} className="fill-current" />
-          {formatClock(videoTime)}
-        </span>
         <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
           {death.name}
+        </span>
+        <span
+          className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+          title="Time of death in video"
+        >
+          {formatClock(videoTime)}
         </span>
         {death.isOwn && (
           <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
@@ -1194,9 +1195,8 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
             }
             className="sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border bg-background px-4 py-2 text-left text-[11px] font-medium text-foreground-lighter outline-none transition-colors hover:bg-background-higher hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
           >
-            <Play size={9} className="shrink-0 fill-current text-primary" />
             <span>Jump to your death</span>
-            <span className="tabular-nums text-popover-foreground">
+            <span className="text-[10px] tabular-nums text-muted-foreground">
               {formatClock(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC)}
             </span>
             {ownDeaths.length > 1 && (
