@@ -1,8 +1,9 @@
 /**
  * Deaths panel shown alongside the video player.
  *
- * Deaths are grouped into incident clusters when the same ability kills
- * several players close together in time. Each death is a compact record:
+ * Deaths stay in chronological order; consecutive deaths clumped close in
+ * time (usually from the same event and ability) are folded under one
+ * collapsible incident header. Each death is a compact record:
  * who and when, the killing blow, a slim health bar (details on hover),
  * defensive / debuff status at death, and a clip action. Clicking a record
  * seeks the player to the death.
@@ -28,8 +29,8 @@ export const VIDEO_SYNC_OFFSET_SEC = 2;
 export const CLIP_BEFORE_SEC = 20;
 export const CLIP_AFTER_SEC = 4;
 
-/** Max gap (seconds) between consecutive same-cause deaths in one cluster. */
-const GROUP_WINDOW_SEC = 8;
+/** Max gap (seconds) between consecutive deaths in one incident cluster. */
+const EVENT_GAP_SEC = 3;
 
 interface IProps {
   video?: RendererVideo;
@@ -44,6 +45,10 @@ type DeathGroup = {
   deaths: DeathFacts[];
   /** Whole-second span from first to last death in the cluster. */
   spanSec: number;
+  /** Short header label: the main killing ability, noting mixed causes. */
+  label: string;
+  /** Full breakdown of causes in this cluster, for the header title. */
+  title: string;
 };
 
 function formatClock(seconds: number): string {
@@ -82,9 +87,10 @@ function causeKey(death: DeathFacts): string {
 }
 
 /**
- * Group deaths killed by the same ability within a short window, so a raid
- * collapse reads as one incident instead of N unrelated rows. Groups holding
- * the local player's death are ordered first.
+ * Cluster consecutive deaths that fall within a few seconds of each other,
+ * which is how a raid event (one mechanic, one soft enrage tick, one chain
+ * pull) shows up in the log. Deaths and clusters both stay in timestamp
+ * order; the local player's death is highlighted in place, not pinned.
  */
 function groupDeaths(deaths: DeathFacts[]): DeathGroup[] {
   const chronological = [...deaths].sort((a, b) => a.timestamp - b.timestamp);
@@ -92,43 +98,40 @@ function groupDeaths(deaths: DeathFacts[]): DeathGroup[] {
 
   for (const death of chronological) {
     const current = buckets[buckets.length - 1];
-    if (current) {
-      const prev = current[current.length - 1];
-      const gap = death.timestamp - prev.timestamp;
-      if (gap <= GROUP_WINDOW_SEC && causeKey(death) === causeKey(prev)) {
-        current.push(death);
-        continue;
-      }
+    const prev = current?.[current.length - 1];
+    if (current && prev && death.timestamp - prev.timestamp <= EVENT_GAP_SEC) {
+      current.push(death);
+      continue;
     }
     buckets.push([death]);
   }
 
-  return buckets
-    .map((bucket, idx) => {
-      const sorted = [...bucket].sort((a, b) => {
-        if (a.isOwn !== b.isOwn) {
-          return a.isOwn ? -1 : 1;
-        }
-        return a.timestamp - b.timestamp;
-      });
-      const times = bucket.map((d) => d.timestamp);
-      const start = Math.min(...times);
-      const end = Math.max(...times);
-      return {
-        key: `${bucket[0].guid}-${start}-${idx}`,
-        deaths: sorted,
-        start,
-        spanSec: Math.max(1, Math.round(end - start)),
-      };
-    })
-    .sort((a, b) => {
-      const ownA = a.deaths.some((d) => d.isOwn) ? 0 : 1;
-      const ownB = b.deaths.some((d) => d.isOwn) ? 0 : 1;
-      if (ownA !== ownB) {
-        return ownA - ownB;
+  return buckets.map((bucket, idx) => {
+    const start = bucket[0].timestamp;
+    const end = bucket[bucket.length - 1].timestamp;
+    const byCause = new Map<string, { name: string; count: number }>();
+    for (const death of bucket) {
+      const key = causeKey(death);
+      const entry = byCause.get(key);
+      if (entry) {
+        entry.count += 1;
+      } else {
+        byCause.set(key, {
+          name: death.killingBlow?.abilityName ?? 'No killing blow',
+          count: 1,
+        });
       }
-      return a.start - b.start;
-    });
+    }
+    const causes = [...byCause.values()].sort((a, b) => b.count - a.count);
+    const [main, ...rest] = causes;
+    return {
+      key: `${bucket[0].guid}-${start}-${idx}`,
+      deaths: bucket,
+      spanSec: Math.max(1, Math.round(end - start)),
+      label: rest.length > 0 ? `${main.name} +${rest.length} more` : main.name,
+      title: causes.map((c) => `${c.name} (${c.count})`).join(', '),
+    };
+  });
 }
 
 function FactRow({ label, children }: { label: string; children: ReactNode }) {
@@ -492,8 +495,6 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
           </div>
         )}
         {groups.map((group) => {
-          const causeName =
-            group.deaths[0].killingBlow?.abilityName ?? 'No killing blow';
           const grouped = group.deaths.length > 1;
           const groupCollapsed = closedGroupIds.has(group.key);
           return (
@@ -518,9 +519,9 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                   />
                   <span
                     className="truncate text-[11px] font-semibold text-foreground-lighter"
-                    title={causeName}
+                    title={group.title}
                   >
-                    {causeName}
+                    {group.label}
                   </span>
                   <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
                     {group.deaths.length} deaths in {group.spanSec}s
