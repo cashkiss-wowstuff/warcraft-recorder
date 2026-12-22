@@ -1,7 +1,6 @@
-/**
- * Local storage for the Warcraft Logs report URL (one per raid night) and
- * the Warcraft Logs API client credentials, kept under the app's userData
- * directory (never in the WCR video storage directory).
+﻿/**
+ * Local storage for the Warcraft Logs report URL and API client credentials,
+ * kept under the app's userData directory (never in the WCR storage dir).
  */
 
 import fs from 'node:fs';
@@ -16,6 +15,9 @@ import {
 type StoredReport = { code: string; addedAt: number };
 
 type WclConfig = {
+  /** Single report URL configured from the settings page. */
+  report?: StoredReport;
+  /** Legacy per-raid-night reports; read only as a fallback/migration. */
   reports?: Record<string, StoredReport>;
   credentials?: WclCredentials;
 };
@@ -45,29 +47,41 @@ function writeConfig(config: WclConfig): void {
   });
 }
 
-/** Report URL saved for a local raid-night date (YYYY-MM-DD). */
-export function getReportForNight(night: string): WclReportEntry | undefined {
-  const entry = readConfig().reports?.[night];
+/** Report URL configured in settings, or the newest legacy per-night one. */
+export function getWclReport(): WclReportEntry | undefined {
+  const config = readConfig();
+  let entry = config.report;
+  if (!entry?.code && config.reports) {
+    entry = Object.values(config.reports)
+      .filter((candidate) => Boolean(candidate?.code))
+      .sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))[0];
+  }
   if (!entry?.code) {
     return undefined;
   }
   return { ...entry, url: reportUrlForCode(entry.code) };
 }
 
-/** Save a pasted report URL or code for a raid night. */
-export function setReportForNight(
-  night: string,
-  input: string,
-): WclReportEntry | undefined {
+/** Save a pasted report URL or code as the single global report. */
+export function setWclReport(input: string): WclReportEntry | undefined {
   const code = parseWclReportCode(input);
   if (!code) {
     return undefined;
   }
   const entry: StoredReport = { code, addedAt: Date.now() };
   const config = readConfig();
-  config.reports = { ...(config.reports ?? {}), [night]: entry };
+  config.report = entry;
+  delete config.reports;
   writeConfig(config);
   return { ...entry, url: reportUrlForCode(code) };
+}
+
+/** Remove the configured report URL. */
+export function clearWclReport(): void {
+  const config = readConfig();
+  delete config.report;
+  delete config.reports;
+  writeConfig(config);
 }
 
 /** Client credentials from the local store, with env vars as a fallback. */

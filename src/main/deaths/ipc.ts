@@ -9,7 +9,20 @@ import { readDeathCache, writeDeathCache } from './cache';
 import { analyzePull } from './engine';
 import { findLogFileForPull } from './logFile';
 import { getSpellInfos } from './spellInfoStore';
-import type { PullAnnotations, WclState } from './types';
+import {
+  clearWclReport,
+  getWclCredentials,
+  getWclReport,
+  setWclCredentials,
+  setWclReport,
+} from './wclStore';
+import { getClipTiming, setClipTiming } from './settingsStore';
+import type {
+  DeathsSettingsResult,
+  DeathsSettingsState,
+  PullAnnotations,
+  WclState,
+} from './types';
 import {
   buildWclDeathLinks,
   fetchFightDeathEvents,
@@ -19,12 +32,6 @@ import {
   WclCredentialsError,
   type WclDeathEvent,
 } from './wcl';
-import {
-  getReportForNight,
-  getWclCredentials,
-  setReportForNight,
-  setWclCredentials,
-} from './wclStore';
 
 function emptyResult(error: string): PullAnnotations {
   return { encounterStartMs: 0, logFile: '', deaths: [], error };
@@ -109,12 +116,26 @@ async function analyzeVideo(
  * Resolve the Warcraft Logs report saved for this pull's raid night, match
  * the pull to a fight in the report, and build a link for each death.
  */
+function currentSettings(): DeathsSettingsState {
+  return {
+    ...getClipTiming(),
+    wclReportUrl: getWclReport()?.url,
+    hasWclCredentials: !!getWclCredentials(),
+  };
+}
+
+function settingsResult(error?: string): DeathsSettingsResult {
+  return error
+    ? { settings: currentSettings(), error }
+    : { settings: currentSettings() };
+}
+
 async function resolveWclState(
   cfg: IConfigService,
   video: RendererVideo,
 ): Promise<WclState> {
   const raidNight = video.start ? raidNightForStart(video.start) : '';
-  const report = raidNight ? getReportForNight(raidNight) : undefined;
+  const report = getWclReport();
   const creds = getWclCredentials();
   const base: WclState = {
     raidNight,
@@ -236,59 +257,69 @@ export function registerDeathsIpc(cfg: IConfigService): void {
     }
   });
 
+  ipcMain.handle('deaths:getSettings', async () => currentSettings());
+
   ipcMain.handle(
-    'deaths:wclSetReport',
-    async (_event, video: RendererVideo, input: string) => {
+    'deaths:setClipSettings',
+    async (_event, clipBeforeSec: number, clipAfterSec: number) => {
       try {
-        if (!video?.start) {
-          return emptyWclState('', 'Video has no start time.');
+        const before = Number(clipBeforeSec);
+        const after = Number(clipAfterSec);
+        if (
+          !Number.isInteger(before) ||
+          !Number.isInteger(after) ||
+          before < 0 ||
+          before > 120 ||
+          after < 0 ||
+          after > 60
+        ) {
+          return settingsResult(
+            'Use whole seconds: 0–120 before death and 0–60 after death.',
+          );
         }
-        const raidNight = raidNightForStart(video.start);
-        const saved = setReportForNight(raidNight, String(input ?? ''));
-        const state = await resolveWclState(cfg, video);
-        if (!saved) {
-          return {
-            ...state,
-            error:
-              'That does not look like a Warcraft Logs report URL. Paste a link like https://www.warcraftlogs.com/reports/CODE',
-          };
+        if (before + after < 1) {
+          return settingsResult('Clip length must be at least 1 second.');
         }
-        return state;
+        setClipTiming(before, after);
+        return settingsResult();
       } catch (err) {
-        console.error('[Deaths] Failed to save WCL report:', err);
-        return emptyWclState(
-          video?.start ? raidNightForStart(video.start) : '',
-          err instanceof Error ? err.message : String(err),
-        );
+        return settingsResult(err instanceof Error ? err.message : String(err));
       }
     },
   );
 
+  ipcMain.handle('deaths:setWclReport', async (_event, input: string) => {
+    try {
+      const trimmed = String(input ?? '').trim();
+      if (!trimmed) {
+        clearWclReport();
+        return settingsResult();
+      }
+      if (!setWclReport(trimmed)) {
+        return settingsResult(
+          'That does not look like a Warcraft Logs report URL. Paste a link like https://www.warcraftlogs.com/reports/CODE',
+        );
+      }
+      return settingsResult();
+    } catch (err) {
+      return settingsResult(err instanceof Error ? err.message : String(err));
+    }
+  });
+
   ipcMain.handle(
-    'deaths:wclSetCredentials',
-    async (
-      _event,
-      video: RendererVideo,
-      clientId: string,
-      clientSecret: string,
-    ) => {
+    'deaths:setWclCredentials',
+    async (_event, clientId: string, clientSecret: string) => {
       try {
         if (
           !setWclCredentials(String(clientId ?? ''), String(clientSecret ?? ''))
         ) {
-          const state = await resolveWclState(cfg, video);
-          return {
-            ...state,
-            error: 'Enter both the WCL client ID and client secret.',
-          };
+          return settingsResult(
+            'Enter both the WCL client ID and client secret.',
+          );
         }
-        return await resolveWclState(cfg, video);
+        return settingsResult();
       } catch (err) {
-        console.error('[Deaths] Failed to save WCL credentials:', err);
-        return emptyWclState(
-          video?.start ? raidNightForStart(video.start) : '',
-          err instanceof Error ? err.message : String(err),
-        );
+        return settingsResult(err instanceof Error ? err.message : String(err));
       }
     },
   );

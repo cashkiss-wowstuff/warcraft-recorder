@@ -9,7 +9,13 @@ import {
 } from 'main/types';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, SpellInfo, WclState } from 'main/deaths/types';
+import type {
+  DeathsSettingsResult,
+  DeathsSettingsState,
+  PullAnnotations,
+  SpellInfo,
+  WclState,
+} from 'main/deaths/types';
 
 declare global {
   interface Window {
@@ -106,12 +112,16 @@ declare global {
         getDeaths(video: RendererVideo): Promise<PullAnnotations>;
         getSpellInfo(ids: number[]): Promise<Record<string, SpellInfo>>;
         getWcl(video: RendererVideo): Promise<WclState>;
-        setWclReport(video: RendererVideo, url: string): Promise<WclState>;
-        setWclCredentials(
-          video: RendererVideo,
+        getDeathsSettings(): Promise<DeathsSettingsState>;
+        setDeathsClip(
+          clipBeforeSec: number,
+          clipAfterSec: number,
+        ): Promise<DeathsSettingsResult>;
+        setDeathsWclReport(url: string): Promise<DeathsSettingsResult>;
+        setDeathsWclCredentials(
           clientId: string,
           clientSecret: string,
-        ): Promise<WclState>;
+        ): Promise<DeathsSettingsResult>;
         getHardwareAcceleration(): boolean;
         createDiagsBundle(): Promise<string>;
         openSystemExplorer(path: string): void;

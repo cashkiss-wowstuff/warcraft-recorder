@@ -13,7 +13,13 @@ import {
   SceneItem,
 } from './types';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, SpellInfo, WclState } from './deaths/types';
+import type {
+  DeathsSettingsResult,
+  DeathsSettingsState,
+  PullAnnotations,
+  SpellInfo,
+  WclState,
+} from './deaths/types';
 
 export type Channels =
   | 'window'
@@ -37,8 +43,10 @@ export type Channels =
   | 'deaths:analyze'
   | 'deaths:spellInfo'
   | 'deaths:wcl'
-  | 'deaths:wclSetReport'
-  | 'deaths:wclSetCredentials'
+  | 'deaths:getSettings'
+  | 'deaths:setClipSettings'
+  | 'deaths:setWclReport'
+  | 'deaths:setWclCredentials'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -295,18 +303,31 @@ contextBridge.exposeInMainWorld('electron', {
       return ipcRenderer.invoke('deaths:wcl', video);
     },
 
-    setWclReport(video: RendererVideo, url: string): Promise<WclState> {
-      return ipcRenderer.invoke('deaths:wclSetReport', video, url);
+    getDeathsSettings(): Promise<DeathsSettingsState> {
+      return ipcRenderer.invoke('deaths:getSettings');
     },
 
-    setWclCredentials(
-      video: RendererVideo,
+    setDeathsClip(
+      clipBeforeSec: number,
+      clipAfterSec: number,
+    ): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke(
+        'deaths:setClipSettings',
+        clipBeforeSec,
+        clipAfterSec,
+      );
+    },
+
+    setDeathsWclReport(url: string): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setWclReport', url);
+    },
+
+    setDeathsWclCredentials(
       clientId: string,
       clientSecret: string,
-    ): Promise<WclState> {
+    ): Promise<DeathsSettingsResult> {
       return ipcRenderer.invoke(
-        'deaths:wclSetCredentials',
-        video,
+        'deaths:setWclCredentials',
         clientId,
         clientSecret,
       );

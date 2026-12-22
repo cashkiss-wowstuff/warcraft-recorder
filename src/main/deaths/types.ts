@@ -79,6 +79,23 @@ export type DeathFacts = {
   castsLast15s: { name: string; at: number }[];
 };
 
+/** Clip timing configured from the settings page, in whole seconds. */
+export type ClipTimingSettings = {
+  clipBeforeSec: number;
+  clipAfterSec: number;
+};
+
+/** Full deaths settings state shown on the settings page. */
+export type DeathsSettingsState = ClipTimingSettings & {
+  wclReportUrl?: string;
+  hasWclCredentials: boolean;
+};
+
+export type DeathsSettingsResult = {
+  settings: DeathsSettingsState;
+  error?: string;
+};
+
 export type PullAnnotations = {
   encounterId?: number;
   encounterName?: string;

@@ -9,6 +9,7 @@ import {
 import { ConfigurationSchema } from 'config/configSchema';
 import { getLocalePhrase } from 'localisation/translations';
 import GeneralSettings from './GeneralSettings';
+import DeathsSettings from './DeathsSettings';
 import ReplayBufferSettings from './ReplayBufferSettings';
 import FlavourSettings from './FlavourSettings';
 import PVESettings from './PVESettings';
@@ -93,6 +94,11 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   recorderStatus={recorderStatus}
                   appState={appState}
                 />
+              </div>
+              <div>
+                <CategoryHeading>Deaths panel</CategoryHeading>
+                <Separator className="mt-2 mb-4" />
+                <DeathsSettings />
               </div>
               <div>
                 <CategoryHeading>
