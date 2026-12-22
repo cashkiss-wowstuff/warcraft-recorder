@@ -261,10 +261,10 @@ const DeathsSettings = () => {
           Warcraft Logs reports
         </h3>
         <p className="text-xs leading-5 text-muted-foreground">
-          Paste any one of your uploaded Warcraft Logs report URLs to connect
-          your account. The app remembers the guild or uploader and finds the
-          matching report for each pull automatically. Leave blank and save to
-          disconnect auto-detection.
+          Paste a guild report URL from your uploaded Warcraft Logs reports to
+          connect. The app remembers that guild and finds the matching guild
+          report for each pull automatically. Leave blank and save to disconnect
+          auto-detection.
         </p>
         {settings?.wclSourceLabel && (
           <p className="text-xs text-foreground-lighter">

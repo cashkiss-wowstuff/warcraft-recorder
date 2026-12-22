@@ -135,9 +135,6 @@ function wclSourceLabel(): string | undefined {
   if (source.guildId) {
     parts.push(`guild ${source.guildName ?? source.guildId}`);
   }
-  if (source.ownerId) {
-    parts.push(`personal logs for ${source.ownerName ?? source.ownerId}`);
-  }
   return parts.length > 0 ? parts.join(' and ') : undefined;
 }
 
@@ -197,13 +194,9 @@ async function findReportForPull(
   }
 
   const source = getWclSource();
-  const scopes: WclReportScope[] = [];
-  if (source?.guildId) {
-    scopes.push({ guildId: source.guildId });
-  }
-  if (source?.ownerId) {
-    scopes.push({ userId: source.ownerId });
-  }
+  const scopes: WclReportScope[] = source?.guildId
+    ? [{ guildId: source.guildId }]
+    : [];
   if (scopes.length === 0) {
     if (bootstrapError) {
       throw new Error(bootstrapError);
@@ -297,8 +290,8 @@ async function resolveWclState(
       return {
         ...base,
         error: source
-          ? `No uploaded Warcraft Logs report for this pull was found (searched ${source}).`
-          : 'No Warcraft Logs report matches this pull.',
+          ? `No guild report for this pull was found (searched guild ${source}).`
+          : 'No Warcraft Logs report matches this pull. Paste a guild report URL in Settings to enable auto-detection.',
       };
     }
     const { report, fight } = matched;

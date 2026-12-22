@@ -62,7 +62,7 @@ export type WclReportSummary = {
   endTime: number;
 };
 
-export type WclReportScope = { guildId?: number; userId?: number };
+export type WclReportScope = { guildId?: number };
 
 export type WclDeathEvent = {
   timestamp: number;
@@ -534,9 +534,8 @@ export async function fetchWclReport(
 }
 
 const REPORTS_QUERY = `
-query DeathsReportList(
+query DeathsGuildReports(
   $guildID: Int
-  $userID: Int
   $startTime: Float
   $endTime: Float
   $limit: Int
@@ -544,7 +543,6 @@ query DeathsReportList(
   reportData {
     reports(
       guildID: $guildID
-      userID: $userID
       startTime: $startTime
       endTime: $endTime
       limit: $limit
@@ -575,22 +573,21 @@ type ReportsQueryData = {
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
 /**
- * Fetch report summaries for a guild and/or user around the pull's time
- * bucket. Results are cached for five minutes per scope and bucket.
+ * Fetch guild report summaries around the pull's time bucket. Results are
+ * cached for five minutes per guild and bucket.
  */
 export async function fetchWclReportsForScope(
   scope: WclReportScope,
   pullStartMs: number,
   creds: WclCredentials,
 ): Promise<WclReportSummary[]> {
-  if (!scope.guildId && !scope.userId) {
+  if (!scope.guildId) {
     return [];
   }
   const bucket = Math.floor(pullStartMs / HALF_DAY_MS);
   const startTime = bucket * HALF_DAY_MS - HALF_DAY_MS;
   const endTime = (bucket + 1) * HALF_DAY_MS + HALF_DAY_MS;
-  const scopeKey = `${scope.guildId ?? ''}:${scope.userId ?? ''}`;
-  const cacheKey = `${scopeKey}|${bucket}`;
+  const cacheKey = `${scope.guildId}|${bucket}`;
   const cached = reportListCache.get(cacheKey);
   if (cached && Date.now() - cached.at < REPORT_CACHE_TTL_MS) {
     return cached.value;
@@ -598,7 +595,6 @@ export async function fetchWclReportsForScope(
 
   const data = await gqlRequest<ReportsQueryData>(creds, REPORTS_QUERY, {
     guildID: scope.guildId,
-    userID: scope.userId,
     startTime,
     endTime,
     limit: 100,

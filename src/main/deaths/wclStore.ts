@@ -16,11 +16,8 @@ type StoredReport = { code: string; addedAt: number };
 
 export type WclSource = {
   /** Guild whose uploaded reports are searched automatically. */
-  guildId?: number;
+  guildId: number;
   guildName?: string;
-  /** Uploader whose personal reports are searched automatically. */
-  ownerId?: number;
-  ownerName?: string;
   learnedAt: number;
 };
 
@@ -98,36 +95,37 @@ export function clearWclReport(): void {
   writeConfig(config);
 }
 
-/** Guild/uploader learned from a report, used to find reports per pull. */
+/** Guild learned from a report, used to find reports per pull. */
 export function getWclSource(): WclSource | undefined {
   const source = readConfig().source;
-  if (!source || (!source.guildId && !source.ownerId)) {
+  if (!source || typeof source.guildId !== 'number' || !source.guildId) {
     return undefined;
   }
-  return source;
+  return {
+    guildId: source.guildId,
+    guildName: source.guildName,
+    learnedAt: source.learnedAt,
+  };
 }
 
-/** Remember guild and uploader IDs from a fetched report. */
+/**
+ * Remember the guild from a fetched report. Reports not attached to a guild
+ * clear the source because personal reports are never searched.
+ */
 export function learnWclSource(report: {
   guild?: { id: number; name: string };
-  owner?: { id: number; name: string };
 }): WclSource | undefined {
-  if (!report.guild && !report.owner) {
-    return getWclSource();
-  }
   const config = readConfig();
+  if (!report.guild) {
+    delete config.source;
+    writeConfig(config);
+    return undefined;
+  }
   const next: WclSource = {
-    ...(config.source ?? { learnedAt: Date.now() }),
+    guildId: report.guild.id,
+    guildName: report.guild.name || undefined,
     learnedAt: Date.now(),
   };
-  if (report.guild) {
-    next.guildId = report.guild.id;
-    next.guildName = report.guild.name || undefined;
-  }
-  if (report.owner) {
-    next.ownerId = report.owner.id;
-    next.ownerName = report.owner.name || undefined;
-  }
   config.source = next;
   writeConfig(config);
   return next;
