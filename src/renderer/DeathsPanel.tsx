@@ -512,10 +512,10 @@ function DeathRow({
           onSeek(playFrom);
         }
       }}
-      className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+      className={`group cursor-pointer border-b border-border py-2.5 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
         death.isOwn
-          ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-4'
-          : 'px-4'
+          ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-2'
+          : 'pl-4 pr-2'
       }`}
     >
       <div className="flex items-start gap-2">
@@ -612,55 +612,56 @@ function DeathRow({
           )}
         </div>
 
-        {hasHp && (
-          <span className="inline-flex shrink-0 flex-col items-end gap-0.5 pt-1.5">
-            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
-              <span
-                className="block h-full rounded-full bg-error-text"
-                style={{
-                  width: `${Math.min(100, Math.max(0, hpPct))}%`,
-                  minWidth: death.hpBefore! > 0 ? 2 : 0,
-                }}
-              />
-            </span>
-            <span className="flex flex-col items-end text-[9px] leading-[11px] tabular-nums text-muted-foreground">
-              <span className="whitespace-nowrap text-foreground-lighter">
-                {formatNumber(death.hpBefore!)}
+        <div className="flex shrink-0 items-start gap-1">
+          {hasHp && (
+            <span className="inline-flex shrink-0 flex-col items-end gap-0.5 pt-1.5">
+              <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
+                <span
+                  className="block h-full rounded-full bg-error-text"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, hpPct))}%`,
+                    minWidth: death.hpBefore! > 0 ? 2 : 0,
+                  }}
+                />
               </span>
-              <span className="whitespace-nowrap">{hpPctRounded}%</span>
+              <span className="flex flex-col items-end text-[9px] leading-[11px] tabular-nums text-muted-foreground">
+                <span className="whitespace-nowrap text-foreground-lighter">
+                  {formatNumber(death.hpBefore!)}
+                </span>
+                <span className="whitespace-nowrap">{hpPctRounded}%</span>
+              </span>
             </span>
-          </span>
-        )}
-      </div>
-
-      <div className="mt-2 flex items-center justify-end gap-1">
-        <button
-          type="button"
-          aria-label={`Create clip for ${death.name}'s death`}
-          disabled={clipDuration <= 0}
-          className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
-          onClick={(e) => {
-            e.stopPropagation();
-            onClip(clipOffset, clipDuration);
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <Scissors size={12} />
-        </button>
-        {wclUrl && (
-          <button
-            type="button"
-            aria-label={`Open ${death.name}'s death on Warcraft Logs`}
-            className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <ExternalLink size={12} />
-          </button>
-        )}
+          )}
+          <div className="flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              aria-label={`Create clip for ${death.name}'s death`}
+              disabled={clipDuration <= 0}
+              className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClip(clipOffset, clipDuration);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Scissors size={12} />
+            </button>
+            {wclUrl && (
+              <button
+                type="button"
+                aria-label={`Open ${death.name}'s death on Warcraft Logs`}
+                className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <ExternalLink size={12} />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
