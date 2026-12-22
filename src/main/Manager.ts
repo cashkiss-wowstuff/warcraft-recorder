@@ -4,16 +4,13 @@ import { app, ipcMain, powerMonitor } from 'electron';
 import { uIOhook, UiohookKeyboardEvent } from 'uiohook-napi';
 import EraLogHandler from '../parsing/EraLogHandler';
 import {
-  buildClipMetadata,
   checkAdvancedCombatLogging,
-  getOBSFormattedDate,
   isConfiguredHotKey,
   nextKeyPressPromise,
   nextMousePressPromise,
   pushActivityStatus,
   resetInstantReplayState,
   refreshInstantReplayState,
-  rendererVideoToMetadata,
   resetActivityStatus,
   getMostRecentCombatLogModifiedTime,
   startWatchingConfigWtf,
@@ -28,7 +25,6 @@ import Recorder from './Recorder';
 import ConfigService from '../config/ConfigService';
 import {
   RecStatus,
-  VideoQueueItem,
   MicStatus,
   WowProcessEvent,
   BaseConfig,
@@ -57,6 +53,8 @@ import {
 import VideoProcessQueue from './VideoProcessQueue';
 import { getAudioPeaks } from './audioPeaks';
 import { registerDeathsIpc } from './deaths/ipc';
+import { registerDiscordIpc } from './discord/ipc';
+import { queueClipVideo } from './clipQueue';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -838,28 +836,7 @@ export default class Manager {
           duration,
         );
 
-        const sourceMetadata = rendererVideoToMetadata({ ...video });
-        const now = new Date();
-
-        const clipMetadata = buildClipMetadata(
-          sourceMetadata,
-          duration,
-          now,
-          offset,
-          video.videoName,
-        );
-
-        const clipQueueItem: VideoQueueItem = {
-          name: video.videoName,
-          source: video.videoSource,
-          suffix: `Clipped at ${getOBSFormattedDate(now)}`,
-          offset,
-          duration,
-          clip: true,
-          metadata: clipMetadata,
-        };
-
-        VideoProcessQueue.getInstance().queueVideo(clipQueueItem);
+        queueClipVideo(video, offset, duration);
       },
     );
 
@@ -936,6 +913,9 @@ export default class Manager {
 
     // Death annotations for the video player's deaths panel.
     registerDeathsIpc(this.cfg);
+
+    // One-click clip uploads to Discord.
+    registerDiscordIpc(this.cfg);
 
     // Listens for a manual recording being started via the button. The
     // hotkey listener is handled separately.

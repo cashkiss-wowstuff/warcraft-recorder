@@ -16,6 +16,7 @@ import type {
   SpellInfo,
   WclState,
 } from 'main/deaths/types';
+import type { DiscordUploadResult } from 'main/discord/types';
 
 declare global {
   interface Window {
@@ -122,6 +123,15 @@ declare global {
           clientId: string,
           clientSecret: string,
         ): Promise<DeathsSettingsResult>;
+        setDiscordWebhook(url: string): Promise<DeathsSettingsResult>;
+        uploadClipToDiscord(
+          video: RendererVideo,
+        ): Promise<DiscordUploadResult>;
+        clipAndUploadToDiscord(
+          video: RendererVideo,
+          offset: number,
+          duration: number,
+        ): Promise<DiscordUploadResult>;
         getHardwareAcceleration(): boolean;
         createDiagsBundle(): Promise<string>;
         openSystemExplorer(path: string): void;

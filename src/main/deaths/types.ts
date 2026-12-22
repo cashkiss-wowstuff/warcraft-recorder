@@ -91,6 +91,7 @@ export type DeathsSettingsState = ClipTimingSettings & {
   /** Guild/uploader auto-detection is connected from the saved report. */
   wclSourceLabel?: string;
   hasWclCredentials: boolean;
+  hasDiscordWebhook: boolean;
 };
 
 export type DeathsSettingsResult = {

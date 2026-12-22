@@ -15,6 +15,7 @@ import {
   UploadQueueItem,
   VideoQueueItem,
 } from './types';
+import type { VideoQueueCompletionResult } from './types';
 import {
   writeMetadataFile,
   getMetadataForVideo,
@@ -443,6 +444,22 @@ export default class VideoProcessQueue {
     done: (err: unknown, saved?: VideoCategory) => void,
   ): Promise<void> {
     let saved: VideoCategory | undefined;
+    let completionNotified = false;
+
+    const notifyCompletion = (result: VideoQueueCompletionResult): void => {
+      if (completionNotified || !data.onComplete) {
+        return;
+      }
+      completionNotified = true;
+      try {
+        data.onComplete(result);
+      } catch (callbackError) {
+        console.error(
+          '[VideoProcessQueue] Completion callback failed:',
+          String(callbackError),
+        );
+      }
+    };
 
     try {
       const outputDir = this.cfg.get<string>('storagePath');
@@ -459,6 +476,12 @@ export default class VideoProcessQueue {
 
       await writeMetadataFile(videoPath, data.metadata);
 
+      notifyCompletion({
+        ok: true,
+        videoPath,
+        metadata: data.metadata,
+      });
+
       const readyToUpload = await CloudClient.getInstance().ready();
       const upload = readyToUpload && shouldUpload(this.cfg, data.metadata);
 
@@ -473,6 +496,7 @@ export default class VideoProcessQueue {
         '[VideoProcessQueue] Error processing video:',
         String(error),
       );
+      notifyCompletion({ ok: false, error });
     }
 
     // The category, if saved, is handed to the pool's finish event.

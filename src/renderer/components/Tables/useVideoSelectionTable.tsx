@@ -38,6 +38,7 @@ import {
   populateActivityCell,
   populateAffixesCell,
   populateSourceCell,
+  populateDiscordCell,
   populateKillVideoCell,
 } from './Cells';
 import {
@@ -474,6 +475,14 @@ const useVideoSelectionTable = (
       header: DetailsHeader,
       cell: (ctx) =>
         populateSourceCell(ctx, language, getClipParent, goToClipParent),
+    },
+    {
+      id: 'Discord',
+      size: 50,
+      accessorFn: (v) => v,
+      enableSorting: false,
+      header: DetailsHeader,
+      cell: (ctx) => populateDiscordCell(ctx, language),
     },
   ];
 

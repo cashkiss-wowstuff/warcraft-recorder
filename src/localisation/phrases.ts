@@ -592,6 +592,8 @@ enum Phrase {
   ResizeSidebarTooltip,
   SidebarCollapsedDescription,
   SidebarWidthDescription,
+  DiscordUploadTooltip,
+  DiscordUploadUnavailableTooltip,
 }
 
 enum Language {
@@ -607,7 +609,7 @@ enum Language {
 }
 
 type Translations = {
-  [key in Phrase]: string;
+  [key in Phrase]?: string;
 };
 
 type LocalizationDataType = {

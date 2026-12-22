@@ -32,12 +32,20 @@ import { getLocalePhrase } from 'localisation/translations';
 import {
   Clapperboard,
   ExternalLink,
+  Loader2,
   LockKeyhole,
   LockOpen,
   MessageSquare,
   MessageSquareMore,
 } from 'lucide-react';
-import { Dispatch, ReactNode, SetStateAction } from 'react';
+import { Dispatch, ReactNode, SetStateAction, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faDiscord } from '@fortawesome/free-brands-svg-icons';
+import { toast } from '../Toast/useToast';
+import {
+  discordUploadErrorMessage,
+  isLocalDiscordClip,
+} from 'renderer/discord';
 import { dungeonAffixesById } from 'main/constants';
 import wcrIcon from '../../../../assets/icon/small-icon.png';
 import LockButton from './LockButton';
@@ -184,6 +192,91 @@ export const populateSourceCell = (
             <ExternalLink size={18} />
           </Button>
         </div>
+      </Tooltip>
+    </Box>
+  );
+};
+
+export const populateDiscordCell = (
+  ctx: CellContext<typeof stockFeatures, RendererVideo, unknown>,
+  language: Language,
+) => {
+  const clip = ctx.getValue() as RendererClip;
+  return (
+    <DiscordUploadCell
+      key={clip.uniqueId}
+      clip={clip}
+      language={language}
+    />
+  );
+};
+
+const DiscordUploadCell = ({
+  clip,
+  language,
+}: {
+  clip: RendererClip;
+  language: Language;
+}) => {
+  const [busy, setBusy] = useState(false);
+  const disabled = !isLocalDiscordClip(clip);
+  const tooltip = disabled
+    ? getLocalePhrase(language, Phrase.DiscordUploadUnavailableTooltip)
+    : getLocalePhrase(language, Phrase.DiscordUploadTooltip);
+
+  const upload = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    stopPropagation(event);
+    if (disabled || busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await window.electron.ipcRenderer.uploadClipToDiscord(
+        clip,
+      );
+      if (result.ok) {
+        toast({
+          title: 'Uploaded to Discord',
+          duration: 5000,
+        });
+      } else {
+        toast({
+          title: 'Discord upload failed',
+          description: discordUploadErrorMessage(result),
+          variant: 'destructive',
+          duration: 6000,
+        });
+      }
+    } catch {
+      toast({
+        title: 'Discord upload failed',
+        description: 'Could not upload the clip to Discord.',
+        variant: 'destructive',
+        duration: 6000,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box className="inline-flex">
+      <Tooltip content={tooltip}>
+        <span className={disabled ? 'cursor-not-allowed' : undefined}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={tooltip}
+            disabled={disabled || busy}
+            onClick={upload}
+          >
+            {busy ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <FontAwesomeIcon icon={faDiscord} size="lg" />
+            )}
+          </Button>
+        </span>
       </Tooltip>
     </Box>
   );

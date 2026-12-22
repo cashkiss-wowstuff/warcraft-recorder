@@ -595,6 +595,8 @@ const ENGLISH: Translations = {
   [Phrase.ResizeSidebarTooltip]: 'Resize sidebar. Drag to resize; double-click to reset.',
   [Phrase.SidebarCollapsedDescription]: 'Hide the sidebar to give more space to the main view.',
   [Phrase.SidebarWidthDescription]: 'Width of the sidebar in pixels.',
+  [Phrase.DiscordUploadTooltip]: 'Upload clip to Discord',
+  [Phrase.DiscordUploadUnavailableTooltip]: 'Only clips saved on this computer can be uploaded to Discord.',
 };
 
 export default ENGLISH;

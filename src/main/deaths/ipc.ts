@@ -19,6 +19,11 @@ import {
   setWclReport,
 } from './wclStore';
 import { getClipTiming, setClipTiming } from './settingsStore';
+import {
+  clearDiscordWebhook,
+  hasDiscordWebhook,
+  setDiscordWebhook,
+} from '../discord/webhookStore';
 import type {
   DeathsSettingsResult,
   DeathsSettingsState,
@@ -144,6 +149,7 @@ function currentSettings(): DeathsSettingsState {
     wclReportUrl: getWclReport()?.url,
     wclSourceLabel: wclSourceLabel(),
     hasWclCredentials: !!getWclCredentials(),
+    hasDiscordWebhook: hasDiscordWebhook(),
   };
 }
 
@@ -411,6 +417,24 @@ export function registerDeathsIpc(cfg: IConfigService): void {
       }
     },
   );
+
+  ipcMain.handle('deaths:setDiscordWebhook', async (_event, input: string) => {
+    try {
+      const trimmed = String(input ?? '').trim();
+      if (!trimmed) {
+        clearDiscordWebhook();
+        return settingsResult();
+      }
+      if (!setDiscordWebhook(trimmed)) {
+        return settingsResult(
+          'That does not look like a Discord webhook URL. Paste the webhook URL from Discord channel settings.',
+        );
+      }
+      return settingsResult();
+    } catch (err) {
+      return settingsResult(err instanceof Error ? err.message : String(err));
+    }
+  });
 
   ipcMain.handle('deaths:setWclReport', async (_event, input: string) => {
     try {

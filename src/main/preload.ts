@@ -20,6 +20,7 @@ import type {
   SpellInfo,
   WclState,
 } from './deaths/types';
+import type { DiscordUploadResult } from './discord/types';
 
 export type Channels =
   | 'window'
@@ -47,6 +48,9 @@ export type Channels =
   | 'deaths:setClipSettings'
   | 'deaths:setWclReport'
   | 'deaths:setWclCredentials'
+  | 'deaths:setDiscordWebhook'
+  | 'discord:uploadClip'
+  | 'discord:clipAndUpload'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -330,6 +334,29 @@ contextBridge.exposeInMainWorld('electron', {
         'deaths:setWclCredentials',
         clientId,
         clientSecret,
+      );
+    },
+
+    setDiscordWebhook(url: string): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordWebhook', url);
+    },
+
+    uploadClipToDiscord(
+      video: RendererVideo,
+    ): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke('discord:uploadClip', video);
+    },
+
+    clipAndUploadToDiscord(
+      video: RendererVideo,
+      offset: number,
+      duration: number,
+    ): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke(
+        'discord:clipAndUpload',
+        video,
+        offset,
+        duration,
       );
     },
 

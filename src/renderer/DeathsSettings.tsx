@@ -11,7 +11,7 @@ const WCL_API_CLIENTS_URL = 'https://www.warcraftlogs.com/api/clients/';
 const ipc = window.electron.ipcRenderer;
 
 type FormMessage = { tone: 'success' | 'error'; text: string };
-type BusySection = 'clip' | 'wcl' | 'credentials' | undefined;
+type BusySection = 'clip' | 'wcl' | 'credentials' | 'discord' | undefined;
 
 function parseWholeSeconds(
   value: string,
@@ -48,10 +48,12 @@ const DeathsSettings = () => {
   const [wclUrl, setWclUrl] = useState('');
   const [wclClientId, setWclClientId] = useState('');
   const [wclClientSecret, setWclClientSecret] = useState('');
+  const [discordWebhook, setDiscordWebhook] = useState('');
   const [busy, setBusy] = useState<BusySection>();
   const [clipMessage, setClipMessage] = useState<FormMessage>();
   const [wclMessage, setWclMessage] = useState<FormMessage>();
   const [credentialsMessage, setCredentialsMessage] = useState<FormMessage>();
+  const [discordMessage, setDiscordMessage] = useState<FormMessage>();
 
   const applySettings = (next: DeathsSettingsState) => {
     setSettings(next);
@@ -195,6 +197,62 @@ const DeathsSettings = () => {
       }
     } catch (err) {
       setCredentialsMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const saveDiscordWebhook = async () => {
+    const trimmed = discordWebhook.trim();
+    if (!trimmed) {
+      setDiscordMessage({
+        tone: 'error',
+        text: 'Enter a Discord webhook URL, or use Remove to clear the saved one.',
+      });
+      return;
+    }
+    setBusy('discord');
+    try {
+      const result = await ipc.setDiscordWebhook(trimmed);
+      const error = handleResult(result, () => {
+        setDiscordWebhook('');
+        setDiscordMessage({
+          tone: 'success',
+          text: 'Discord webhook saved.',
+        });
+      });
+      if (error) {
+        setDiscordMessage({ tone: 'error', text: error });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const removeDiscordWebhook = async () => {
+    setBusy('discord');
+    try {
+      const result = await ipc.setDiscordWebhook('');
+      const error = handleResult(result, () => {
+        setDiscordWebhook('');
+        setDiscordMessage({
+          tone: 'success',
+          text: 'Discord webhook removed.',
+        });
+      });
+      if (error) {
+        setDiscordMessage({ tone: 'error', text: error });
+      }
+    } catch (err) {
+      setDiscordMessage({
         tone: 'error',
         text: err instanceof Error ? err.message : String(err),
       });
@@ -355,6 +413,49 @@ const DeathsSettings = () => {
           </Button>
         </div>
         <Message message={credentialsMessage} />
+      </div>
+
+      <div className="flex flex-col gap-y-3 border-t border-border pt-6">
+        <h3 className="text-sm font-semibold text-foreground-lighter">
+          Discord clip upload
+        </h3>
+        <p className="text-xs leading-5 text-muted-foreground">
+          Paste a channel webhook URL to enable the Discord button on the
+          Clips page. In Discord, open the channel&apos; settings, go to
+          Integrations, create a webhook and copy its URL.
+          {settings?.hasDiscordWebhook
+            ? ' A webhook is saved; enter a new URL to replace it or remove it.'
+            : ''}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            id="deaths-discord-webhook"
+            type="password"
+            value={discordWebhook}
+            autoComplete="new-password"
+            onChange={(e) => setDiscordWebhook(e.target.value)}
+            placeholder="https://discord.com/api/webhooks/..."
+            className="h-9 min-w-[18rem] flex-1"
+          />
+          <Button
+            type="button"
+            size="sm"
+            onClick={saveDiscordWebhook}
+            disabled={busy !== undefined}
+          >
+            Save webhook
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={removeDiscordWebhook}
+            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+          >
+            Remove
+          </Button>
+        </div>
+        <Message message={discordMessage} />
       </div>
     </div>
   );
