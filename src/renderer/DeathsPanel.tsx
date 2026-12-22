@@ -365,6 +365,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     annotations?: PullAnnotations;
     error?: string;
   }>();
+  const [ownSeek, setOwnSeek] = useState<{ key: string; index: number }>();
 
   const requestKey = video
     ? `${video.videoName}|${video.start ?? ''}|${video.duration ?? ''}|${
@@ -410,6 +411,27 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
+  const ownDeaths = useMemo(
+    () =>
+      deaths.filter((d) => d.isOwn).sort((a, b) => a.timestamp - b.timestamp),
+    [deaths],
+  );
+  const ownIndex =
+    ownSeek?.key === requestKey && ownDeaths.length > 0
+      ? ownSeek.index % ownDeaths.length
+      : 0;
+  const nextOwnDeath = ownDeaths[ownIndex];
+
+  const jumpToOwnDeath = () => {
+    if (!nextOwnDeath) {
+      return;
+    }
+    onSeek(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC);
+    setOwnSeek({
+      key: requestKey,
+      index: (ownIndex + 1) % ownDeaths.length,
+    });
+  };
 
   const closedGroupIds =
     collapsedGroups?.key === requestKey
@@ -476,6 +498,29 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {nextOwnDeath && (
+          <button
+            type="button"
+            onClick={jumpToOwnDeath}
+            title={
+              ownDeaths.length > 1
+                ? 'Jump to your next death in this pull'
+                : 'Jump to your death in this pull'
+            }
+            className="sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border bg-background px-4 py-2 text-left text-[11px] font-medium text-foreground-lighter outline-none transition-colors hover:bg-background-higher hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+          >
+            <Play size={9} className="shrink-0 fill-current text-primary" />
+            <span>Jump to your death</span>
+            <span className="tabular-nums text-popover-foreground">
+              {formatClock(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC)}
+            </span>
+            {ownDeaths.length > 1 && (
+              <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                {ownIndex + 1} of {ownDeaths.length}
+              </span>
+            )}
+          </button>
+        )}
         {!video.encounterID && (
           <div className="p-4 text-[11px] text-muted-foreground">
             Not an encounter recording.
