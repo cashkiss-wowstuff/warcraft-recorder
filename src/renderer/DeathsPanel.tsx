@@ -545,30 +545,34 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
           return (
             <section
               key={group.key}
-              className="border-b border-border last:border-b-0"
+              className={
+                grouped
+                  ? 'mx-2 my-2 overflow-hidden rounded-md border border-border bg-card/20 shadow-sm shadow-black/20'
+                  : 'border-b border-border last:border-b-0'
+              }
             >
               {grouped && (
                 <button
                   type="button"
                   aria-expanded={!groupCollapsed}
                   onClick={() => toggleGroup(group.key)}
-                  className={`flex w-full items-center gap-1.5 bg-card/40 px-4 py-1.5 text-left outline-none transition-colors hover:bg-card/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                  className={`flex w-full items-center gap-1.5 bg-card px-3 py-1.5 text-left outline-none transition-colors hover:bg-card/80 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
                     groupCollapsed ? '' : 'border-b border-border'
                   }`}
                 >
                   <ChevronDown
-                    size={12}
-                    className={`shrink-0 text-muted-foreground transition-transform ${
+                    size={13}
+                    className={`shrink-0 text-foreground-lighter transition-transform ${
                       groupCollapsed ? '-rotate-90' : ''
                     }`}
                   />
                   <span
-                    className="truncate text-[11px] font-semibold text-foreground-lighter"
+                    className="truncate text-[12px] font-semibold text-popover-foreground"
                     title={group.title}
                   >
                     {group.label}
                   </span>
-                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-foreground-lighter">
                     {group.deaths.length} deaths in {group.spanSec}s
                   </span>
                 </button>
