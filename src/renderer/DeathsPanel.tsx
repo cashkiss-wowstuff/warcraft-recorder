@@ -9,7 +9,7 @@
  * seeks the player to the death.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -75,6 +75,11 @@ function formatCooldown(seconds: number | undefined): string {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return r === 0 ? `${m}m` : `${m}m ${r}s`;
+}
+
+/** Stable DOM id for locating a death row inside the scrollable list. */
+function deathDomId(death: DeathFacts): string {
+  return `${death.guid}-${death.timestamp}`;
 }
 
 function causeKey(death: DeathFacts): string {
@@ -177,6 +182,7 @@ function DeathRow({
 
   return (
     <div
+      data-death-id={deathDomId(death)}
       role="button"
       tabIndex={0}
       aria-label={`Jump to ${death.name}'s death at ${formatClock(videoTime)}`}
@@ -366,6 +372,9 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     error?: string;
   }>();
   const [ownSeek, setOwnSeek] = useState<{ key: string; index: number }>();
+  const [jumpTick, setJumpTick] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const pendingScrollRef = useRef<string | undefined>(undefined);
 
   const requestKey = video
     ? `${video.videoName}|${video.start ?? ''}|${video.duration ?? ''}|${
@@ -426,12 +435,52 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     if (!nextOwnDeath) {
       return;
     }
+    const targetId = deathDomId(nextOwnDeath);
+    const targetGroup = groups.find((g) =>
+      g.deaths.some(
+        (d) =>
+          d.guid === nextOwnDeath.guid &&
+          d.timestamp === nextOwnDeath.timestamp,
+      ),
+    );
     onSeek(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC);
     setOwnSeek({
       key: requestKey,
       index: (ownIndex + 1) % ownDeaths.length,
     });
+    if (
+      targetGroup &&
+      targetGroup.deaths.length > 1 &&
+      collapsedGroups?.key === requestKey &&
+      collapsedGroups.ids.has(targetGroup.key)
+    ) {
+      setCollapsedGroups((prev) => {
+        if (!prev || prev.key !== requestKey) {
+          return prev;
+        }
+        const next = new Set(prev.ids);
+        next.delete(targetGroup.key);
+        return { key: requestKey, ids: next };
+      });
+    }
+    pendingScrollRef.current = targetId;
+    setJumpTick((t) => t + 1);
   };
+
+  // Scroll the list to the own death after a jump, once its row is rendered
+  // (a collapsed group may have just been expanded above).
+  useEffect(() => {
+    const id = pendingScrollRef.current;
+    if (!id || !listRef.current) {
+      return;
+    }
+    const row = listRef.current.querySelector(`[data-death-id="${id}"]`);
+    if (!row) {
+      return;
+    }
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    pendingScrollRef.current = undefined;
+  }, [jumpTick, collapsedGroups, requestKey]);
 
   const closedGroupIds =
     collapsedGroups?.key === requestKey
@@ -497,7 +546,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {nextOwnDeath && (
           <button
             type="button"
