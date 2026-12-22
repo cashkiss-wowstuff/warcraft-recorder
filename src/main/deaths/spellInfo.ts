@@ -48,6 +48,12 @@ const GENERIC_TOOLTIP_META =
 const REMAINING_DURATION =
   /^\d+\s*(?:sec|secs|second|seconds|min|mins|minute|minutes|hour|hours)\s+remaining$/i;
 
+function tooltipHasDuration(html: string): boolean {
+  return htmlBlockToText(html)
+    .split('\n')
+    .some((line) => REMAINING_DURATION.test(line));
+}
+
 export function descriptionFromWowheadTooltip(
   html: string,
   spellName: string,
@@ -81,13 +87,15 @@ export function parseWowheadSpellInfo(
   }
   const rec = json as Record<string, unknown>;
   const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+  const tooltip = typeof rec.tooltip === 'string' ? rec.tooltip : '';
+  const buff = typeof rec.buff === 'string' ? rec.buff : '';
   let description = '';
 
-  if (typeof rec.tooltip === 'string') {
-    description = descriptionFromWowheadTooltip(rec.tooltip, name);
+  if (tooltip) {
+    description = descriptionFromWowheadTooltip(tooltip, name);
   }
-  if (!description && typeof rec.buff === 'string') {
-    description = descriptionFromWowheadTooltip(rec.buff, name)
+  if (!description && buff) {
+    description = descriptionFromWowheadTooltip(buff, name)
       .split('\n')
       .filter((line) => !REMAINING_DURATION.test(line))
       .join('\n');
@@ -100,5 +108,6 @@ export function parseWowheadSpellInfo(
     id,
     name: name || `Spell ${id}`,
     description: description.trim(),
+    hasDuration: tooltipHasDuration(buff) || tooltipHasDuration(tooltip),
   };
 }

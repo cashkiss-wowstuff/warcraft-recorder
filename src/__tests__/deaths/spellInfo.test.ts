@@ -15,6 +15,38 @@ describe('parseWowheadSpellInfo', () => {
       name: 'Nullify',
       description:
         'Inflicts 83341 Shadow damage every 1 sec. This effect stacks.\nUpon reaching 3 applications, affected players are instantly killed.',
+      hasDuration: false,
+    });
+  });
+
+  test('marks a timed aura as having a duration', () => {
+    const info = parseWowheadSpellInfo(1308875, {
+      name: 'Nullify',
+      tooltip: '<div class="q">Inflicts 83341 Shadow damage every 1 sec.</div>',
+      buff: '<table><tr><td>83341 Shadow damage inflicted every 1 sec.<br /><span class="q">1 minute remaining</span></td></tr></table>',
+    });
+
+    expect(info).toEqual({
+      id: 1308875,
+      name: 'Nullify',
+      description: 'Inflicts 83341 Shadow damage every 1 sec.',
+      hasDuration: true,
+    });
+  });
+
+  test('marks an aura without a remaining-time line as having no duration', () => {
+    const info = parseWowheadSpellInfo(1303165, {
+      name: 'Suffocating Darkness',
+      tooltip:
+        '<div class="q">83341 Shadow damage inflicted every 1 sec.</div>',
+      buff: '<table><tr><td>83341 Shadow damage inflicted every 1 sec.</td></tr></table>',
+    });
+
+    expect(info).toEqual({
+      id: 1303165,
+      name: 'Suffocating Darkness',
+      description: '83341 Shadow damage inflicted every 1 sec.',
+      hasDuration: false,
     });
   });
 
@@ -29,6 +61,7 @@ describe('parseWowheadSpellInfo', () => {
       id: 55078,
       name: 'Blood Plague',
       description: 'Draining & harming the target.',
+      hasDuration: true,
     });
   });
 

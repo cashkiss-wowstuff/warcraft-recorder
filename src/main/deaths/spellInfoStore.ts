@@ -10,7 +10,7 @@ import { app } from 'electron';
 import { parseWowheadSpellInfo } from './spellInfo';
 import type { SpellInfo } from './types';
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const FETCH_TIMEOUT_MS = 8000;
 const MAX_CONCURRENT_FETCHES = 4;
 const MAX_IDS_PER_REQUEST = 80;
@@ -37,7 +37,8 @@ function readCache(): Record<string, SpellInfo> {
         value &&
         typeof value.id === 'number' &&
         typeof value.name === 'string' &&
-        typeof value.description === 'string'
+        typeof value.description === 'string' &&
+        typeof value.hasDuration === 'boolean'
       ) {
         out[key] = value;
       }

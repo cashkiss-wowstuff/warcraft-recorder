@@ -41,6 +41,8 @@ export type SpellInfo = {
   id: number;
   name: string;
   description: string;
+  /** Whether the aura has a duration (from Wowhead's buff tooltip timer). */
+  hasDuration: boolean;
 };
 
 export type DeathFacts = {

@@ -292,6 +292,9 @@ function DeathRow({
   const defOptions = death.defensiveOptions ?? [];
   const readyDefs = defOptions.filter((o) => o.state === 'available');
   const coolingDefs = defOptions.filter((o) => o.state === 'cooldown');
+  const visibleDebuffs = death.debuffs.filter(
+    (a) => spellInfos[String(a.id)]?.hasDuration !== false,
+  );
 
   return (
     <div
@@ -438,10 +441,10 @@ function DeathRow({
           )}
         </FactRow>
 
-        {death.debuffs.length > 0 && (
+        {visibleDebuffs.length > 0 && (
           <FactRow label="Debuffs">
             <div className="flex flex-wrap items-center gap-1">
-              {death.debuffs.map((a, idx) => (
+              {visibleDebuffs.map((a, idx) => (
                 <DebuffChip
                   key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
                   debuff={a}
