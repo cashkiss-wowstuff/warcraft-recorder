@@ -534,38 +534,6 @@ function DeathRow({
           </span>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {hasHp && (
-            <Tooltip
-              side="left"
-              delayDuration={150}
-              maxWidth={200}
-              content={
-                <div>
-                  <div className="font-semibold">
-                    Health before the killing blow
-                  </div>
-                  <div className="mt-0.5 tabular-nums">{hpDetail}</div>
-                </div>
-              }
-            >
-              <span
-                tabIndex={0}
-                aria-label={`Health before death: ${hpDetail}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              >
-                <HeartPulse size={11} className="text-muted-foreground" />
-                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
-                  <span
-                    className="block h-full rounded-full bg-error-text"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, hpPct))}%`,
-                      minWidth: death.hpBefore! > 0 ? 2 : 0,
-                    }}
-                  />
-                </span>
-              </span>
-            </Tooltip>
-          )}
           <button
             type="button"
             aria-label={`Create clip for ${death.name}'s death`}
@@ -629,10 +597,15 @@ function DeathRow({
             >
               <span
                 tabIndex={0}
-                aria-label={`${kb.abilityName} killing blow details`}
-                className="inline-flex max-w-full rounded text-[12px] font-medium leading-[18px] text-popover-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                aria-label={`${kb.abilityName} killing blow for ${formatNumber(kb.amount)}: details`}
+                className="inline-flex max-w-full items-baseline gap-1.5 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
               >
-                <span className="truncate">{kb.abilityName}</span>
+                <span className="truncate font-medium text-popover-foreground">
+                  {kb.abilityName}
+                </span>
+                <span className="shrink-0 text-[11px] font-medium tabular-nums text-foreground-lighter">
+                  {formatNumber(kb.amount)}
+                </span>
               </span>
             </Tooltip>
           ) : (
@@ -641,30 +614,67 @@ function DeathRow({
             </span>
           )}
         </div>
+        {hasHp && (
+          <Tooltip
+            side="left"
+            delayDuration={150}
+            maxWidth={200}
+            content={
+              <div>
+                <div className="font-semibold">
+                  Health before the killing blow
+                </div>
+                <div className="mt-0.5 tabular-nums">{hpDetail}</div>
+              </div>
+            }
+          >
+            <span
+              tabIndex={0}
+              aria-label={`Health before death: ${hpDetail}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            >
+              <HeartPulse size={11} className="text-muted-foreground" />
+              <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+                <span
+                  className="block h-full rounded-full bg-error-text"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, hpPct))}%`,
+                    minWidth: death.hpBefore! > 0 ? 2 : 0,
+                  }}
+                />
+              </span>
+              <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
+                {formatNumber(death.hpBefore!)}
+              </span>
+            </span>
+          </Tooltip>
+        )}
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <DefensiveIcons
           items={defensiveItems}
           spellInfos={spellInfos}
           playerName={death.name}
           lastCast={death.lastDefensiveCast}
         />
+        {visibleDebuffs.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
+              Debuffs
+            </span>
+            {visibleDebuffs.map((a, idx) => (
+              <DebuffChip
+                key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+                debuff={a}
+                deathTimestamp={death.timestamp}
+                spellInfo={spellInfos[String(a.id)]}
+                spellInfoLoading={spellInfoLoading}
+              />
+            ))}
+          </div>
+        )}
       </div>
-
-      {visibleDebuffs.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
-            Debuffs
-          </span>
-          {visibleDebuffs.map((a, idx) => (
-            <DebuffChip
-              key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
-              debuff={a}
-              deathTimestamp={death.timestamp}
-              spellInfo={spellInfos[String(a.id)]}
-              spellInfoLoading={spellInfoLoading}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
