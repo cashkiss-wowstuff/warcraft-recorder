@@ -29,6 +29,7 @@
     "lint": "cross-env NODE_ENV=development eslint ./src",
     "lint:fix": "cross-env NODE_ENV=development eslint ./src --fix",
     "package": "ts-node ./.erb/scripts/clean.js && npm run build && electron-builder build --publish never",
+    "package:fork": "node ./.erb/scripts/packageFork.js",
     "preview": "electron-vite preview",
     "rebuild": "electron-rebuild --parallel --types prod,dev,optional --module-dir release/app",
     "start": "electron-vite dev --watch",
@@ -82,8 +83,8 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "aza547",
-      "repo": "wow-recorder"
+      "owner": "cashkiss-wowstuff",
+      "repo": "warcraft-recorder"
     }
   },
   "jest": {

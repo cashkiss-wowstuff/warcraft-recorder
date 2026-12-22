@@ -699,7 +699,7 @@ const SideMenu = (props: IProps) => {
             {isFork && (
               <span
                 className="rounded-full border border-primary/40 bg-primary/15 px-1.5 py-px text-[9px] font-bold uppercase leading-none tracking-wide text-primary"
-                title="Locally modified fork build"
+                title="Warcraft Recorder fork build, updated from this fork"
               >
                 Fork
               </span>
