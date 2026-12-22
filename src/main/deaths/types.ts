@@ -1,0 +1,61 @@
+/**
+ * Types describing the death analysis for a single pull.
+ *
+ * These are produced by the pure engine in src/main/deaths/engine.ts and
+ * consumed by the main process (cache/IPC) and the renderer panel.
+ */
+
+export type KillingBlow = {
+  abilityId: number;
+  abilityName: string;
+  amount: number;
+  overkill: number;
+  hpAfter: number;
+  maxHp: number;
+  sourceName: string;
+  sourceGuid: string;
+  /** Seconds from encounter start. */
+  at: number;
+};
+
+export type AuraFact = {
+  id: number;
+  name: string;
+  sourceName: string;
+  /** True when the source is the player themself. */
+  selfApplied: boolean;
+};
+
+export type DeathFacts = {
+  name: string;
+  guid: string;
+  /** Seconds from encounter start, matching WCR's deaths[].timestamp. */
+  timestamp: number;
+  isOwn: boolean;
+  killingBlow?: KillingBlow;
+  /** Last observed HP before the killing blow. */
+  hpBefore?: number;
+  maxHp?: number;
+  /** Defensive/critical buffs running on the player at death. */
+  defensives: AuraFact[];
+  /** Last defensive cast by the player before death, if any. */
+  lastDefensiveCast?: { name: string; at: number; beforeDeath: number };
+  /** Active debuffs on the player at death, excluding player-sourced ones. */
+  debuffs: AuraFact[];
+  /** Other player deaths within +-3s of this one. */
+  nearbyDeaths: { name: string; delta: number }[];
+  /** Boss HP percent at the time of death, when a boss could be tracked. */
+  bossPercent?: number;
+  /** Player casts in the 15s leading up to death (newest last). */
+  castsLast15s: { name: string; at: number }[];
+};
+
+export type PullAnnotations = {
+  encounterId?: number;
+  encounterName?: string;
+  encounterStartMs: number;
+  logFile: string;
+  deaths: DeathFacts[];
+  /** Non-fatal error describing why no annotations were produced. */
+  error?: string;
+};

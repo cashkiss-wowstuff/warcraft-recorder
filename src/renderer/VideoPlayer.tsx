@@ -68,6 +68,7 @@ import ShortcutLegendDialog from './ShortcutLegendDialog';
 import { toast } from './components/Toast/useToast';
 import { Phrase } from 'localisation/phrases';
 import { VideoCategory } from 'types/VideoCategory';
+import DeathsPanel from './DeathsPanel';
 
 interface IProps {
   videos: RendererVideo[];
@@ -1509,17 +1510,32 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     );
   };
 
+  const primaryVideo = instantReplay ? undefined : videos[0];
+
   return (
-    <div id="player-and-controls" className="w-full h-full">
-      <div style={{ height: 'calc(100% - 40px)' }}>
-        <div className="w-full h-full relative">
-          <div className={playerDivClass}>{srcs.map(renderPlayer)}</div>
-          {isDrawingEnabled && renderDrawingOverlay()}
-          {renderLoadingSpinner()}
+    <div id="player-and-controls" className="w-full h-full flex flex-row">
+      <div className="flex-1 min-w-0 h-full">
+        <div style={{ height: 'calc(100% - 40px)' }}>
+          <div className="w-full h-full relative">
+            <div className={playerDivClass}>{srcs.map(renderPlayer)}</div>
+            {isDrawingEnabled && renderDrawingOverlay()}
+            {renderLoadingSpinner()}
+          </div>
         </div>
+
+        {renderControls()}
       </div>
 
-      {renderControls()}
+      <DeathsPanel
+        video={primaryVideo}
+        onSeek={(seconds) => seekAllPlayers(seconds)}
+        onClip={(offset, duration) => {
+          if (primaryVideo) {
+            ipc.clipVideo(primaryVideo, offset, duration);
+          }
+        }}
+      />
+
       <ShortcutLegendDialog
         open={shortcutDialogOpen}
         onOpenChange={setShortcutDialogOpen}

@@ -9,6 +9,7 @@ import {
 } from 'main/types';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
+import type { PullAnnotations } from 'main/deaths/types';
 
 declare global {
   interface Window {
@@ -102,6 +103,7 @@ declare global {
         getPathForFile(file: File): string;
 
         clipVideo(video: RendererVideo, offset: number, duration: number): void;
+        getDeaths(video: RendererVideo): Promise<PullAnnotations>;
         getHardwareAcceleration(): boolean;
         createDiagsBundle(): Promise<string>;
         openSystemExplorer(path: string): void;

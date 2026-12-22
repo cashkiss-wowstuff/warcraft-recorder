@@ -13,6 +13,7 @@ import {
   SceneItem,
 } from './types';
 import { TChatMessageWithId } from 'types/api';
+import type { PullAnnotations } from './deaths/types';
 
 export type Channels =
   | 'window'
@@ -33,6 +34,7 @@ export type Channels =
   | 'selectFile'
   | 'getNextKeyPress'
   | 'clip'
+  | 'deaths:analyze'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -275,6 +277,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     clipVideo(video: RendererVideo, offset: number, duration: number) {
       ipcRenderer.send('clip', video, offset, duration);
+    },
+
+    getDeaths(video: RendererVideo): Promise<PullAnnotations> {
+      return ipcRenderer.invoke('deaths:analyze', video);
     },
 
     getHardwareAcceleration() {

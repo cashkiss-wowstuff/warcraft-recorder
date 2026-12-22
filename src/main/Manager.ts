@@ -56,6 +56,7 @@ import {
 } from '../utils/testButtonUtils';
 import VideoProcessQueue from './VideoProcessQueue';
 import { getAudioPeaks } from './audioPeaks';
+import { registerDeathsIpc } from './deaths/ipc';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -932,6 +933,9 @@ export default class Manager {
     ipcMain.handle('getAudioPeaks', (_event, videoPath: string) =>
       getAudioPeaks(videoPath),
     );
+
+    // Death annotations for the video player's deaths panel.
+    registerDeathsIpc(this.cfg);
 
     // Listens for a manual recording being started via the button. The
     // hotkey listener is handled separately.
