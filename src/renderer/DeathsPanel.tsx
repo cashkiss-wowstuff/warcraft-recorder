@@ -10,6 +10,9 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   HeartPulse,
   Play,
   Scissors,
@@ -238,19 +241,31 @@ function DeathRow({
       </div>
 
       {kb ? (
-        <>
-          <div className="mt-1.5 text-[13px] font-semibold leading-[18px] text-popover-foreground">
-            {kb.abilityName}
-          </div>
-          <div className="mt-0.5 text-[11px] leading-4 text-foreground-lighter">
-            {kb.sourceName && `${kb.sourceName} `}hit for{' '}
-            <span className="font-semibold tabular-nums text-popover-foreground">
-              {formatNumber(kb.amount)}
-            </span>
-          </div>
-        </>
+        <Tooltip
+          side="left"
+          delayDuration={150}
+          maxWidth={240}
+          content={
+            <div>
+              <div className="font-semibold">{kb.abilityName}</div>
+              <div className="mt-0.5">
+                {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
+                <span className="font-semibold tabular-nums">
+                  {formatNumber(kb.amount)}
+                </span>
+              </div>
+            </div>
+          }
+        >
+          <span
+            tabIndex={0}
+            className="mt-1 inline-flex max-w-full rounded text-[12px] font-medium leading-[18px] text-popover-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          >
+            <span className="truncate">{kb.abilityName}</span>
+          </span>
+        </Tooltip>
       ) : (
-        <div className="mt-1.5 text-[11px] italic text-muted-foreground">
+        <div className="mt-1 text-[11px] italic text-muted-foreground">
           No killing blow recorded
         </div>
       )}
@@ -337,7 +352,11 @@ function DeathRow({
 }
 
 export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<{
+    key: string;
+    ids: Set<string>;
+  }>();
   const [result, setResult] = useState<{
     key: string;
     annotations?: PullAnnotations;
@@ -389,20 +408,38 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
 
+  const closedGroupIds =
+    collapsedGroups?.key === requestKey
+      ? collapsedGroups.ids
+      : new Set<string>();
+
+  const toggleGroup = (groupKey: string) => {
+    setCollapsedGroups((prev) => {
+      const next =
+        prev && prev.key === requestKey ? new Set(prev.ids) : new Set<string>();
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return { key: requestKey, ids: next };
+    });
+  };
+
   if (!video) {
     return null;
   }
 
-  if (collapsed) {
+  if (panelCollapsed) {
     return (
-      <div className="flex h-full w-8 shrink-0 flex-col items-center border-l border-border bg-background">
+      <div className="flex h-full w-8 shrink-0 flex-col items-center border-l border-border bg-background pt-12">
         <button
           type="button"
-          className="mt-2 rounded p-1 text-xs hover:bg-muted"
-          onClick={() => setCollapsed(false)}
+          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={() => setPanelCollapsed(false)}
           title="Show deaths"
         >
-          ‹
+          <ChevronLeft size={14} />
         </button>
         <span
           className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
@@ -416,7 +453,15 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
   return (
     <div className="flex h-full w-[22rem] shrink-0 flex-col border-l border-border bg-background text-foreground">
-      <div className="flex items-center justify-between border-b border-border px-4 py-2">
+      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-4">
+        <button
+          type="button"
+          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={() => setPanelCollapsed(true)}
+          title="Collapse deaths panel"
+        >
+          <ChevronRight size={14} />
+        </button>
         <div className="text-sm font-semibold text-foreground-lighter">
           Deaths
           {deaths.length > 0 && (
@@ -425,14 +470,6 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
             </span>
           )}
         </div>
-        <button
-          type="button"
-          className="rounded px-1.5 py-0.5 text-xs hover:bg-muted"
-          onClick={() => setCollapsed(true)}
-          title="Collapse deaths panel"
-        >
-          ›
-        </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -458,33 +495,48 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
           const causeName =
             group.deaths[0].killingBlow?.abilityName ?? 'No killing blow';
           const grouped = group.deaths.length > 1;
+          const groupCollapsed = closedGroupIds.has(group.key);
           return (
             <section
               key={group.key}
               className="border-b border-border last:border-b-0"
             >
               {grouped && (
-                <div className="flex items-center justify-between gap-2 border-b border-border bg-card/40 px-4 py-1.5">
+                <button
+                  type="button"
+                  aria-expanded={!groupCollapsed}
+                  onClick={() => toggleGroup(group.key)}
+                  className={`flex w-full items-center gap-1.5 bg-card/40 px-4 py-1.5 text-left outline-none transition-colors hover:bg-card/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                    groupCollapsed ? '' : 'border-b border-border'
+                  }`}
+                >
+                  <ChevronDown
+                    size={12}
+                    className={`shrink-0 text-muted-foreground transition-transform ${
+                      groupCollapsed ? '-rotate-90' : ''
+                    }`}
+                  />
                   <span
                     className="truncate text-[11px] font-semibold text-foreground-lighter"
                     title={causeName}
                   >
                     {causeName}
                   </span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
                     {group.deaths.length} deaths in {group.spanSec}s
                   </span>
-                </div>
+                </button>
               )}
-              {group.deaths.map((death, idx) => (
-                <DeathRow
-                  key={`${death.guid}-${death.timestamp}-${idx}`}
-                  death={death}
-                  videoDuration={video.duration}
-                  onSeek={onSeek}
-                  onClip={onClip}
-                />
-              ))}
+              {!groupCollapsed &&
+                group.deaths.map((death, idx) => (
+                  <DeathRow
+                    key={`${death.guid}-${death.timestamp}-${idx}`}
+                    death={death}
+                    videoDuration={video.duration}
+                    onSeek={onSeek}
+                    onClip={onClip}
+                  />
+                ))}
             </section>
           );
         })}
