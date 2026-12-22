@@ -450,9 +450,7 @@ function DeathRow({
     death.maxHp !== undefined &&
     death.maxHp > 0;
   const hpPct = hasHp ? (death.hpBefore! / death.maxHp!) * 100 : 0;
-  const hpDetail = hasHp
-    ? `${formatNumber(death.hpBefore!)} of ${formatNumber(death.maxHp!)} (${hpPct.toFixed(1)}%)`
-    : '';
+  const hpPctRounded = Math.round(hpPct);
 
   const defOptions = death.defensiveOptions ?? [];
   const activeById = new Map<number, DeathFacts['defensives'][number]>();
@@ -619,39 +617,24 @@ function DeathRow({
           )}
         </div>
         {hasHp && (
-          <Tooltip
-            side="left"
-            delayDuration={150}
-            maxWidth={200}
-            content={
-              <div>
-                <div className="font-semibold">
-                  Health before the killing blow
-                </div>
-                <div className="mt-0.5 tabular-nums">{hpDetail}</div>
-              </div>
-            }
-          >
-            <span
-              tabIndex={0}
-              aria-label={`Health before death: ${hpDetail}`}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
-            >
-              <HeartPulse size={11} className="text-muted-foreground" />
-              <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
-                <span
-                  className="block h-full rounded-full bg-error-text"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, hpPct))}%`,
-                    minWidth: death.hpBefore! > 0 ? 2 : 0,
-                  }}
-                />
-              </span>
-              <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
-                {formatNumber(death.hpBefore!)}
-              </span>
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            <HeartPulse size={11} className="text-muted-foreground" />
+            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+              <span
+                className="block h-full rounded-full bg-error-text"
+                style={{
+                  width: `${Math.min(100, Math.max(0, hpPct))}%`,
+                  minWidth: death.hpBefore! > 0 ? 2 : 0,
+                }}
+              />
             </span>
-          </Tooltip>
+            <span className="whitespace-nowrap text-[10px] tabular-nums text-muted-foreground">
+              <span className="text-foreground-lighter">
+                {formatNumber(death.hpBefore!)}
+              </span>{' '}
+              · {hpPctRounded}%
+            </span>
+          </span>
         )}
       </div>
 
