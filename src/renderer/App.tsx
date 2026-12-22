@@ -61,6 +61,11 @@ const WarcraftRecorder = () => {
       forever: { advanced: true, latestLogAgeMs: -1 },
     });
   const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [cueRefreshToken, setCueRefreshToken] = useState(0);
+
+  const updateCueRefreshToken = () => {
+    setCueRefreshToken((token) => token + 1);
+  };
 
   const [recorderStatus, setRecorderStatus] = useState<RecStatus>(
     RecStatus.WaitingForWoW,
@@ -473,6 +478,7 @@ const WarcraftRecorder = () => {
     ipc.on('displayTagCloudVideo', displayTagCloudVideo);
     ipc.on('updateCombatLoggingStatus', updateCombatLoggingStatus);
     ipc.on('updateInstantReplayState', updateInstantReplayState);
+    ipc.on('cueUpdated', updateCueRefreshToken);
 
     return () => {
       ipc.removeAllListeners('updateRecStatus');
@@ -495,6 +501,7 @@ const WarcraftRecorder = () => {
       ipc.removeAllListeners('displayTagCloudVideo');
       ipc.removeAllListeners('updateCombatLoggingStatus');
       ipc.removeAllListeners('updateInstantReplayState');
+      ipc.removeAllListeners('cueUpdated');
     };
   }, []);
 
@@ -553,6 +560,7 @@ const WarcraftRecorder = () => {
                 instantReplayState={instantReplayState}
                 setInstantReplayState={setInstantReplayState}
                 activityStatus={activityStatus}
+                cueRefreshToken={cueRefreshToken}
               />
             </div>
           </TooltipProvider>

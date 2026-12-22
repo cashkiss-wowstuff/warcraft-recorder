@@ -1528,6 +1528,12 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
 
       <DeathsPanel
         video={primaryVideo}
+        cueJump={appState.cueJump}
+        onCueJumpHandled={() => {
+          setAppState((prev) =>
+            prev.cueJump ? { ...prev, cueJump: null } : prev,
+          );
+        }}
         onSeek={(seconds) => {
           seekAllPlayers(seconds);
           setPlaying(true);

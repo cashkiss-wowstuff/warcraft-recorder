@@ -14,6 +14,7 @@ import SceneEditor from './SceneEditor';
 import SettingsPage from './SettingsPage';
 import CategoryPage from './CategoryPage';
 import InstantReplay from './InstantReplay';
+import LatestPullPage from './LatestPullPage';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -33,6 +34,7 @@ interface IProps {
   instantReplayState: InstantReplayState;
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
   activityStatus: ActivityStatus | null;
+  cueRefreshToken: number;
 }
 
 /**
@@ -57,6 +59,7 @@ const Layout = (props: IProps) => {
     instantReplayState,
     setInstantReplayState,
     activityStatus,
+    cueRefreshToken,
   } = props;
   const { page, category } = appState;
 
@@ -105,6 +108,16 @@ const Layout = (props: IProps) => {
     );
   };
 
+  const renderLatestPullPage = () => {
+    return (
+      <LatestPullPage
+        videoState={videoState}
+        setAppState={setAppState}
+        refreshToken={cueRefreshToken}
+      />
+    );
+  };
+
   const renderInstantReplay = () => {
     return (
       <InstantReplay
@@ -123,6 +136,7 @@ const Layout = (props: IProps) => {
       {page === Pages.Settings && renderSettingsPage()}
       {page === Pages.SceneEditor && renderSceneEditor()}
       {page === Pages.InstantReplay && renderInstantReplay()}
+      {page === Pages.LatestPull && renderLatestPullPage()}
       {page === Pages.None && renderCategoryPage()}
     </>
   );

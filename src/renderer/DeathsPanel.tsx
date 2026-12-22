@@ -29,6 +29,8 @@ import type {
   SpellInfo,
   WclState,
 } from 'main/deaths/types';
+import type { CueCard as CueCardData } from 'main/cues/types';
+import CueCard from './CueCard';
 import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
@@ -67,6 +69,13 @@ interface IProps {
   onSeek: (seconds: number) => void;
   /** Ask WCR to clip the video. */
   onClip: (offset: number, duration: number) => void;
+  cueJump?: {
+    requestId: number;
+    videoName: string;
+    guid: string;
+    timestamp: number;
+  } | null;
+  onCueJumpHandled?: () => void;
 }
 
 type DeathGroup = {
@@ -691,7 +700,13 @@ function DeathRow({
   );
 }
 
-export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
+export default function DeathsPanel({
+  video,
+  onSeek,
+  onClip,
+  cueJump,
+  onCueJumpHandled,
+}: IProps) {
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<{
     key: string;
@@ -720,6 +735,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   const [wclBusy, setWclBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | undefined>(undefined);
+  const cueJumpHandledRef = useRef<number | null>(null);
 
   const requestKey = video
     ? `${video.videoName}|${video.start ?? ''}|${video.duration ?? ''}|${
@@ -869,6 +885,43 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       : 0;
   const nextOwnDeath = ownDeaths[ownIndex];
 
+  const jumpToTargetDeath = (guid: string, timestamp: number): boolean => {
+    const target = deaths.find(
+      (death) =>
+        death.isOwn && death.guid === guid && death.timestamp === timestamp,
+    );
+    if (!target) {
+      return false;
+    }
+    const targetId = deathDomId(target);
+    const targetGroup = groups.find((g) =>
+      g.deaths.some(
+        (d) => d.guid === target.guid && d.timestamp === target.timestamp,
+      ),
+    );
+    onSeek(
+      Math.max(0, target.timestamp + VIDEO_SYNC_OFFSET_SEC - SEEK_BEFORE_SEC),
+    );
+    if (
+      targetGroup &&
+      targetGroup.deaths.length > 1 &&
+      collapsedGroups?.key === requestKey &&
+      collapsedGroups.ids.has(targetGroup.key)
+    ) {
+      setCollapsedGroups((prev) => {
+        if (!prev || prev.key !== requestKey) {
+          return prev;
+        }
+        const next = new Set(prev.ids);
+        next.delete(targetGroup.key);
+        return { key: requestKey, ids: next };
+      });
+    }
+    pendingScrollRef.current = targetId;
+    setJumpTick((t) => t + 1);
+    return true;
+  };
+
   const jumpToOwnDeath = () => {
     if (!nextOwnDeath) {
       return;
@@ -924,6 +977,22 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     pendingScrollRef.current = undefined;
   }, [jumpTick, collapsedGroups, requestKey]);
+
+  useEffect(() => {
+    if (!cueJump || cueJumpHandledRef.current === cueJump.requestId) {
+      return;
+    }
+    if (!video || video.videoName !== cueJump.videoName) {
+      return;
+    }
+    if (!result || result.key !== requestKey) {
+      return;
+    }
+    cueJumpHandledRef.current = cueJump.requestId;
+    jumpToTargetDeath(cueJump.guid, cueJump.timestamp);
+    onCueJumpHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cueJump, video, result, requestKey]);
 
   const closedGroupIds =
     collapsedGroups?.key === requestKey
@@ -1183,6 +1252,25 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       )}
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+        {annotations?.cues && annotations.cues.length > 0 && (
+          <section className="border-b border-border p-2.5">
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Next-pull cues
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {annotations.cues.map((card) => (
+                <CueCard
+                  key={card.id}
+                  card={card}
+                  videoAttached
+                  onJump={(target: CueCardData) => {
+                    jumpToTargetDeath(target.guid, target.timestamp);
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
         {nextOwnDeath && (
           <button
             type="button"

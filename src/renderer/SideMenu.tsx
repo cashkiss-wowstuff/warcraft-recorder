@@ -15,6 +15,7 @@ import {
   Sword,
   Swords,
   CirclePlay,
+  ListChecks,
 } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDungeon, faDragon } from '@fortawesome/free-solid-svg-icons';
@@ -344,6 +345,17 @@ const SideMenu = (props: IProps) => {
     );
   };
 
+  const renderLatestPullTab = () => {
+    return (
+      <Menu.Item value={Pages.LatestPull} className="py-[4px]">
+        <Menu.Item.Icon>
+          <ListChecks />
+        </Menu.Item.Icon>
+        Latest pull cues
+      </Menu.Item>
+    );
+  };
+
   const renderSettingsTab = () => {
     return (
       <Menu.Item value={Pages.Settings} className="py-[4px]">
@@ -516,7 +528,8 @@ const SideMenu = (props: IProps) => {
         <Menu
           initialValue={
             appState.page === Pages.Settings ||
-            appState.page === Pages.SceneEditor
+            appState.page === Pages.SceneEditor ||
+            appState.page === Pages.LatestPull
               ? appState.page
               : false
           }
@@ -525,6 +538,7 @@ const SideMenu = (props: IProps) => {
           <Menu.Label>
             {getLocalePhrase(language, Phrase.SettingsHeading)}
           </Menu.Label>
+          {renderLatestPullTab()}
           {renderSettingsTab()}
           {renderSceneTab()}
         </Menu>

@@ -347,6 +347,7 @@ enum Pages {
   'SceneEditor',
   'Settings',
   'InstantReplay',
+  'LatestPull',
 }
 
 /**
@@ -377,6 +378,12 @@ type AppState = {
   diskStatus: DiskStatus;
   chatOpen: boolean;
   preferredViewpoint: string;
+  cueJump?: {
+    requestId: number;
+    videoName: string;
+    guid: string;
+    timestamp: number;
+  } | null;
 };
 
 type CombatLogPathStatus = {

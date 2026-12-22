@@ -10,6 +10,15 @@ import {
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
 import type { PullAnnotations, SpellInfo, WclState } from 'main/deaths/types';
+import type {
+  CharacterProfile,
+  CueSettings,
+  DamageSequenceKey,
+  FindingKey,
+  LatestPullResponse,
+  PlanScope,
+  StoredPlan,
+} from 'main/cues/types';
 
 declare global {
   interface Window {
@@ -112,6 +121,37 @@ declare global {
           clientId: string,
           clientSecret: string,
         ): Promise<WclState>;
+        getLatestCue(): Promise<LatestPullResponse>;
+        getCuePlan(scope: PlanScope): Promise<StoredPlan>;
+        saveCuePlan(
+          scope: PlanScope,
+          nsrtText: string,
+          priorityText: string,
+        ): Promise<{ ok: boolean; errors: string[]; plan?: StoredPlan }>;
+        getCueSettings(): Promise<{ settings: CueSettings; warning?: string }>;
+        setCuePrecedence(
+          precedence: FindingKey[],
+        ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }>;
+        setCueDamageSequence(
+          damageSequence: DamageSequenceKey[],
+        ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }>;
+        resetCueSettings(): Promise<{
+          ok: boolean;
+          settings?: CueSettings;
+          errors?: string[];
+        }>;
+        getCueProfile(
+          playerGuid: string,
+        ): Promise<CharacterProfile | undefined>;
+        saveCueProfile(
+          playerGuid: string,
+          race: string,
+          characterName?: string,
+        ): Promise<{
+          ok: boolean;
+          profile?: CharacterProfile;
+          error?: string;
+        }>;
         getHardwareAcceleration(): boolean;
         createDiagsBundle(): Promise<string>;
         openSystemExplorer(path: string): void;
