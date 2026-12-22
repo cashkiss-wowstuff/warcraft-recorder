@@ -1092,10 +1092,10 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                   type="button"
                   aria-expanded={!groupCollapsed}
                   onClick={() => toggleGroup(group.key)}
-                  className={`relative flex w-full items-center px-4 py-1.5 text-left outline-none transition-colors hover:bg-card/80 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                  className={`relative flex w-full items-center px-4 py-1.5 text-left outline-none transition-colors hover:bg-card/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
                     groupCollapsed
-                      ? 'bg-card/50'
-                      : 'border-b border-border bg-card'
+                      ? 'bg-card/30'
+                      : 'border-b border-border bg-card/40'
                   }`}
                 >
                   <ChevronDown
