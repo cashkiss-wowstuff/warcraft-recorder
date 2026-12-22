@@ -8,10 +8,36 @@ import type { RendererVideo } from '../types';
 import { readDeathCache, writeDeathCache } from './cache';
 import { analyzePull } from './engine';
 import { findLogFileForPull } from './logFile';
-import type { PullAnnotations } from './types';
+import type { PullAnnotations, WclState } from './types';
+import {
+  buildWclDeathLinks,
+  fetchFightDeathEvents,
+  fetchWclReport,
+  matchFight,
+  raidNightForStart,
+  WclCredentialsError,
+  type WclDeathEvent,
+} from './wcl';
+import {
+  getReportForNight,
+  getWclCredentials,
+  setReportForNight,
+  setWclCredentials,
+} from './wclStore';
 
 function emptyResult(error: string): PullAnnotations {
   return { encounterStartMs: 0, logFile: '', deaths: [], error };
+}
+
+function emptyWclState(raidNight: string, error?: string): WclState {
+  return {
+    raidNight,
+    reportAttached: false,
+    fightMatched: false,
+    links: {},
+    needsCredentials: !getWclCredentials(),
+    error,
+  };
 }
 
 /** Short player name without realm suffix. */
@@ -78,6 +104,105 @@ async function analyzeVideo(
   return annotations;
 }
 
+/**
+ * Resolve the Warcraft Logs report saved for this pull's raid night, match
+ * the pull to a fight in the report, and build a link for each death.
+ */
+async function resolveWclState(
+  cfg: IConfigService,
+  video: RendererVideo,
+): Promise<WclState> {
+  const raidNight = video.start ? raidNightForStart(video.start) : '';
+  const report = raidNight ? getReportForNight(raidNight) : undefined;
+  const creds = getWclCredentials();
+  const base: WclState = {
+    raidNight,
+    reportAttached: !!report,
+    reportCode: report?.code,
+    reportUrl: report?.url,
+    fightMatched: false,
+    links: {},
+    needsCredentials: !creds,
+  };
+
+  if (!report) {
+    return base;
+  }
+  if (!creds) {
+    return {
+      ...base,
+      error:
+        'Add a Warcraft Logs API client ID and secret to match this report.',
+    };
+  }
+  if (!video.start || !video.duration) {
+    return { ...base, error: 'Video has no start time or duration.' };
+  }
+
+  try {
+    const fetched = await fetchWclReport(report.code, creds);
+    const withTitle: WclState = {
+      ...base,
+      reportTitle: fetched.title || undefined,
+    };
+    const fight = matchFight(fetched, {
+      pullStartMs: video.start,
+      pullDurationSec: video.duration,
+      encounterId: video.encounterID,
+      encounterName: video.encounterName,
+    });
+    if (!fight) {
+      return {
+        ...withTitle,
+        error: `No fight in report ${report.code} matches this pull.`,
+      };
+    }
+
+    const annotations = await analyzeVideo(cfg, video);
+    if (annotations.error) {
+      return {
+        ...withTitle,
+        fightId: fight.id,
+        fightName: fight.name,
+        fightMatched: true,
+        error: annotations.error,
+      };
+    }
+
+    let events: WclDeathEvent[] = [];
+    try {
+      events = await fetchFightDeathEvents(report.code, fight.id, creds);
+    } catch (err) {
+      console.warn(
+        '[Deaths] Could not load WCL death events; using local death order:',
+        err,
+      );
+    }
+
+    const links = buildWclDeathLinks({
+      code: report.code,
+      report: fetched,
+      fight,
+      deaths: annotations.deaths,
+      events,
+    });
+
+    return {
+      ...withTitle,
+      fightId: fight.id,
+      fightName: fight.name,
+      fightMatched: true,
+      links,
+    };
+  } catch (err) {
+    return {
+      ...base,
+      needsCredentials: err instanceof WclCredentialsError,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /** Register deaths-related IPC handlers. Call once from Manager setup. */
 export function registerDeathsIpc(cfg: IConfigService): void {
   ipcMain.handle('deaths:analyze', async (_event, video: RendererVideo) => {
@@ -88,4 +213,73 @@ export function registerDeathsIpc(cfg: IConfigService): void {
       return emptyResult(err instanceof Error ? err.message : String(err));
     }
   });
+
+  ipcMain.handle('deaths:wcl', async (_event, video: RendererVideo) => {
+    try {
+      return await resolveWclState(cfg, video);
+    } catch (err) {
+      console.error('[Deaths] Warcraft Logs lookup failed:', err);
+      return emptyWclState(
+        video?.start ? raidNightForStart(video.start) : '',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  });
+
+  ipcMain.handle(
+    'deaths:wclSetReport',
+    async (_event, video: RendererVideo, input: string) => {
+      try {
+        if (!video?.start) {
+          return emptyWclState('', 'Video has no start time.');
+        }
+        const raidNight = raidNightForStart(video.start);
+        const saved = setReportForNight(raidNight, String(input ?? ''));
+        const state = await resolveWclState(cfg, video);
+        if (!saved) {
+          return {
+            ...state,
+            error:
+              'That does not look like a Warcraft Logs report URL. Paste a link like https://www.warcraftlogs.com/reports/CODE',
+          };
+        }
+        return state;
+      } catch (err) {
+        console.error('[Deaths] Failed to save WCL report:', err);
+        return emptyWclState(
+          video?.start ? raidNightForStart(video.start) : '',
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:wclSetCredentials',
+    async (
+      _event,
+      video: RendererVideo,
+      clientId: string,
+      clientSecret: string,
+    ) => {
+      try {
+        if (
+          !setWclCredentials(String(clientId ?? ''), String(clientSecret ?? ''))
+        ) {
+          const state = await resolveWclState(cfg, video);
+          return {
+            ...state,
+            error: 'Enter both the WCL client ID and client secret.',
+          };
+        }
+        return await resolveWclState(cfg, video);
+      } catch (err) {
+        console.error('[Deaths] Failed to save WCL credentials:', err);
+        return emptyWclState(
+          video?.start ? raidNightForStart(video.start) : '',
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    },
+  );
 }

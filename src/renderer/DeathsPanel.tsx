@@ -14,14 +14,16 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   HeartPulse,
+  Link2,
   Play,
   Scissors,
   Shield,
   TriangleAlert,
 } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
-import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
+import type { DeathFacts, PullAnnotations, WclState } from 'main/deaths/types';
 import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
@@ -30,6 +32,26 @@ export const CLIP_BEFORE_SEC = 20;
 export const CLIP_AFTER_SEC = 4;
 /** Lead-in before a chosen death so playback shows what led up to it. */
 export const SEEK_BEFORE_SEC = 5;
+
+const WCL_API_CLIENTS_URL = 'https://www.warcraftlogs.com/api/clients/';
+const INPUT_CLASS =
+  'h-6 min-w-0 rounded border border-border bg-background px-1.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary';
+const SMALL_BUTTON_CLASS =
+  'inline-flex h-6 shrink-0 items-center rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground disabled:cursor-default disabled:opacity-50';
+
+function formatRaidNight(night: string | undefined): string {
+  if (!night) {
+    return 'this raid night';
+  }
+  const [, month, day] = night.split('-').map(Number);
+  if (!month || !day) {
+    return night;
+  }
+  return new Date(2000, month - 1, day).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+}
 
 /** Max gap (seconds) between consecutive deaths in one incident cluster. */
 const EVENT_GAP_SEC = 3;
@@ -153,11 +175,13 @@ function FactRow({ label, children }: { label: string; children: ReactNode }) {
 function DeathRow({
   death,
   videoDuration,
+  wclUrl,
   onSeek,
   onClip,
 }: {
   death: DeathFacts;
   videoDuration: number;
+  wclUrl?: string;
   onSeek: (seconds: number) => void;
   onClip: (offset: number, duration: number) => void;
 }) {
@@ -358,6 +382,21 @@ function DeathRow({
           <Scissors size={11} />
           Clip {Math.round(clipDuration)}s
         </button>
+        {wclUrl && (
+          <button
+            type="button"
+            className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            title="Open this death on Warcraft Logs"
+          >
+            <ExternalLink size={11} />
+            WCL
+          </button>
+        )}
       </div>
     </div>
   );
@@ -376,6 +415,16 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   }>();
   const [ownSeek, setOwnSeek] = useState<{ key: string; index: number }>();
   const [jumpTick, setJumpTick] = useState(0);
+  const [wclResult, setWclResult] = useState<{
+    key: string;
+    state?: WclState;
+    error?: string;
+  }>();
+  const [wclFormKey, setWclFormKey] = useState<string>();
+  const [wclUrl, setWclUrl] = useState('');
+  const [wclClientId, setWclClientId] = useState('');
+  const [wclClientSecret, setWclClientSecret] = useState('');
+  const [wclBusy, setWclBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | undefined>(undefined);
 
@@ -423,6 +472,48 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
+
+  // Warcraft Logs report/fight matching happens after the deaths are known.
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!video || !requestKey || !result || result.key !== requestKey) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (result.error || !result.annotations) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    window.electron.ipcRenderer
+      .getWcl(video)
+      .then((state) => {
+        if (!cancelled) {
+          setWclResult({ key: requestKey, state });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setWclResult({
+            key: requestKey,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, result, video]);
+
+  const wclCurrent = wclResult?.key === requestKey ? wclResult : undefined;
+  const wclState = wclCurrent?.state;
+  const wclError = wclState?.error ?? wclCurrent?.error;
+  const wclLinks = wclState?.links ?? {};
+  const wclFormOpen = !!requestKey && wclFormKey === requestKey;
   const ownDeaths = useMemo(
     () =>
       deaths.filter((d) => d.isOwn).sort((a, b) => a.timestamp - b.timestamp),
@@ -508,6 +599,70 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     });
   };
 
+  const toggleWclForm = () => {
+    if (wclFormOpen) {
+      setWclFormKey(undefined);
+      return;
+    }
+    setWclUrl(wclState?.reportUrl ?? '');
+    setWclClientId('');
+    setWclClientSecret('');
+    setWclFormKey(requestKey);
+  };
+
+  const applyWclState = (state: WclState) => {
+    setWclResult({ key: requestKey, state });
+    if (state.fightMatched && !state.error) {
+      setWclFormKey(undefined);
+    }
+  };
+
+  const saveWclReport = async () => {
+    if (!video || wclBusy || !wclUrl.trim()) {
+      return;
+    }
+    setWclBusy(true);
+    try {
+      const state = await window.electron.ipcRenderer.setWclReport(
+        video,
+        wclUrl.trim(),
+      );
+      applyWclState(state);
+    } catch (err) {
+      setWclResult((prev) => ({
+        key: requestKey,
+        state: prev?.key === requestKey ? prev.state : undefined,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+    } finally {
+      setWclBusy(false);
+    }
+  };
+
+  const saveWclCredentials = async () => {
+    if (!video || wclBusy || !wclClientId.trim() || !wclClientSecret.trim()) {
+      return;
+    }
+    setWclBusy(true);
+    try {
+      const state = await window.electron.ipcRenderer.setWclCredentials(
+        video,
+        wclClientId.trim(),
+        wclClientSecret.trim(),
+      );
+      setWclClientSecret('');
+      applyWclState(state);
+    } catch (err) {
+      setWclResult((prev) => ({
+        key: requestKey,
+        state: prev?.key === requestKey ? prev.state : undefined,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+    } finally {
+      setWclBusy(false);
+    }
+  };
+
   if (!video) {
     return null;
   }
@@ -552,7 +707,136 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
             </span>
           )}
         </div>
+        <button
+          type="button"
+          onClick={toggleWclForm}
+          aria-expanded={wclFormOpen}
+          title={
+            wclState?.reportAttached
+              ? 'Warcraft Logs report linked for this raid night'
+              : 'Link a Warcraft Logs report for this raid night'
+          }
+          className={`ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${
+            wclState?.reportAttached
+              ? 'text-primary hover:bg-primary/10'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          }`}
+        >
+          <Link2 size={11} />
+          WCL
+        </button>
       </div>
+
+      {wclFormOpen && video.encounterID && (
+        <div className="border-b border-border bg-card/30 px-3 py-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-foreground-lighter">
+              Warcraft Logs report
+            </span>
+            {wclState?.reportUrl && (
+              <button
+                type="button"
+                className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground-lighter"
+                onClick={() =>
+                  window.electron.ipcRenderer.sendMessage('openURL', [
+                    wclState.reportUrl,
+                  ])
+                }
+              >
+                Open report
+              </button>
+            )}
+          </div>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <input
+              type="text"
+              value={wclUrl}
+              spellCheck={false}
+              onChange={(e) => setWclUrl(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  saveWclReport();
+                }
+              }}
+              placeholder="https://www.warcraftlogs.com/reports/..."
+              className={`${INPUT_CLASS} flex-1`}
+            />
+            <button
+              type="button"
+              className={SMALL_BUTTON_CLASS}
+              disabled={wclBusy || !wclUrl.trim()}
+              onClick={saveWclReport}
+            >
+              Save
+            </button>
+          </div>
+          <div className="mt-1 text-[10px] leading-4 text-muted-foreground">
+            Used for every pull on {formatRaidNight(wclState?.raidNight)}. Each
+            death row gets its own Warcraft Logs link once the fight matches.
+          </div>
+          {wclError && (
+            <div className="mt-1.5 text-[10px] leading-4 text-warning">
+              {wclError}
+            </div>
+          )}
+          {wclState?.fightMatched && !wclError && (
+            <div className="mt-1.5 text-[10px] leading-4 text-success">
+              Matched {wclState.fightName ?? `fight #${wclState.fightId}`}
+              {wclState.fightName && wclState.fightId
+                ? ` (#${wclState.fightId})`
+                : ''}
+            </div>
+          )}
+          {wclState?.needsCredentials && (
+            <div className="mt-2 border-t border-border pt-2">
+              <div className="text-[10px] leading-4 text-muted-foreground">
+                Warcraft Logs API client ID and secret (free, for matching
+                fights).{' '}
+                <button
+                  type="button"
+                  className="text-foreground-lighter underline underline-offset-2 hover:text-popover-foreground"
+                  onClick={() =>
+                    window.electron.ipcRenderer.sendMessage('openURL', [
+                      WCL_API_CLIENTS_URL,
+                    ])
+                  }
+                >
+                  Create a client
+                </button>
+              </div>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={wclClientId}
+                  spellCheck={false}
+                  onChange={(e) => setWclClientId(e.target.value)}
+                  placeholder="Client ID"
+                  className={`${INPUT_CLASS} flex-1`}
+                />
+                <input
+                  type="password"
+                  value={wclClientSecret}
+                  onChange={(e) => setWclClientSecret(e.target.value)}
+                  placeholder="Client secret"
+                  className={`${INPUT_CLASS} flex-1`}
+                />
+                <button
+                  type="button"
+                  className={SMALL_BUTTON_CLASS}
+                  disabled={
+                    wclBusy || !wclClientId.trim() || !wclClientSecret.trim()
+                  }
+                  onClick={saveWclCredentials}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {nextOwnDeath && (
@@ -640,6 +924,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                     key={`${death.guid}-${death.timestamp}-${idx}`}
                     death={death}
                     videoDuration={video.duration}
+                    wclUrl={wclLinks[`${death.guid}|${death.timestamp}`]}
                     onSeek={onSeek}
                     onClip={onClip}
                   />

@@ -68,3 +68,23 @@ export type PullAnnotations = {
   /** Non-fatal error describing why no annotations were produced. */
   error?: string;
 };
+
+/**
+ * Warcraft Logs state for a pull: whether a report URL is saved for its raid
+ * night, which fight was matched, and a specific link for each death keyed by
+ * `${guid}|${timestamp}`.
+ */
+export type WclState = {
+  /** Local raid-night date (YYYY-MM-DD) the report is saved against. */
+  raidNight: string;
+  reportAttached: boolean;
+  reportCode?: string;
+  reportUrl?: string;
+  reportTitle?: string;
+  fightId?: number;
+  fightName?: string;
+  fightMatched: boolean;
+  links: Record<string, string>;
+  needsCredentials: boolean;
+  error?: string;
+};
