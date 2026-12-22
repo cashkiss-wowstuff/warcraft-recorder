@@ -1,0 +1,62 @@
+# Merges aza547/wow-recorder main into this fork's main on a schedule.
+# If upstream and the fork conflict, the job aborts the merge and fails loudly.
+#
+# Push events made with GITHUB_TOKEN do not trigger other workflows (so
+# node.js.yml will not run on an auto-merge push). To run CI after a sync,
+# add a fine-grained PAT with Contents + Workflows read/write as the
+# SYNC_TOKEN repository secret; this workflow uses it automatically.
+
+name: Merge upstream main
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # daily at 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  merge-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Merge upstream/main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/aza547/wow-recorder.git
+          git fetch upstream main --no-tags
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream/main."
+            exit 0
+          fi
+
+          if ! git merge --no-edit upstream/main; then
+            {
+              echo "### Upstream merge conflict"
+              echo ""
+              echo "Conflicting files:"
+              echo '```'
+              git diff --name-only --diff-filter=U
+              echo '```'
+              echo ""
+              echo "Aborted local merge. Resolve manually in the fork."
+            } >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            exit 1
+          fi
+
+          git push origin HEAD:main
