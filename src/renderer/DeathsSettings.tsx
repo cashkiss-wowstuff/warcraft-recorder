@@ -152,8 +152,8 @@ const DeathsSettings = () => {
         setWclMessage({
           tone: 'success',
           text: trimmed
-            ? 'Warcraft Logs report saved. Matching pulls and deaths get links automatically.'
-            : 'Warcraft Logs report removed.',
+            ? 'Connected. Each pull will find its Warcraft Logs report automatically.'
+            : 'Warcraft Logs report removed and auto-detection disconnected.',
         });
       });
       if (error) {
@@ -258,13 +258,19 @@ const DeathsSettings = () => {
 
       <div className="flex flex-col gap-y-3 border-t border-border pt-6">
         <h3 className="text-sm font-semibold text-foreground-lighter">
-          Warcraft Logs report
+          Warcraft Logs reports
         </h3>
         <p className="text-xs leading-5 text-muted-foreground">
-          Paste a Warcraft Logs report URL. Every matching pull gets per-death
-          Warcraft Logs links. Leave the field blank and save to remove the
-          report.
+          Paste any one of your uploaded Warcraft Logs report URLs to connect
+          your account. The app remembers the guild or uploader and finds the
+          matching report for each pull automatically. Leave blank and save to
+          disconnect auto-detection.
         </p>
+        {settings?.wclSourceLabel && (
+          <p className="text-xs text-foreground-lighter">
+            Auto-detecting from {settings.wclSourceLabel}.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             id="deaths-wcl-report"
@@ -306,8 +312,8 @@ const DeathsSettings = () => {
           Warcraft Logs API client
         </h3>
         <p className="text-xs leading-5 text-muted-foreground">
-          A free Warcraft Logs API client lets the panel match pulls to the
-          report and link each death.{' '}
+          A free Warcraft Logs API client lets the panel find reports and link
+          each death.{' '}
           <button
             type="button"
             className="text-foreground-lighter underline underline-offset-2 hover:text-popover-foreground"

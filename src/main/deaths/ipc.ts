@@ -13,6 +13,8 @@ import {
   clearWclReport,
   getWclCredentials,
   getWclReport,
+  getWclSource,
+  learnWclSource,
   setWclCredentials,
   setWclReport,
 } from './wclStore';
@@ -27,10 +29,18 @@ import {
   buildWclDeathLinks,
   fetchFightDeathEvents,
   fetchWclReport,
+  fetchWclReportsForScope,
   matchFight,
+  parseWclReportCode,
   raidNightForStart,
+  reportUrlForCode,
+  selectReportCandidates,
   WclCredentialsError,
+  type WclCredentials,
   type WclDeathEvent,
+  type WclFight,
+  type WclReport,
+  type WclReportScope,
 } from './wcl';
 
 function emptyResult(error: string): PullAnnotations {
@@ -116,10 +126,26 @@ async function analyzeVideo(
  * Resolve the Warcraft Logs report saved for this pull's raid night, match
  * the pull to a fight in the report, and build a link for each death.
  */
+function wclSourceLabel(): string | undefined {
+  const source = getWclSource();
+  if (!source) {
+    return undefined;
+  }
+  const parts: string[] = [];
+  if (source.guildId) {
+    parts.push(`guild ${source.guildName ?? source.guildId}`);
+  }
+  if (source.ownerId) {
+    parts.push(`personal logs for ${source.ownerName ?? source.ownerId}`);
+  }
+  return parts.length > 0 ? parts.join(' and ') : undefined;
+}
+
 function currentSettings(): DeathsSettingsState {
   return {
     ...getClipTiming(),
     wclReportUrl: getWclReport()?.url,
+    wclSourceLabel: wclSourceLabel(),
     hasWclCredentials: !!getWclCredentials(),
   };
 }
@@ -130,60 +156,165 @@ function settingsResult(error?: string): DeathsSettingsResult {
     : { settings: currentSettings() };
 }
 
+type MatchedWclReport = { report: WclReport; fight: WclFight };
+
+/**
+ * Use the pasted bootstrap report when it contains this pull; otherwise find
+ * the right report automatically from the learned guild/uploader.
+ */
+async function findReportForPull(
+  video: RendererVideo,
+  creds: WclCredentials,
+): Promise<MatchedWclReport | undefined> {
+  if (!video.start || !video.duration) {
+    return undefined;
+  }
+  const pull = {
+    pullStartMs: video.start,
+    pullDurationSec: video.duration,
+    encounterId: video.encounterID,
+    encounterName: video.encounterName,
+  };
+  const configured = getWclReport();
+  const tried = new Set<string>();
+  let bootstrapError: string | undefined;
+
+  if (configured) {
+    try {
+      const fetched = await fetchWclReport(configured.code, creds);
+      learnWclSource(fetched);
+      tried.add(configured.code);
+      const fight = matchFight(fetched, pull);
+      if (fight) {
+        return { report: fetched, fight };
+      }
+    } catch (err) {
+      if (err instanceof WclCredentialsError) {
+        throw err;
+      }
+      bootstrapError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  const source = getWclSource();
+  const scopes: WclReportScope[] = [];
+  if (source?.guildId) {
+    scopes.push({ guildId: source.guildId });
+  }
+  if (source?.ownerId) {
+    scopes.push({ userId: source.ownerId });
+  }
+  if (scopes.length === 0) {
+    if (bootstrapError) {
+      throw new Error(bootstrapError);
+    }
+    return undefined;
+  }
+
+  const summaries = [];
+  let listError: string | undefined;
+  for (const scope of scopes) {
+    try {
+      summaries.push(
+        ...(await fetchWclReportsForScope(scope, video.start, creds)),
+      );
+    } catch (err) {
+      if (err instanceof WclCredentialsError) {
+        throw err;
+      }
+      listError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  const candidates = selectReportCandidates(
+    summaries,
+    video.start,
+    video.duration,
+  )
+    .filter((c) => !tried.has(c.code))
+    .slice(0, 12);
+  for (const candidate of candidates) {
+    try {
+      const fetched = await fetchWclReport(candidate.code, creds);
+      const fight = matchFight(fetched, pull);
+      if (fight) {
+        return { report: fetched, fight };
+      }
+    } catch (err) {
+      if (err instanceof WclCredentialsError) {
+        throw err;
+      }
+    }
+  }
+
+  if (bootstrapError) {
+    throw new Error(bootstrapError);
+  }
+  if (listError) {
+    throw new Error(listError);
+  }
+  return undefined;
+}
+
 async function resolveWclState(
   cfg: IConfigService,
   video: RendererVideo,
 ): Promise<WclState> {
   const raidNight = video.start ? raidNightForStart(video.start) : '';
-  const report = getWclReport();
   const creds = getWclCredentials();
   const base: WclState = {
     raidNight,
-    reportAttached: !!report,
-    reportCode: report?.code,
-    reportUrl: report?.url,
+    reportAttached: false,
     fightMatched: false,
     links: {},
     needsCredentials: !creds,
   };
-
-  if (!report) {
-    return base;
-  }
   if (!creds) {
-    return {
-      ...base,
-      error:
-        'Add a Warcraft Logs API client ID and secret to match this report.',
-    };
+    if (getWclReport() || getWclSource()) {
+      return {
+        ...base,
+        error:
+          'Add a Warcraft Logs API client ID and secret in Settings to match reports.',
+      };
+    }
+    return base;
   }
   if (!video.start || !video.duration) {
     return { ...base, error: 'Video has no start time or duration.' };
   }
+  if (!getWclReport() && !getWclSource()) {
+    return {
+      ...base,
+      error:
+        'Paste a Warcraft Logs report URL once in Settings to connect auto-detection.',
+    };
+  }
 
   try {
-    const fetched = await fetchWclReport(report.code, creds);
-    const withTitle: WclState = {
-      ...base,
-      reportTitle: fetched.title || undefined,
-    };
-    const fight = matchFight(fetched, {
-      pullStartMs: video.start,
-      pullDurationSec: video.duration,
-      encounterId: video.encounterID,
-      encounterName: video.encounterName,
-    });
-    if (!fight) {
+    const matched = await findReportForPull(video, creds);
+    if (!matched) {
+      const source = wclSourceLabel();
       return {
-        ...withTitle,
-        error: `No fight in report ${report.code} matches this pull.`,
+        ...base,
+        error: source
+          ? `No uploaded Warcraft Logs report for this pull was found (searched ${source}).`
+          : 'No Warcraft Logs report matches this pull.',
       };
     }
+    const { report, fight } = matched;
+    const reportUrl = reportUrlForCode(report.code);
+    const withReport: WclState = {
+      ...base,
+      reportAttached: true,
+      reportCode: report.code,
+      reportUrl,
+      reportTitle: report.title || undefined,
+    };
 
     const annotations = await analyzeVideo(cfg, video);
     if (annotations.error) {
       return {
-        ...withTitle,
+        ...withReport,
         fightId: fight.id,
         fightName: fight.name,
         fightMatched: true,
@@ -203,14 +334,14 @@ async function resolveWclState(
 
     const links = buildWclDeathLinks({
       code: report.code,
-      report: fetched,
+      report,
       fight,
       deaths: annotations.deaths,
       events,
     });
 
     return {
-      ...withTitle,
+      ...withReport,
       fightId: fight.id,
       fightName: fight.name,
       fightMatched: true,
@@ -295,10 +426,29 @@ export function registerDeathsIpc(cfg: IConfigService): void {
         clearWclReport();
         return settingsResult();
       }
-      if (!setWclReport(trimmed)) {
+      if (!parseWclReportCode(trimmed)) {
         return settingsResult(
           'That does not look like a Warcraft Logs report URL. Paste a link like https://www.warcraftlogs.com/reports/CODE',
         );
+      }
+      const creds = getWclCredentials();
+      let fetched: WclReport | undefined;
+      if (creds) {
+        try {
+          fetched = await fetchWclReport(parseWclReportCode(trimmed)!, creds, {
+            noCache: true,
+          });
+        } catch (err) {
+          return settingsResult(
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+      }
+      if (!setWclReport(trimmed)) {
+        return settingsResult('Could not save that Warcraft Logs report URL.');
+      }
+      if (fetched) {
+        learnWclSource(fetched);
       }
       return settingsResult();
     } catch (err) {

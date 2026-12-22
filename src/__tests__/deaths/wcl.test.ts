@@ -3,8 +3,10 @@ import {
   matchFight,
   parseWclReportCode,
   raidNightForStart,
+  selectReportCandidates,
   wclDeathKey,
   type WclReport,
+  type WclReportSummary,
 } from 'main/deaths/wcl';
 
 const CODE = 'abcdEFGH12345678';
@@ -108,6 +110,45 @@ describe('Warcraft Logs report parsing and matching', () => {
       encounterName: "Kith'ix",
     });
     expect(fight).toBeUndefined();
+  });
+
+  test('picks overlapping reports closest to the pull first and dedupes', () => {
+    const pullStart = REPORT_START + 2_000_000;
+    const summaries: WclReportSummary[] = [
+      {
+        code: 'EARLIER',
+        title: 'Earlier night',
+        startTime: pullStart - 4 * 60 * 60_000,
+        endTime: pullStart - 3 * 60 * 60_000,
+      },
+      {
+        code: 'SAME_NIGHT',
+        title: 'Raid night',
+        startTime: pullStart - 60 * 60_000,
+        endTime: pullStart + 2 * 60 * 60_000,
+      },
+      {
+        code: 'ALSO_NEAR',
+        title: 'Later report same night',
+        startTime: pullStart - 30 * 60_000,
+        endTime: pullStart + 90 * 60_000,
+      },
+      {
+        code: 'NEXT_NIGHT',
+        title: 'Far future',
+        startTime: pullStart + 3 * 60 * 60_000,
+        endTime: pullStart + 5 * 60 * 60_000,
+      },
+      {
+        code: 'SAME_NIGHT',
+        title: 'Duplicate code',
+        startTime: pullStart - 50 * 60_000,
+        endTime: pullStart + 2 * 60 * 60_000,
+      },
+    ];
+
+    const candidates = selectReportCandidates(summaries, pullStart, 300);
+    expect(candidates.map((c) => c.code)).toEqual(['ALSO_NEAR', 'SAME_NIGHT']);
   });
 
   test('builds links with WCL death order and actor source IDs', () => {

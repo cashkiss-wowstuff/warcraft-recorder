@@ -14,9 +14,21 @@ import {
 
 type StoredReport = { code: string; addedAt: number };
 
+export type WclSource = {
+  /** Guild whose uploaded reports are searched automatically. */
+  guildId?: number;
+  guildName?: string;
+  /** Uploader whose personal reports are searched automatically. */
+  ownerId?: number;
+  ownerName?: string;
+  learnedAt: number;
+};
+
 type WclConfig = {
-  /** Single report URL configured from the settings page. */
+  /** Bootstrap report URL configured from the settings page. */
   report?: StoredReport;
+  /** Guild/owner learned from the bootstrap report. */
+  source?: WclSource;
   /** Legacy per-raid-night reports; read only as a fallback/migration. */
   reports?: Record<string, StoredReport>;
   credentials?: WclCredentials;
@@ -72,16 +84,53 @@ export function setWclReport(input: string): WclReportEntry | undefined {
   const config = readConfig();
   config.report = entry;
   delete config.reports;
+  delete config.source;
   writeConfig(config);
   return { ...entry, url: reportUrlForCode(code) };
 }
 
-/** Remove the configured report URL. */
+/** Remove the configured report URL and the learned discovery source. */
 export function clearWclReport(): void {
   const config = readConfig();
   delete config.report;
   delete config.reports;
+  delete config.source;
   writeConfig(config);
+}
+
+/** Guild/uploader learned from a report, used to find reports per pull. */
+export function getWclSource(): WclSource | undefined {
+  const source = readConfig().source;
+  if (!source || (!source.guildId && !source.ownerId)) {
+    return undefined;
+  }
+  return source;
+}
+
+/** Remember guild and uploader IDs from a fetched report. */
+export function learnWclSource(report: {
+  guild?: { id: number; name: string };
+  owner?: { id: number; name: string };
+}): WclSource | undefined {
+  if (!report.guild && !report.owner) {
+    return getWclSource();
+  }
+  const config = readConfig();
+  const next: WclSource = {
+    ...(config.source ?? { learnedAt: Date.now() }),
+    learnedAt: Date.now(),
+  };
+  if (report.guild) {
+    next.guildId = report.guild.id;
+    next.guildName = report.guild.name || undefined;
+  }
+  if (report.owner) {
+    next.ownerId = report.owner.id;
+    next.ownerName = report.owner.name || undefined;
+  }
+  config.source = next;
+  writeConfig(config);
+  return next;
 }
 
 /** Client credentials from the local store, with env vars as a fallback. */

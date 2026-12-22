@@ -88,6 +88,8 @@ export type ClipTimingSettings = {
 /** Full deaths settings state shown on the settings page. */
 export type DeathsSettingsState = ClipTimingSettings & {
   wclReportUrl?: string;
+  /** Guild/uploader auto-detection is connected from the saved report. */
+  wclSourceLabel?: string;
   hasWclCredentials: boolean;
 };
 

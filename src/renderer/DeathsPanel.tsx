@@ -994,7 +994,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
   return (
     <div className="flex h-full w-[22rem] shrink-0 flex-col border-l border-border bg-background text-foreground">
-      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-4">
+      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-10">
         <button
           type="button"
           className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
