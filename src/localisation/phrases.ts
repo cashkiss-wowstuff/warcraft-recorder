@@ -544,6 +544,7 @@ enum Phrase {
   OpenLockDialog,
   OpenTagDialog,
   InstantReplayLabel,
+  ReplaySectionLabel,
   InstantReplayDisabled,
   LatestCombatLogFileText,
   LatestCombatLogFileNotFound,
@@ -586,6 +587,13 @@ enum Phrase {
   ViewpointNoLogData,
   ViewpointNoLogDataTooltip,
   ViewpointNoLogDataCheckAdvancedLogging,
+  CollapseSidebarTooltip,
+  ExpandSidebarTooltip,
+  ResizeSidebarTooltip,
+  SidebarCollapsedDescription,
+  SidebarWidthDescription,
+  DiscordUploadTooltip,
+  DiscordUploadUnavailableTooltip,
 }
 
 enum Language {
@@ -601,7 +609,7 @@ enum Language {
 }
 
 type Translations = {
-  [key in Phrase]: string;
+  [key in Phrase]?: string;
 };
 
 type LocalizationDataType = {

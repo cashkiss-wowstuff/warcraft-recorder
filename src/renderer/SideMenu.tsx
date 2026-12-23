@@ -16,6 +16,7 @@ import {
   Swords,
   CirclePlay,
   ListChecks,
+  ChevronRight,
 } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDungeon, faDragon } from '@fortawesome/free-solid-svg-icons';
@@ -32,12 +33,20 @@ import {
 } from 'main/types';
 import {
   Dispatch,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
   RefObject,
   SetStateAction,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import {
+  clampSidebarWidth,
+  sidebarDefaultWidth,
+  sidebarMaxWidth,
+  sidebarMinWidth,
+} from 'main/constants';
 import { ConfigurationSchema } from 'config/configSchema';
 import {
   getLocaleCategoryLabel,
@@ -82,6 +91,9 @@ interface IProps {
   setPreviewEnabled: Dispatch<SetStateAction<boolean>>;
   instantReplayState: InstantReplayState;
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+  onSidebarWidthChange: (width: number, commit?: boolean) => void;
 }
 
 const SideMenu = (props: IProps) => {
@@ -104,9 +116,21 @@ const SideMenu = (props: IProps) => {
     setPreviewEnabled,
     instantReplayState,
     setInstantReplayState,
+    sidebarWidth,
+    sidebarCollapsed,
+    onSidebarWidthChange,
   } = props;
 
   const [appVersion, setAppVersion] = useState<string>();
+  const [isFork, setIsFork] = useState(false);
+  const [replayExpanded, setReplayExpanded] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+    width: number;
+  } | null>(null);
   const { category, language } = appState;
   const lastManualStartStopClickRef = useRef(0);
   const lastSaveReplayClickRef = useRef(0);
@@ -128,9 +152,25 @@ const SideMenu = (props: IProps) => {
   }, []);
 
   useEffect(() => {
-    window.electron.ipcRenderer.on('updateVersionDisplay', (t: unknown) => {
-      if (typeof t === 'string') {
-        setAppVersion(t.split('v')[1] as string);
+    return ipc.on('updateVersionDisplay', (payload: unknown) => {
+      if (typeof payload === 'string') {
+        setAppVersion(payload.split('v')[1] as string);
+        setIsFork(false);
+        return;
+      }
+
+      if (typeof payload !== 'object' || payload === null) {
+        return;
+      }
+
+      const { version, isFork: forkBuild } = payload as {
+        version?: unknown;
+        isFork?: unknown;
+      };
+
+      if (typeof version === 'string') {
+        setAppVersion(version);
+        setIsFork(forkBuild === true);
       }
     });
   }, []);
@@ -259,9 +299,9 @@ const SideMenu = (props: IProps) => {
             variant="ghost"
             disabled={disabled}
             className={cn(
-              // Override the Button defaults to match the menu items, and allow
-              // the label to wrap as we only have half the row width.
-              'justify-center gap-x-2 w-full h-full min-w-0 py-1 whitespace-normal transition-all',
+              // Match the sidebar menu items while keeping the replay-buffer
+              // glow and pulse when saving is available.
+              'justify-start gap-x-3 w-full h-auto min-w-0 rounded-md px-3 py-2 whitespace-normal transition-all',
               'text-foreground font-semibold font-sans',
               '[text-shadow:_0px_1px_1px_rgba(0,0,0,66)]',
               !disabled &&
@@ -283,7 +323,7 @@ const SideMenu = (props: IProps) => {
             }}
           >
             {/* Duration sits under the icon to leave the width for the label. */}
-            <span className="flex flex-col items-center shrink-0">
+            <span className="flex flex-col items-center shrink-0 w-6">
               <ClockArrowDown size={20} />
               {!disabled && (
                 <span className="text-[10px] leading-none opacity-75 font-mono tabular-nums mt-0.5">
@@ -383,11 +423,9 @@ const SideMenu = (props: IProps) => {
       instantReplayState.current || appState.page === Pages.InstantReplay
     );
 
-    const spanClassName =
-      'inline-flex items-center justify-center w-full min-w-0';
     let radioClassName = '';
     let textClassName =
-      'font-semibold min-w-0 text-center leading-tight break-words ';
+      'font-semibold min-w-0 text-left leading-tight break-words ';
 
     if (!disabled) {
       radioClassName = 'text-[#bb4420]';
@@ -402,13 +440,14 @@ const SideMenu = (props: IProps) => {
     return (
       <Menu.Item
         value={Pages.InstantReplay}
-        className="h-full px-2 py-1"
+        className="py-[4px] px-3"
         disabled={disabled}
       >
         <Tooltip content={tooltip}>
-          <span className={spanClassName}>
-            <Radio className={cn('shrink-0', radioClassName)} />
-
+          <span className="flex min-w-0 flex-1 items-center">
+            <span className="mr-4 flex h-6 w-6 shrink-0 items-center justify-center">
+              <Radio className={cn('shrink-0', radioClassName)} />
+            </span>
             <span className={textClassName}>
               {getLocalePhrase(language, Phrase.InstantReplayLabel)}
             </span>
@@ -459,11 +498,96 @@ const SideMenu = (props: IProps) => {
     });
   };
 
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: sidebarWidth,
+      width: sidebarWidth,
+    };
+    setIsResizing(true);
+  };
+
+  const handleResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = resizeDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const width = clampSidebarWidth(
+      drag.startWidth + event.clientX - drag.startX,
+    );
+    drag.width = width;
+    onSidebarWidthChange(width, false);
+  };
+
+  const finishResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = resizeDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    resizeDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setIsResizing(false);
+    onSidebarWidthChange(drag.width, true);
+  };
+
+  const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 50 : 10;
+    let nextWidth: number | undefined;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextWidth = sidebarWidth - step;
+        break;
+      case 'ArrowRight':
+        nextWidth = sidebarWidth + step;
+        break;
+      case 'Home':
+        nextWidth = sidebarMinWidth;
+        break;
+      case 'End':
+        nextWidth = sidebarMaxWidth;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    const clampedWidth = clampSidebarWidth(nextWidth);
+    if (clampedWidth !== sidebarWidth) {
+      onSidebarWidthChange(clampedWidth, true);
+    }
+  };
+
+  const resetSidebarWidth = () => {
+    onSidebarWidthChange(sidebarDefaultWidth, true);
+  };
+
   const mythicPlusIcon = <FontAwesomeIcon icon={faDungeon} size="xl" />;
   const raidsIcon = <FontAwesomeIcon icon={faDragon} size="lg" />;
+  const resizeLabel = getLocalePhrase(language, Phrase.ResizeSidebarTooltip);
 
   return (
-    <div className="flex flex-col h-full bg-background w-[260px] shrink-0 px-4 items-center pt-4 pb-2">
+    <div
+      id="side-menu"
+      aria-hidden={sidebarCollapsed || undefined}
+      className={cn(
+        'relative h-full shrink-0 flex-col items-center overflow-hidden bg-background px-4 pb-2 pt-8',
+        sidebarCollapsed ? 'hidden' : 'flex',
+      )}
+      style={{ width: sidebarWidth }}
+    >
       <ApplicationStatusCard
         recorderStatus={recorderStatus}
         activityStatus={activityStatus}
@@ -487,22 +611,41 @@ const SideMenu = (props: IProps) => {
       >
         <>
           <Separator />
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-x-1 w-full my-1">
-            <Menu
-              className="min-w-0"
-              initialValue={
-                appState.page === Pages.InstantReplay ? appState.page : false
-              }
-              onChange={handleChangePage}
-            >
-              {renderInstantReplayTab()}
-            </Menu>
-            <Separator
-              orientation="vertical"
-              className="h-auto self-stretch my-1.5"
+          <button
+            type="button"
+            aria-expanded={replayExpanded}
+            aria-controls="sidebar-replay-options"
+            onClick={() => setReplayExpanded((expanded) => !expanded)}
+            className="flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs font-extrabold text-foreground transition-colors hover:bg-card/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          >
+            <ChevronRight
+              size={14}
+              strokeWidth={2.5}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+                replayExpanded && 'rotate-90',
+              )}
             />
-            {renderSaveBufferButton()}
-          </div>
+            <span>{getLocalePhrase(language, Phrase.ReplaySectionLabel)}</span>
+          </button>
+          {replayExpanded && (
+            <div
+              id="sidebar-replay-options"
+              className="mt-1 flex w-full flex-col gap-y-1"
+            >
+              <Menu
+                className="min-w-0 w-full"
+                initialValue={
+                  appState.page === Pages.InstantReplay ? appState.page : false
+                }
+                onChange={handleChangePage}
+              >
+                {renderInstantReplayTab()}
+              </Menu>
+              {renderSaveBufferButton()}
+            </div>
+          )}
         </>
 
         <Menu
@@ -563,10 +706,50 @@ const SideMenu = (props: IProps) => {
           <PatreonButton appState={appState} />
         </div>
         {!!appVersion && (
-          <div className="w-full mt-1 text-foreground font-sans text-[11px] font-bold text-center opacity-75">
-            {getLocalePhrase(language, Phrase.Version)} {appVersion}
+          <div className="w-full mt-1 flex items-center justify-center gap-1.5 font-sans text-[11px] font-bold text-foreground opacity-75">
+            <span>
+              {getLocalePhrase(language, Phrase.Version)} {appVersion}
+            </span>
+            {isFork && (
+              <span
+                className="rounded-full border border-primary/40 bg-primary/15 px-1.5 py-px text-[9px] font-bold uppercase leading-none tracking-wide text-primary"
+                title="Warcraft Recorder fork build, updated from this fork"
+              >
+                Fork
+              </span>
+            )}
           </div>
         )}
+      </div>
+      <div
+        id="sidebar-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={resizeLabel}
+        aria-valuemin={sidebarMinWidth}
+        aria-valuemax={sidebarMaxWidth}
+        aria-valuenow={sidebarWidth}
+        tabIndex={0}
+        title={resizeLabel}
+        className={cn(
+          'group absolute right-0 top-0 z-20 flex h-full w-1.5 cursor-col-resize touch-none select-none items-center justify-center outline-none',
+          'before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-transparent before:transition-colors',
+          'hover:before:bg-primary/70 focus-visible:before:bg-primary',
+          isResizing && 'before:bg-primary',
+        )}
+        onPointerDown={startResize}
+        onPointerMove={handleResizeMove}
+        onPointerUp={finishResize}
+        onPointerCancel={finishResize}
+        onDoubleClick={resetSidebarWidth}
+        onKeyDown={handleResizeKeyDown}
+      >
+        <span
+          className={cn(
+            'pointer-events-none relative h-10 w-1 rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
+            isResizing && 'opacity-100',
+          )}
+        />
       </div>
     </div>
   );

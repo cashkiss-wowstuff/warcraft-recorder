@@ -117,6 +117,14 @@ div#root {
   -webkit-app-region: no-drag;
 }
 
+#title-bar-toggle {
+  -webkit-app-region: no-drag;
+}
+
+#title-bar-quick-nav {
+  -webkit-app-region: no-drag;
+}
+
 #navigator {
   color: white;
 }
@@ -1312,4 +1320,20 @@ input[type='submit'].btn-block {
 .scrollbar-thin::-webkit-scrollbar-thumb {
   background-color: #555; /* thumb color */
   border-radius: 5px;
+}
+
+/* Low-contrast scrollbar for the deaths panel. */
+.deaths-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.deaths-scrollbar::-webkit-scrollbar-track,
+.deaths-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.deaths-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #2f2f2f;
+  border-radius: 999px;
+}
+.deaths-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #4a4a4a;
 }

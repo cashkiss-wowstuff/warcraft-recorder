@@ -72,7 +72,7 @@ const MenuBadge = ({ value, pulse = 0 }: MenuBadgeProps) => {
   }
 
   return (
-    <span className="relative ml-auto inline-flex">
+    <span className="relative ml-2 inline-flex shrink-0">
       {/* Keyed on the pulse so back to back videos restart the animation. */}
       <Badge
         key={`badge-${pulse}`}

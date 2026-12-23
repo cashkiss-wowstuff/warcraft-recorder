@@ -9,6 +9,26 @@ import {
 } from './types';
 
 /**
+ * Sidebar layout defaults and bounds. The user can resize the sidebar freely
+ * within this range; it is intentionally allowed to narrow past the point
+ * where its contents fit, since its purpose is reclaiming horizontal space.
+ */
+const sidebarDefaultWidth = 260;
+const sidebarMinWidth = 120;
+const sidebarMaxWidth = 400;
+
+const clampSidebarWidth = (width: number) => {
+  if (!Number.isFinite(width)) {
+    return sidebarDefaultWidth;
+  }
+
+  return Math.min(
+    sidebarMaxWidth,
+    Math.max(sidebarMinWidth, Math.round(width)),
+  );
+};
+
+/**
  * The set of resolutions we allow users to select.
  */
 const obsResolutions = {
@@ -2067,6 +2087,10 @@ const killVideoMusicVolumeScale = 0.1;
 const killVideoPeaksPerSecond = 50;
 
 export {
+  sidebarDefaultWidth,
+  sidebarMinWidth,
+  sidebarMaxWidth,
+  clampSidebarWidth,
   months,
   categoryTabSx,
   categoryTabsSx,

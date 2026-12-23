@@ -9,7 +9,15 @@ import {
 } from 'main/types';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, SpellInfo, WclState } from 'main/deaths/types';
+import type {
+  DeathClipLogRow,
+  DeathsSettingsResult,
+  DeathsSettingsState,
+  DiscordClipActionResult,
+  PullAnnotations,
+  SpellInfo,
+  WclState,
+} from 'main/deaths/types';
 import type {
   CharacterProfile,
   CueFeedbackResult,
@@ -21,6 +29,7 @@ import type {
   PlanScope,
   StoredPlan,
 } from 'main/cues/types';
+import type { DiscordUploadResult } from 'main/discord/types';
 
 declare global {
   interface Window {
@@ -117,12 +126,28 @@ declare global {
         getDeaths(video: RendererVideo): Promise<PullAnnotations>;
         getSpellInfo(ids: number[]): Promise<Record<string, SpellInfo>>;
         getWcl(video: RendererVideo): Promise<WclState>;
-        setWclReport(video: RendererVideo, url: string): Promise<WclState>;
-        setWclCredentials(
-          video: RendererVideo,
+        getDeathsSettings(): Promise<DeathsSettingsState>;
+        setDeathsClip(
+          clipBeforeSec: number,
+          clipAfterSec: number,
+        ): Promise<DeathsSettingsResult>;
+        setDeathsWclReport(url: string): Promise<DeathsSettingsResult>;
+        setDeathsWclCredentials(
           clientId: string,
           clientSecret: string,
-        ): Promise<WclState>;
+        ): Promise<DeathsSettingsResult>;
+        setDiscordWebhook(url: string): Promise<DeathsSettingsResult>;
+        testDiscordWebhook(): Promise<DiscordUploadResult>;
+        setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult>;
+        setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult>;
+        getDiscordClipLog(): Promise<DeathClipLogRow[]>;
+        retryDiscordJob(jobId: string): Promise<DiscordClipActionResult>;
+        uploadClipToDiscord(video: RendererVideo): Promise<DiscordUploadResult>;
+        clipAndUploadToDiscord(
+          video: RendererVideo,
+          offset: number,
+          duration: number,
+        ): Promise<DiscordUploadResult>;
         getLatestCue(): Promise<LatestPullResponse>;
         runCueSelfTest(): Promise<CueSelfTestResult>;
         submitCueFeedback(

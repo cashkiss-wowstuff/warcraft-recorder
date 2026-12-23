@@ -1,7 +1,6 @@
-/**
- * Local storage for the Warcraft Logs report URL (one per raid night) and
- * the Warcraft Logs API client credentials, kept under the app's userData
- * directory (never in the WCR video storage directory).
+﻿/**
+ * Local storage for the Warcraft Logs report URL and API client credentials,
+ * kept under the app's userData directory (never in the WCR storage dir).
  */
 
 import fs from 'node:fs';
@@ -15,7 +14,19 @@ import {
 
 type StoredReport = { code: string; addedAt: number };
 
+export type WclSource = {
+  /** Guild whose uploaded reports are searched automatically. */
+  guildId: number;
+  guildName?: string;
+  learnedAt: number;
+};
+
 type WclConfig = {
+  /** Bootstrap report URL configured from the settings page. */
+  report?: StoredReport;
+  /** Guild/owner learned from the bootstrap report. */
+  source?: WclSource;
+  /** Legacy per-raid-night reports; read only as a fallback/migration. */
   reports?: Record<string, StoredReport>;
   credentials?: WclCredentials;
 };
@@ -45,29 +56,79 @@ function writeConfig(config: WclConfig): void {
   });
 }
 
-/** Report URL saved for a local raid-night date (YYYY-MM-DD). */
-export function getReportForNight(night: string): WclReportEntry | undefined {
-  const entry = readConfig().reports?.[night];
+/** Report URL configured in settings, or the newest legacy per-night one. */
+export function getWclReport(): WclReportEntry | undefined {
+  const config = readConfig();
+  let entry = config.report;
+  if (!entry?.code && config.reports) {
+    entry = Object.values(config.reports)
+      .filter((candidate) => Boolean(candidate?.code))
+      .sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))[0];
+  }
   if (!entry?.code) {
     return undefined;
   }
   return { ...entry, url: reportUrlForCode(entry.code) };
 }
 
-/** Save a pasted report URL or code for a raid night. */
-export function setReportForNight(
-  night: string,
-  input: string,
-): WclReportEntry | undefined {
+/** Save a pasted report URL or code as the single global report. */
+export function setWclReport(input: string): WclReportEntry | undefined {
   const code = parseWclReportCode(input);
   if (!code) {
     return undefined;
   }
   const entry: StoredReport = { code, addedAt: Date.now() };
   const config = readConfig();
-  config.reports = { ...(config.reports ?? {}), [night]: entry };
+  config.report = entry;
+  delete config.reports;
+  delete config.source;
   writeConfig(config);
   return { ...entry, url: reportUrlForCode(code) };
+}
+
+/** Remove the configured report URL and the learned discovery source. */
+export function clearWclReport(): void {
+  const config = readConfig();
+  delete config.report;
+  delete config.reports;
+  delete config.source;
+  writeConfig(config);
+}
+
+/** Guild learned from a report, used to find reports per pull. */
+export function getWclSource(): WclSource | undefined {
+  const source = readConfig().source;
+  if (!source || typeof source.guildId !== 'number' || !source.guildId) {
+    return undefined;
+  }
+  return {
+    guildId: source.guildId,
+    guildName: source.guildName,
+    learnedAt: source.learnedAt,
+  };
+}
+
+/**
+ * Remember the guild from a fetched report. Reports not attached to a guild
+ * clear the source because personal reports are never searched.
+ */
+export function learnWclSource(report: {
+  guild?: { id: number; name: string };
+}): WclSource | undefined {
+  const config = readConfig();
+  if (!report.guild) {
+    delete config.source;
+    writeConfig(config);
+    return undefined;
+  }
+  const next: WclSource = {
+    guildId: report.guild.id,
+    guildName: report.guild.name || undefined,
+    learnedAt: Date.now(),
+  };
+  config.source = next;
+  writeConfig(config);
+  return next;
 }
 
 /** Client credentials from the local store, with env vars as a fallback. */

@@ -11,7 +11,6 @@ export interface CueSurfaceControls {
   onHide: () => void;
   onShow: () => void;
   onJump: (card: CueCardData) => void;
-  onFeedback: (card: CueCardData) => Promise<void>;
 }
 
 export function findAttachedVideo(

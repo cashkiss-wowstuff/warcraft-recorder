@@ -547,6 +547,7 @@ const ENGLISH: Translations = {
   [Phrase.OpenLockDialog]: 'Open Lock Menu',
   [Phrase.OpenTagDialog]: 'Open Tag Menu',
   [Phrase.InstantReplayLabel]: 'Instant Replay',
+  [Phrase.ReplaySectionLabel]: 'Replay',
   [Phrase.InstantReplayDisabled]: 'Instant replay is only available when a recording is active.',
   [Phrase.LatestCombatLogFileText]: 'Latest combat log in this folder is:',
   [Phrase.LatestCombatLogFileNotFound]: 'no logs found',
@@ -589,6 +590,13 @@ const ENGLISH: Translations = {
   [Phrase.ViewpointNoLogData]: 'No Data',
   [Phrase.ViewpointNoLogDataTooltip]: "Can't identify the viewpoint as there is no combat log data for this recording.",
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Check that this player has Advanced Combat Logging enabled in-game.',
+  [Phrase.CollapseSidebarTooltip]: 'Collapse sidebar',
+  [Phrase.ExpandSidebarTooltip]: 'Expand sidebar',
+  [Phrase.ResizeSidebarTooltip]: 'Resize sidebar. Drag to resize; double-click to reset.',
+  [Phrase.SidebarCollapsedDescription]: 'Hide the sidebar to give more space to the main view.',
+  [Phrase.SidebarWidthDescription]: 'Width of the sidebar in pixels.',
+  [Phrase.DiscordUploadTooltip]: 'Upload clip to Discord',
+  [Phrase.DiscordUploadUnavailableTooltip]: 'Only clips saved on this computer can be uploaded to Discord.',
 };
 
 export default ENGLISH;

@@ -4,16 +4,13 @@ import { app, ipcMain, powerMonitor } from 'electron';
 import { uIOhook, UiohookKeyboardEvent } from 'uiohook-napi';
 import EraLogHandler from '../parsing/EraLogHandler';
 import {
-  buildClipMetadata,
   checkAdvancedCombatLogging,
-  getOBSFormattedDate,
   isConfiguredHotKey,
   nextKeyPressPromise,
   nextMousePressPromise,
   pushActivityStatus,
   resetInstantReplayState,
   refreshInstantReplayState,
-  rendererVideoToMetadata,
   resetActivityStatus,
   getMostRecentCombatLogModifiedTime,
   startWatchingConfigWtf,
@@ -28,7 +25,6 @@ import Recorder from './Recorder';
 import ConfigService from '../config/ConfigService';
 import {
   RecStatus,
-  VideoQueueItem,
   MicStatus,
   WowProcessEvent,
   BaseConfig,
@@ -59,6 +55,9 @@ import { getAudioPeaks } from './audioPeaks';
 import { registerDeathsIpc } from './deaths/ipc';
 import { CueService, setActiveCueService } from './cues/cueService';
 import { registerCueIpc } from './cues/cueIpc';
+import { initializeDiscordDeathClips } from './deaths/discordClipService';
+import { registerDiscordIpc } from './discord/ipc';
+import { queueClipVideo } from './clipQueue';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -165,6 +164,7 @@ export default class Manager {
    */
   public async startup() {
     console.info('[Manager] Starting up');
+    initializeDiscordDeathClips(this.cfg);
     this.reconfiguring = true;
     let success = false;
 
@@ -849,28 +849,7 @@ export default class Manager {
           duration,
         );
 
-        const sourceMetadata = rendererVideoToMetadata({ ...video });
-        const now = new Date();
-
-        const clipMetadata = buildClipMetadata(
-          sourceMetadata,
-          duration,
-          now,
-          offset,
-          video.videoName,
-        );
-
-        const clipQueueItem: VideoQueueItem = {
-          name: video.videoName,
-          source: video.videoSource,
-          suffix: `Clipped at ${getOBSFormattedDate(now)}`,
-          offset,
-          duration,
-          clip: true,
-          metadata: clipMetadata,
-        };
-
-        VideoProcessQueue.getInstance().queueVideo(clipQueueItem);
+        queueClipVideo(video, offset, duration);
       },
     );
 
@@ -951,6 +930,9 @@ export default class Manager {
     void this.cueService.initialize().catch((err) => {
       console.warn('[Cues] Initialization failed:', err);
     });
+
+    // One-click clip uploads to Discord.
+    registerDiscordIpc(this.cfg);
 
     // Listens for a manual recording being started via the button. The
     // hotkey listener is handled separately.

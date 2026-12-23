@@ -1,6 +1,7 @@
 {
   "name": "WarcraftRecorder",
   "version": "7.16.2",
+  "isFork": true,
   "description": "Warcraft Recorder",
   "main": "./dist/main/main.js",
   "author": {

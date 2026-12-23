@@ -51,6 +51,7 @@ const makeAnnotations = (
 
 const makeIpc = () => ({
   getDeaths: jest.fn(),
+  getDeathsSettings: jest.fn(),
   getSpellInfo: jest.fn(),
   getWcl: jest.fn(),
   sendMessage: jest.fn(),
@@ -62,6 +63,10 @@ let scrollIntoViewMock: jest.Mock;
 beforeEach(() => {
   ipc = makeIpc();
   ipc.getDeaths.mockResolvedValue(makeAnnotations());
+  ipc.getDeathsSettings.mockResolvedValue({
+    clipBeforeSec: 20,
+    clipAfterSec: 4,
+  });
   ipc.getSpellInfo.mockResolvedValue({});
   ipc.getWcl.mockResolvedValue({ links: {} });
   (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
@@ -232,7 +237,7 @@ describe('DeathsPanel shared cue cards', () => {
     expect(
       container.querySelector(`[data-death-id="${OWN}-12"]`),
     ).not.toBeNull();
-    expect(screen.getByText('No killing blow recorded')).toBeInTheDocument();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
     expect(
       screen.getByLabelText('No defensive active at death'),
     ).toBeInTheDocument();

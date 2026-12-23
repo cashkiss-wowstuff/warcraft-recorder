@@ -12,6 +12,8 @@ const customConsoleLogger = {
 
 export default class AppUpdater {
   constructor(window: BrowserWindow) {
+    let installingUpdate = false;
+
     autoUpdater.logger = customConsoleLogger;
 
     // Don't auto-install on quit. This would force users to update which
@@ -23,11 +25,22 @@ export default class AppUpdater {
       window.webContents.send('updateAvailable');
     });
 
-    // If the user accepted the update on the frontend, actually
-    // do it.
+    // If the user accepted the downloaded update on the frontend, quit and
+    // install it. The NSIS updater installs in place and relaunches the app.
     ipcMain.on('doAppUpdate', () => {
-      console.info('[AutoUpdater] User triggered auto-update');
-      autoUpdater.quitAndInstall();
+      if (installingUpdate) {
+        return;
+      }
+
+      installingUpdate = true;
+
+      try {
+        console.info('[AutoUpdater] User triggered auto-update; installing');
+        autoUpdater.quitAndInstall();
+      } catch (error) {
+        installingUpdate = false;
+        console.error('[AutoUpdater] Failed to install update', error);
+      }
     });
 
     this.periodicallyCheckUpdate();

@@ -546,6 +546,7 @@ const FRENCH: Translations = {
   [Phrase.OpenLockDialog]: 'Ouvrir le menu de verrouillage',
   [Phrase.OpenTagDialog]: 'Ouvrir le menu des tags',
   [Phrase.InstantReplayLabel]: 'Replay instantané',
+  [Phrase.ReplaySectionLabel]: 'Replay',
   [Phrase.InstantReplayDisabled]: 'Le replay instantané n\'est disponible que pendant un enregistrement.',
   [Phrase.LatestCombatLogFileText]: 'Le journal de combat le plus récent dans ce dossier est :',
   [Phrase.LatestCombatLogFileNotFound]: 'aucun log trouvé',
@@ -588,6 +589,11 @@ const FRENCH: Translations = {
   [Phrase.ViewpointNoLogData]: 'Aucune donnée',
   [Phrase.ViewpointNoLogDataTooltip]: "Impossible d'identifier le point de vue car il n'y a pas de données de journal de combat pour cet enregistrement.",
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Vérifiez que ce joueur a activé la journalisation avancée des combats en jeu.',
+  [Phrase.CollapseSidebarTooltip]: 'Réduire la barre latérale',
+  [Phrase.ExpandSidebarTooltip]: 'Développer la barre latérale',
+  [Phrase.ResizeSidebarTooltip]: 'Redimensionner la barre latérale. Faites glisser pour ajuster, double-cliquez pour réinitialiser.',
+  [Phrase.SidebarCollapsedDescription]: 'Masque la barre latérale pour donner plus d\'espace à la vue principale.',
+  [Phrase.SidebarWidthDescription]: 'Largeur de la barre latérale en pixels.',
 };
 
 export default FRENCH;

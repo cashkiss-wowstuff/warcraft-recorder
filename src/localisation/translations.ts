@@ -22,7 +22,8 @@ const data: LocalizationDataType = {
   [Language.ITALIAN]: ItalianTranslations,
 };
 
-const getLocalePhrase = (lang: Language, phrase: Phrase) => data[lang][phrase];
+const getLocalePhrase = (lang: Language, phrase: Phrase): string =>
+  data[lang][phrase] ?? data[Language.ENGLISH][phrase] ?? '';
 
 const getLocaleCategoryLabel = (
   lang: Language,

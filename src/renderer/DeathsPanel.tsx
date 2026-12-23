@@ -16,9 +16,7 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  HeartPulse,
   Link2,
-  Play,
   Scissors,
   TriangleAlert,
 } from 'lucide-react';
@@ -34,30 +32,16 @@ import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
 export const VIDEO_SYNC_OFFSET_SEC = 2;
+/** Defaults; configurable in Settings > Application > Deaths panel. */
 export const CLIP_BEFORE_SEC = 20;
 export const CLIP_AFTER_SEC = 4;
 /** Lead-in before a chosen death so playback shows what led up to it. */
 export const SEEK_BEFORE_SEC = 5;
 
-const WCL_API_CLIENTS_URL = 'https://www.warcraftlogs.com/api/clients/';
-const INPUT_CLASS =
-  'h-6 min-w-0 rounded border border-border bg-background px-1.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary';
-const SMALL_BUTTON_CLASS =
-  'inline-flex h-6 shrink-0 items-center rounded border border-border px-2 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground disabled:cursor-default disabled:opacity-50';
-
-function formatRaidNight(night: string | undefined): string {
-  if (!night) {
-    return 'this raid night';
-  }
-  const [, month, day] = night.split('-').map(Number);
-  if (!month || !day) {
-    return night;
-  }
-  return new Date(2000, month - 1, day).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
-}
+const DEFAULT_CLIP_SETTINGS = {
+  clipBeforeSec: CLIP_BEFORE_SEC,
+  clipAfterSec: CLIP_AFTER_SEC,
+};
 
 /** Max gap (seconds) between consecutive deaths in one incident cluster. */
 const EVENT_GAP_SEC = 3;
@@ -438,6 +422,8 @@ function DebuffChip({
 function DeathRow({
   death,
   videoDuration,
+  clipBeforeSec,
+  clipAfterSec,
   wclUrl,
   spellInfos,
   spellInfoLoading,
@@ -446,6 +432,8 @@ function DeathRow({
 }: {
   death: DeathFacts;
   videoDuration: number;
+  clipBeforeSec: number;
+  clipAfterSec: number;
   wclUrl?: string;
   spellInfos: Record<string, SpellInfo>;
   spellInfoLoading: boolean;
@@ -454,9 +442,9 @@ function DeathRow({
 }) {
   const videoTime = death.timestamp + VIDEO_SYNC_OFFSET_SEC;
   const playFrom = Math.max(0, videoTime - SEEK_BEFORE_SEC);
-  const clipOffset = Math.max(0, videoTime - CLIP_BEFORE_SEC);
+  const clipOffset = Math.max(0, videoTime - clipBeforeSec);
   const clipDuration = Math.min(
-    CLIP_BEFORE_SEC + CLIP_AFTER_SEC,
+    clipBeforeSec + clipAfterSec,
     Math.max(0, videoDuration - clipOffset),
   );
 
@@ -467,9 +455,7 @@ function DeathRow({
     death.maxHp !== undefined &&
     death.maxHp > 0;
   const hpPct = hasHp ? (death.hpBefore! / death.maxHp!) * 100 : 0;
-  const hpDetail = hasHp
-    ? `${formatNumber(death.hpBefore!)} of ${formatNumber(death.maxHp!)} (${hpPct.toFixed(1)}%)`
-    : '';
+  const hpPctRounded = Math.round(hpPct);
 
   const defOptions = death.defensiveOptions ?? [];
   const activeById = new Map<number, DeathFacts['defensives'][number]>();
@@ -532,127 +518,110 @@ function DeathRow({
           onSeek(playFrom);
         }
       }}
-      className={`group cursor-pointer border-b border-border py-3 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+      className={`group cursor-pointer border-b border-border py-2.5 text-left outline-none transition-colors last:border-b-0 hover:bg-background-higher focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
         death.isOwn
-          ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-4'
-          : 'px-4'
+          ? 'border-l-2 border-l-primary bg-primary/[0.06] pl-[14px] pr-2'
+          : 'pl-4 pr-2'
       }`}
     >
-      <div className="flex items-center gap-2">
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors group-hover:text-primary">
-          <Play size={9} className="fill-current" />
-          {formatClock(videoTime)}
-        </span>
-        <span className="truncate text-[13px] font-semibold leading-5 text-popover-foreground">
-          {death.name}
-        </span>
-        {death.isOwn && (
-          <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
-            You
-          </span>
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label={`Create clip for ${death.name}'s death`}
-            className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClip(clipOffset, clipDuration);
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <Scissors size={12} />
-          </button>
-          {wclUrl && (
-            <button
-              type="button"
-              aria-label={`Open ${death.name}'s death on Warcraft Logs`}
-              className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <ExternalLink size={12} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-1 flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {kb ? (
-            <Tooltip
-              side="left"
-              delayDuration={150}
-              maxWidth={240}
-              content={
-                <div>
-                  <div className="font-semibold">
-                    {kbSpellInfo?.name || kb.abilityName}
-                  </div>
-                  <div className="mt-0.5">
-                    {kb.sourceName ? `${kb.sourceName} hit for ` : 'Hit for '}
-                    <span className="font-semibold tabular-nums">
-                      {formatNumber(kb.amount)}
-                    </span>
-                  </div>
-                  {kbSpellInfo?.description ? (
-                    <div className="mt-1 whitespace-pre-line leading-4">
-                      {kbSpellInfo.description}
-                    </div>
-                  ) : (
-                    <div className="mt-1 text-muted-foreground">
-                      {spellInfoLoading
-                        ? 'Loading description.'
-                        : 'No description available.'}
-                    </div>
-                  )}
-                </div>
-              }
-            >
-              <span
-                tabIndex={0}
-                aria-label={`${kb.abilityName} killing blow for ${formatNumber(kb.amount)}: details`}
-                className="inline-flex max-w-full items-baseline gap-1.5 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              >
-                <span className="truncate font-medium text-popover-foreground">
-                  {kb.abilityName}
-                </span>
-                <span className="shrink-0 text-[11px] font-medium tabular-nums text-foreground-lighter">
-                  {formatNumber(kb.amount)}
-                </span>
-              </span>
-            </Tooltip>
-          ) : (
-            <span className="text-[11px] italic text-muted-foreground">
-              No killing blow recorded
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[14px] font-semibold leading-5 text-popover-foreground">
+              {death.name}
             </span>
+            {death.isOwn && (
+              <span className="shrink-0 rounded-sm bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
+                You
+              </span>
+            )}
+            <span
+              className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+              title="Time of death in video"
+            >
+              {formatClock(videoTime)}
+            </span>
+          </div>
+
+          <div className="mt-0.5 flex min-w-0 items-center gap-1">
+            <span className="shrink-0 text-[10px] leading-[18px] text-muted-foreground">
+              killed by
+            </span>
+            {kb ? (
+              <Tooltip
+                side="left"
+                delayDuration={150}
+                maxWidth={240}
+                content={
+                  <div>
+                    <div className="font-semibold">
+                      {kbSpellInfo?.name || kb.abilityName}
+                    </div>
+                    {kbSpellInfo?.description ? (
+                      <div className="mt-1 whitespace-pre-line leading-4">
+                        {kbSpellInfo.description}
+                      </div>
+                    ) : (
+                      <div className="mt-1 text-muted-foreground">
+                        {spellInfoLoading
+                          ? 'Loading description.'
+                          : 'No description available.'}
+                      </div>
+                    )}
+                  </div>
+                }
+              >
+                <span
+                  tabIndex={0}
+                  aria-label={`${kb.abilityName}: killing blow details`}
+                  className="inline-flex min-w-0 items-baseline gap-1 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                >
+                  <span className="truncate font-medium text-popover-foreground">
+                    {kb.abilityName}
+                  </span>
+                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-foreground-lighter">
+                    {formatNumber(kb.amount)}
+                  </span>
+                </span>
+              </Tooltip>
+            ) : (
+              <span className="truncate text-[11px] italic leading-[18px] text-muted-foreground">
+                unknown
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 flex min-w-0 flex-wrap items-center gap-1">
+            <DefensiveIcons
+              items={defensiveItems}
+              spellInfos={spellInfos}
+              playerName={death.name}
+              lastCast={death.lastDefensiveCast}
+            />
+          </div>
+
+          {visibleDebuffs.length > 0 && (
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1">
+              <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
+                Debuffs
+              </span>
+              {visibleDebuffs.map((a, idx) => (
+                <DebuffChip
+                  key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+                  debuff={a}
+                  deathTimestamp={death.timestamp}
+                  spellInfo={spellInfos[String(a.id)]}
+                  spellInfoLoading={spellInfoLoading}
+                />
+              ))}
+            </div>
           )}
         </div>
-        {hasHp && (
-          <Tooltip
-            side="left"
-            delayDuration={150}
-            maxWidth={200}
-            content={
-              <div>
-                <div className="font-semibold">
-                  Health before the killing blow
-                </div>
-                <div className="mt-0.5 tabular-nums">{hpDetail}</div>
-              </div>
-            }
-          >
-            <span
-              tabIndex={0}
-              aria-label={`Health before death: ${hpDetail}`}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-primary"
-            >
-              <HeartPulse size={11} className="text-muted-foreground" />
-              <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+
+        <div className="flex shrink-0 items-start gap-3">
+          {hasHp && (
+            <span className="inline-flex shrink-0 flex-col items-end gap-0.5 pt-1.5">
+              <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
                 <span
                   className="block h-full rounded-full bg-error-text"
                   style={{
@@ -661,37 +630,44 @@ function DeathRow({
                   }}
                 />
               </span>
-              <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
-                {formatNumber(death.hpBefore!)}
+              <span className="flex flex-col items-end text-[9px] leading-[11px] tabular-nums text-muted-foreground">
+                <span className="whitespace-nowrap text-foreground-lighter">
+                  {formatNumber(death.hpBefore!)}
+                </span>
+                <span className="whitespace-nowrap">{hpPctRounded}%</span>
               </span>
             </span>
-          </Tooltip>
-        )}
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <DefensiveIcons
-          items={defensiveItems}
-          spellInfos={spellInfos}
-          playerName={death.name}
-          lastCast={death.lastDefensiveCast}
-        />
-        {visibleDebuffs.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
-              Debuffs
-            </span>
-            {visibleDebuffs.map((a, idx) => (
-              <DebuffChip
-                key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
-                debuff={a}
-                deathTimestamp={death.timestamp}
-                spellInfo={spellInfos[String(a.id)]}
-                spellInfoLoading={spellInfoLoading}
-              />
-            ))}
+          )}
+          <div className="flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              aria-label={`Create clip for ${death.name}'s death`}
+              disabled={clipDuration <= 0}
+              className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClip(clipOffset, clipDuration);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Scissors size={12} />
+            </button>
+            {wclUrl && (
+              <button
+                type="button"
+                aria-label={`Open ${death.name}'s death on Warcraft Logs`}
+                className="inline-flex h-5 w-5 items-center justify-center rounded border border-transparent text-muted-foreground outline-none transition-colors hover:border-border hover:bg-card hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  window.electron.ipcRenderer.sendMessage('openURL', [wclUrl]);
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <ExternalLink size={12} />
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -725,11 +701,8 @@ export default function DeathsPanel({
     state?: WclState;
     error?: string;
   }>();
-  const [wclFormKey, setWclFormKey] = useState<string>();
-  const [wclUrl, setWclUrl] = useState('');
-  const [wclClientId, setWclClientId] = useState('');
-  const [wclClientSecret, setWclClientSecret] = useState('');
-  const [wclBusy, setWclBusy] = useState(false);
+  const [clipSettings, setClipSettings] = useState(DEFAULT_CLIP_SETTINGS);
+  const [settingsVersion, setSettingsVersion] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | undefined>(undefined);
   const cueJumpHandledRef = useRef<number | null>(null);
@@ -739,6 +712,41 @@ export default function DeathsPanel({
         video.player?._GUID ?? ''
       }`
     : '';
+
+  // Load clip timing from the settings page, and refresh if settings change
+  // while the panel is mounted.
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadSettings = () => {
+      window.electron.ipcRenderer
+        .getDeathsSettings()
+        .then((settings) => {
+          if (cancelled) {
+            return;
+          }
+          setClipSettings({
+            clipBeforeSec: settings.clipBeforeSec,
+            clipAfterSec: settings.clipAfterSec,
+          });
+        })
+        .catch((err) => {
+          console.warn('[Deaths] Could not load settings:', err);
+        });
+    };
+
+    const onSettingsChanged = () => {
+      loadSettings();
+      setSettingsVersion((v) => v + 1);
+    };
+
+    loadSettings();
+    window.addEventListener('deaths-settings-changed', onSettingsChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('deaths-settings-changed', onSettingsChanged);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -828,6 +836,7 @@ export default function DeathsPanel({
 
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
+  const wclRequestKey = `${requestKey}|${settingsVersion}`;
 
   // Warcraft Logs report/fight matching happens after the deaths are known.
   useEffect(() => {
@@ -848,13 +857,13 @@ export default function DeathsPanel({
       .getWcl(video)
       .then((state) => {
         if (!cancelled) {
-          setWclResult({ key: requestKey, state });
+          setWclResult({ key: wclRequestKey, state });
         }
       })
       .catch((err) => {
         if (!cancelled) {
           setWclResult({
-            key: requestKey,
+            key: wclRequestKey,
             error: err instanceof Error ? err.message : String(err),
           });
         }
@@ -863,13 +872,12 @@ export default function DeathsPanel({
     return () => {
       cancelled = true;
     };
-  }, [requestKey, result, video]);
+  }, [requestKey, result, video, wclRequestKey]);
 
-  const wclCurrent = wclResult?.key === requestKey ? wclResult : undefined;
+  const wclCurrent = wclResult?.key === wclRequestKey ? wclResult : undefined;
   const wclState = wclCurrent?.state;
   const wclError = wclState?.error ?? wclCurrent?.error;
   const wclLinks = wclState?.links ?? {};
-  const wclFormOpen = !!requestKey && wclFormKey === requestKey;
   const ownDeaths = useMemo(
     () =>
       deaths.filter((d) => d.isOwn).sort((a, b) => a.timestamp - b.timestamp),
@@ -1008,70 +1016,6 @@ export default function DeathsPanel({
     });
   };
 
-  const toggleWclForm = () => {
-    if (wclFormOpen) {
-      setWclFormKey(undefined);
-      return;
-    }
-    setWclUrl(wclState?.reportUrl ?? '');
-    setWclClientId('');
-    setWclClientSecret('');
-    setWclFormKey(requestKey);
-  };
-
-  const applyWclState = (state: WclState) => {
-    setWclResult({ key: requestKey, state });
-    if (state.fightMatched && !state.error) {
-      setWclFormKey(undefined);
-    }
-  };
-
-  const saveWclReport = async () => {
-    if (!video || wclBusy || !wclUrl.trim()) {
-      return;
-    }
-    setWclBusy(true);
-    try {
-      const state = await window.electron.ipcRenderer.setWclReport(
-        video,
-        wclUrl.trim(),
-      );
-      applyWclState(state);
-    } catch (err) {
-      setWclResult((prev) => ({
-        key: requestKey,
-        state: prev?.key === requestKey ? prev.state : undefined,
-        error: err instanceof Error ? err.message : String(err),
-      }));
-    } finally {
-      setWclBusy(false);
-    }
-  };
-
-  const saveWclCredentials = async () => {
-    if (!video || wclBusy || !wclClientId.trim() || !wclClientSecret.trim()) {
-      return;
-    }
-    setWclBusy(true);
-    try {
-      const state = await window.electron.ipcRenderer.setWclCredentials(
-        video,
-        wclClientId.trim(),
-        wclClientSecret.trim(),
-      );
-      setWclClientSecret('');
-      applyWclState(state);
-    } catch (err) {
-      setWclResult((prev) => ({
-        key: requestKey,
-        state: prev?.key === requestKey ? prev.state : undefined,
-        error: err instanceof Error ? err.message : String(err),
-      }));
-    } finally {
-      setWclBusy(false);
-    }
-  };
-
   if (!video) {
     return null;
   }
@@ -1099,7 +1043,7 @@ export default function DeathsPanel({
 
   return (
     <div className="flex h-full w-[22rem] shrink-0 flex-col border-l border-border bg-background text-foreground">
-      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-4">
+      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-10">
         <button
           type="button"
           className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1116,138 +1060,47 @@ export default function DeathsPanel({
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={toggleWclForm}
-          aria-expanded={wclFormOpen}
-          title={
-            wclState?.reportAttached
-              ? 'Warcraft Logs report linked for this raid night'
-              : 'Link a Warcraft Logs report for this raid night'
-          }
-          className={`ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${
-            wclState?.reportAttached
-              ? 'text-primary hover:bg-primary/10'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          }`}
-        >
-          <Link2 size={11} />
-          WCL
-        </button>
+        {wclState?.reportUrl && (
+          <button
+            type="button"
+            onClick={() => {
+              if (wclState.reportUrl) {
+                window.electron.ipcRenderer.sendMessage('openURL', [
+                  wclState.reportUrl,
+                ]);
+              }
+            }}
+            title={
+              wclState.fightMatched
+                ? `Open Warcraft Logs report${
+                    wclState.reportTitle ? `: ${wclState.reportTitle}` : ''
+                  }`
+                : (wclError ?? 'Open Warcraft Logs report')
+            }
+            className={`ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${
+              wclState.fightMatched && !wclError
+                ? 'text-primary hover:bg-primary/10'
+                : wclError
+                  ? 'text-warning hover:bg-muted'
+                  : 'text-foreground-lighter hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <Link2 size={11} />
+            WCL
+          </button>
+        )}
       </div>
 
-      {wclFormOpen && video.encounterID && (
-        <div className="border-b border-border bg-card/30 px-3 py-2 text-[11px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-foreground-lighter">
-              Warcraft Logs report
-            </span>
-            {wclState?.reportUrl && (
-              <button
-                type="button"
-                className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground-lighter"
-                onClick={() =>
-                  window.electron.ipcRenderer.sendMessage('openURL', [
-                    wclState.reportUrl,
-                  ])
-                }
-              >
-                Open report
-              </button>
-            )}
-          </div>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <input
-              type="text"
-              value={wclUrl}
-              spellCheck={false}
-              onChange={(e) => setWclUrl(e.target.value)}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  saveWclReport();
-                }
-              }}
-              placeholder="https://www.warcraftlogs.com/reports/..."
-              className={`${INPUT_CLASS} flex-1`}
-            />
-            <button
-              type="button"
-              className={SMALL_BUTTON_CLASS}
-              disabled={wclBusy || !wclUrl.trim()}
-              onClick={saveWclReport}
-            >
-              Save
-            </button>
-          </div>
-          <div className="mt-1 text-[10px] leading-4 text-muted-foreground">
-            Used for every pull on {formatRaidNight(wclState?.raidNight)}. Each
-            death row gets its own Warcraft Logs link once the fight matches.
-          </div>
-          {wclError && (
-            <div className="mt-1.5 text-[10px] leading-4 text-warning">
-              {wclError}
-            </div>
-          )}
-          {wclState?.fightMatched && !wclError && (
-            <div className="mt-1.5 text-[10px] leading-4 text-success">
-              Matched {wclState.fightName ?? `fight #${wclState.fightId}`}
-              {wclState.fightName && wclState.fightId
-                ? ` (#${wclState.fightId})`
-                : ''}
-            </div>
-          )}
-          {wclState?.needsCredentials && (
-            <div className="mt-2 border-t border-border pt-2">
-              <div className="text-[10px] leading-4 text-muted-foreground">
-                Warcraft Logs API client ID and secret (free, for matching
-                fights).{' '}
-                <button
-                  type="button"
-                  className="text-foreground-lighter underline underline-offset-2 hover:text-popover-foreground"
-                  onClick={() =>
-                    window.electron.ipcRenderer.sendMessage('openURL', [
-                      WCL_API_CLIENTS_URL,
-                    ])
-                  }
-                >
-                  Create a client
-                </button>
-              </div>
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={wclClientId}
-                  spellCheck={false}
-                  onChange={(e) => setWclClientId(e.target.value)}
-                  placeholder="Client ID"
-                  className={`${INPUT_CLASS} flex-1`}
-                />
-                <input
-                  type="password"
-                  value={wclClientSecret}
-                  onChange={(e) => setWclClientSecret(e.target.value)}
-                  placeholder="Client secret"
-                  className={`${INPUT_CLASS} flex-1`}
-                />
-                <button
-                  type="button"
-                  className={SMALL_BUTTON_CLASS}
-                  disabled={
-                    wclBusy || !wclClientId.trim() || !wclClientSecret.trim()
-                  }
-                  onClick={saveWclCredentials}
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-          )}
+      {wclError && video.encounterID && !loading && !error && (
+        <div className="border-b border-border bg-card/30 px-4 py-1.5 text-[10px] leading-4 text-warning">
+          {wclError}
         </div>
       )}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={listRef}
+        className="deaths-scrollbar min-h-0 flex-1 overflow-y-auto"
+      >
         {nextOwnDeath && (
           <button
             type="button"
@@ -1259,9 +1112,8 @@ export default function DeathsPanel({
             }
             className="sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border bg-background px-4 py-2 text-left text-[11px] font-medium text-foreground-lighter outline-none transition-colors hover:bg-background-higher hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
           >
-            <Play size={9} className="shrink-0 fill-current text-primary" />
             <span>Jump to your death</span>
-            <span className="tabular-nums text-popover-foreground">
+            <span className="text-[10px] tabular-nums text-muted-foreground">
               {formatClock(nextOwnDeath.timestamp + VIDEO_SYNC_OFFSET_SEC)}
             </span>
             {ownDeaths.length > 1 && (
@@ -1297,7 +1149,7 @@ export default function DeathsPanel({
               key={group.key}
               className={
                 grouped
-                  ? 'mx-2 my-2 overflow-hidden rounded-md border border-border bg-card/20 shadow-sm shadow-black/20'
+                  ? 'border-b border-border bg-[#111111] last:border-b-0'
                   : 'border-b border-border last:border-b-0'
               }
             >
@@ -1306,13 +1158,13 @@ export default function DeathsPanel({
                   type="button"
                   aria-expanded={!groupCollapsed}
                   onClick={() => toggleGroup(group.key)}
-                  className={`flex w-full items-center gap-1.5 bg-card px-3 py-1.5 text-left outline-none transition-colors hover:bg-card/80 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                  className={`relative flex w-full items-center px-4 py-1.5 text-left outline-none transition-colors hover:bg-[#1a1a1a] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary bg-[#111111] ${
                     groupCollapsed ? '' : 'border-b border-border'
                   }`}
                 >
                   <ChevronDown
-                    size={13}
-                    className={`shrink-0 text-foreground-lighter transition-transform ${
+                    size={12}
+                    className={`absolute left-1 top-1/2 -translate-y-1/2 shrink-0 text-foreground-lighter transition-transform ${
                       groupCollapsed ? '-rotate-90' : ''
                     }`}
                   />
@@ -1333,6 +1185,8 @@ export default function DeathsPanel({
                     key={`${death.guid}-${death.timestamp}-${idx}`}
                     death={death}
                     videoDuration={video.duration}
+                    clipBeforeSec={clipSettings.clipBeforeSec}
+                    clipAfterSec={clipSettings.clipAfterSec}
                     wclUrl={wclLinks[`${death.guid}|${death.timestamp}`]}
                     spellInfos={spellInfos}
                     spellInfoLoading={spellInfoLoading}

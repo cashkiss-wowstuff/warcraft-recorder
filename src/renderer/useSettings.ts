@@ -1,4 +1,5 @@
 import { ConfigurationSchema } from 'config/configSchema';
+import { clampSidebarWidth } from 'main/constants';
 import { AudioSource, CharacterFilter } from 'main/types';
 import * as React from 'react';
 
@@ -9,11 +10,11 @@ export const getConfigValue = <T>(configKey: string): T => {
   ]) as T;
 };
 
-export const setConfigValue = (configKey: string, value: any): void => {
+export const setConfigValue = (configKey: string, value: unknown): void => {
   window.electron.ipcRenderer.sendMessage('config', ['set', configKey, value]);
 };
 
-export const setConfigValues = (dict: { [key: string]: any }): void => {
+export const setConfigValues = (dict: { [key: string]: unknown }): void => {
   window.electron.ipcRenderer.sendMessage('config', ['set_values', dict]);
 };
 
@@ -102,6 +103,8 @@ export const getSettings = (): ConfigurationSchema => {
     cloudUploadClips: getConfigValue<boolean>('cloudUploadClips'),
     language: getConfigValue<string>('language'),
     hideEmptyCategories: getConfigValue<boolean>('hideEmptyCategories'),
+    sidebarCollapsed: getConfigValue<boolean>('sidebarCollapsed'),
+    sidebarWidth: clampSidebarWidth(getConfigValue<number>('sidebarWidth')),
     hardwareAcceleration: getConfigValue<boolean>('hardwareAcceleration'),
     recordCurrentRaidEncountersOnly: getConfigValue<boolean>('recordCurrentRaidEncountersOnly'),
     recordCalibrationChamber: getConfigValue<boolean>('recordCalibrationChamber'),

@@ -94,6 +94,7 @@ type DeathSnapshot = {
   casts: CastState[];
   defCasts: Map<number, { name: string; times: number[] }>;
   bossPercent?: number;
+  selfResurrection?: 'restitution' | 'reincarnation';
 };
 
 type BossState = { guid: string; name: string; lastHp: number; maxHp: number };
@@ -118,6 +119,12 @@ const AURA_REMOVE_EVENTS = new Set([
 
 const MAX_CASTS_KEPT = 80;
 const MAX_DAMAGE_KEPT = 16;
+/**
+ * Server-side aura clears around a death can be logged just before the
+ * UNIT_DIED event. Debuffs removed inside this window were still on the
+ * player when the killing blow landed, so show them as active at death.
+ */
+const DEATH_AURA_CLEAR_WINDOW_MS = 100;
 
 function num(s: string | undefined): number {
   if (!s) {
@@ -236,11 +243,19 @@ export async function analyzePull(
   };
 
   /** Snapshot a player death at `ts`, deduped within 2 seconds. */
-  const recordDeath = (ts: number, dstGuid: string, fullName: string) => {
-    const dup = snapshots.some(
+  const recordDeath = (
+    ts: number,
+    dstGuid: string,
+    fullName: string,
+    selfResurrection?: 'restitution' | 'reincarnation',
+  ) => {
+    const dup = snapshots.find(
       (s) => s.guid === dstGuid && Math.abs(s.tsMs - ts) < 2000,
     );
     if (dup) {
+      if (selfResurrection && !dup.selfResurrection) {
+        dup.selfResurrection = selfResurrection;
+      }
       return;
     }
     const p = getPlayer(dstGuid, fullName);
@@ -274,6 +289,7 @@ export async function analyzePull(
       ),
       bossPercent:
         boss && boss.maxHp > 0 ? (boss.lastHp / boss.maxHp) * 100 : undefined,
+      ...(selfResurrection ? { selfResurrection } : {}),
     });
   };
 
@@ -379,7 +395,7 @@ export async function analyzePull(
         // Holy priest "Restitution" (211319) fires in place of UNIT_DIED;
         // WCR treats it as a death, so the engine must too.
         if (spellId === 211319) {
-          recordDeath(ts, dstGuid, unq(parts[6]));
+          recordDeath(ts, dstGuid, unq(parts[6]), 'restitution');
         }
       } else {
         const existing = p.auras.get(key);
@@ -409,6 +425,22 @@ export async function analyzePull(
           existing.times.push(ts);
         } else {
           p.defCasts.set(spellId, { name: spellName, times: [ts] });
+        }
+      }
+      // Shaman Reincarnation (21169) is only treated as a self-resurrection
+      // when there is positive evidence: the shaman actually used it shortly
+      // after a recorded death.
+      if (spellId === 21169) {
+        const death = [...snapshots]
+          .reverse()
+          .find(
+            (s) =>
+              s.guid === srcGuid &&
+              s.tsMs <= ts + 1000 &&
+              ts - s.tsMs <= 15_000,
+          );
+        if (death && !death.selfResurrection) {
+          death.selfResurrection = 'reincarnation';
         }
       }
       continue;
@@ -501,13 +533,22 @@ export async function analyzePull(
     const isExternalDebuff = (a: AuraState) =>
       a.auraType === 'DEBUFF' && !a.sourceGuid.startsWith('Player-');
     const activeDebuffs = s.auras.filter(isExternalDebuff);
-    const recentDebuffs = s.recentDebuffs
+    const recentlyRemoved = s.recentDebuffs.filter(
+      (a) =>
+        isExternalDebuff(a) &&
+        a.removedAt !== undefined &&
+        a.removedAt <= s.tsMs,
+    );
+    // Aura clears logged milliseconds before UNIT_DIED are death cleanup, not
+    // an expired debuff: treat them as active when the player died.
+    const clearedAtDeath = recentlyRemoved.filter(
+      (a) => a.removedAt! >= s.tsMs - DEATH_AURA_CLEAR_WINDOW_MS,
+    );
+    const recentDebuffs = recentlyRemoved
       .filter(
         (a) =>
-          isExternalDebuff(a) &&
-          a.removedAt !== undefined &&
-          a.removedAt >= s.tsMs - 3000 &&
-          a.removedAt <= s.tsMs,
+          a.removedAt! >= s.tsMs - 3000 &&
+          a.removedAt! < s.tsMs - DEATH_AURA_CLEAR_WINDOW_MS,
       )
       .sort((a, b) => (b.removedAt ?? 0) - (a.removedAt ?? 0));
 
@@ -528,7 +569,11 @@ export async function analyzePull(
           }
         : undefined,
       defensiveOptions,
-      debuffs: toAuraFacts([...activeDebuffs, ...recentDebuffs]),
+      debuffs: toAuraFacts([
+        ...activeDebuffs,
+        ...clearedAtDeath.map((a) => ({ ...a, removedAt: undefined })),
+        ...recentDebuffs,
+      ]),
       nearbyDeaths: ordered
         .filter((o) => o.guid !== s.guid && Math.abs(o.tsMs - s.tsMs) <= 3000)
         .map((o) => ({
@@ -540,6 +585,7 @@ export async function analyzePull(
           ? Math.round(s.bossPercent * 10) / 10
           : undefined,
       castsLast15s,
+      ...(s.selfResurrection ? { selfResurrection: s.selfResurrection } : {}),
     };
   });
 
@@ -547,6 +593,7 @@ export async function analyzePull(
     encounterId: encId,
     encounterName: encName,
     encounterStartMs: startMs,
+    encounterEndMs: encEndMs,
     logFile,
     deaths: facts,
   };

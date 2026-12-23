@@ -40,6 +40,7 @@ export type WclFight = {
 };
 
 export type WclActor = { id: number; name: string };
+export type WclNamedRef = { id: number; name: string };
 
 export type WclReport = {
   code: string;
@@ -50,7 +51,18 @@ export type WclReport = {
   endTime: number;
   fights: WclFight[];
   actors: WclActor[];
+  owner?: WclNamedRef;
+  guild?: WclNamedRef;
 };
+
+export type WclReportSummary = {
+  code: string;
+  title: string;
+  startTime: number;
+  endTime: number;
+};
+
+export type WclReportScope = { guildId?: number };
 
 export type WclDeathEvent = {
   timestamp: number;
@@ -171,6 +183,36 @@ export function matchFight(
 }
 
 /**
+ * Pick reports whose time span could contain a pull, closest report start
+ * first. The caller still verifies each report with matchFight.
+ */
+export function selectReportCandidates(
+  summaries: WclReportSummary[],
+  pullStartMs: number,
+  pullDurationSec: number,
+): WclReportSummary[] {
+  const pullEndMs = pullStartMs + Math.max(0, pullDurationSec) * 1000;
+  const marginMs = 10 * 60_000;
+  const seen = new Set<string>();
+  return summaries
+    .filter((summary) => {
+      if (!summary?.code || seen.has(summary.code)) {
+        return false;
+      }
+      seen.add(summary.code);
+      return (
+        summary.startTime <= pullEndMs + marginMs &&
+        summary.endTime >= pullStartMs - marginMs
+      );
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(a.startTime - pullStartMs) -
+        Math.abs(b.startTime - pullStartMs),
+    );
+}
+
+/**
  * Build a per-death Warcraft Logs URL for every death in the pull.
  * WCL death IDs are the chronological death number within the fight; the
  * returned events are used to match each local death precisely. When events
@@ -269,6 +311,10 @@ type TokenCache = { key: string; token: string; expiresAt: number };
 let tokenCache: TokenCache | undefined;
 
 const reportCache = new Map<string, { at: number; value: WclReport }>();
+const reportListCache = new Map<
+  string,
+  { at: number; value: WclReportSummary[] }
+>();
 const deathEventCache = new Map<
   string,
   { at: number; value: WclDeathEvent[] }
@@ -393,6 +439,14 @@ query DeathsReport($code: String!) {
       title
       startTime
       endTime
+      owner {
+        id
+        name
+      }
+      guild {
+        id
+        name
+      }
       fights {
         id
         name
@@ -421,6 +475,8 @@ type ReportQueryData = {
       title?: string;
       startTime?: number;
       endTime?: number;
+      owner?: { id?: number; name?: string } | null;
+      guild?: { id?: number; name?: string } | null;
       fights?: WclFight[];
       masterData?: { actors?: WclActor[] };
     } | null;
@@ -452,6 +508,15 @@ export async function fetchWclReport(
     );
   }
 
+  const owner =
+    raw.owner && typeof raw.owner.id === 'number'
+      ? { id: raw.owner.id, name: raw.owner.name ?? '' }
+      : undefined;
+  const guild =
+    raw.guild && typeof raw.guild.id === 'number'
+      ? { id: raw.guild.id, name: raw.guild.name ?? '' }
+      : undefined;
+
   const report: WclReport = {
     code: raw.code ?? code,
     title: raw.title ?? '',
@@ -461,9 +526,94 @@ export async function fetchWclReport(
     actors: (raw.masterData?.actors ?? []).filter(
       (a) => typeof a?.id === 'number',
     ),
+    owner,
+    guild,
   };
   reportCache.set(code, { at: Date.now(), value: report });
   return report;
+}
+
+const REPORTS_QUERY = `
+query DeathsGuildReports(
+  $guildID: Int
+  $startTime: Float
+  $endTime: Float
+  $limit: Int
+) {
+  reportData {
+    reports(
+      guildID: $guildID
+      startTime: $startTime
+      endTime: $endTime
+      limit: $limit
+    ) {
+      data {
+        code
+        title
+        startTime
+        endTime
+      }
+    }
+  }
+}`;
+
+type ReportsQueryData = {
+  reportData?: {
+    reports?: {
+      data?: {
+        code?: string;
+        title?: string;
+        startTime?: number;
+        endTime?: number;
+      }[];
+    } | null;
+  };
+};
+
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Fetch guild report summaries around the pull's time bucket. Results are
+ * cached for five minutes per guild and bucket.
+ */
+export async function fetchWclReportsForScope(
+  scope: WclReportScope,
+  pullStartMs: number,
+  creds: WclCredentials,
+): Promise<WclReportSummary[]> {
+  if (!scope.guildId) {
+    return [];
+  }
+  const bucket = Math.floor(pullStartMs / HALF_DAY_MS);
+  const startTime = bucket * HALF_DAY_MS - HALF_DAY_MS;
+  const endTime = (bucket + 1) * HALF_DAY_MS + HALF_DAY_MS;
+  const cacheKey = `${scope.guildId}|${bucket}`;
+  const cached = reportListCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < REPORT_CACHE_TTL_MS) {
+    return cached.value;
+  }
+
+  const data = await gqlRequest<ReportsQueryData>(creds, REPORTS_QUERY, {
+    guildID: scope.guildId,
+    startTime,
+    endTime,
+    limit: 100,
+  });
+  const summaries: WclReportSummary[] = (data.reportData?.reports?.data ?? [])
+    .filter(
+      (r): r is Required<typeof r> =>
+        typeof r?.code === 'string' &&
+        typeof r.startTime === 'number' &&
+        typeof r.endTime === 'number',
+    )
+    .map((r) => ({
+      code: r.code,
+      title: r.title ?? '',
+      startTime: Number(r.startTime),
+      endTime: Number(r.endTime),
+    }));
+  reportListCache.set(cacheKey, { at: Date.now(), value: summaries });
+  return summaries;
 }
 
 const DEATHS_QUERY = `

@@ -546,6 +546,7 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.OpenLockDialog]: 'Abrir Menu de Bloqueio',
   [Phrase.OpenTagDialog]: 'Abrir Menu de Etiquetas',
   [Phrase.InstantReplayLabel]: 'Replay Instantâneo',
+  [Phrase.ReplaySectionLabel]: 'Replay',
   [Phrase.InstantReplayDisabled]: 'O replay instantâneo só está disponível quando há uma gravação ativa.',
   [Phrase.LatestCombatLogFileText]: 'O registro de combate mais recente nesta pasta é de:',
   [Phrase.LatestCombatLogFileNotFound]: 'nenhum log encontrado',
@@ -588,6 +589,11 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.ViewpointNoLogData]: 'Sem dados',
   [Phrase.ViewpointNoLogDataTooltip]: 'Não é possível identificar o ponto de vista, pois não há dados de log de combate para esta gravação.',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Verifique se este jogador está com o Registro de Combate Avançado ativado no jogo.',
+  [Phrase.CollapseSidebarTooltip]: 'Recolher barra lateral',
+  [Phrase.ExpandSidebarTooltip]: 'Expandir barra lateral',
+  [Phrase.ResizeSidebarTooltip]: 'Redimensionar barra lateral. Arraste para ajustar; clique duas vezes para redefinir.',
+  [Phrase.SidebarCollapsedDescription]: 'Oculta a barra lateral para dar mais espaço à visualização principal.',
+  [Phrase.SidebarWidthDescription]: 'Largura da barra lateral em pixels.',
 };
 
 export default PORTUGUESE_BRAZIL;

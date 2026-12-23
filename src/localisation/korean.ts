@@ -547,6 +547,7 @@ const KOREAN: Translations = {
   [Phrase.OpenLockDialog]: '잠금 메뉴 열기',
   [Phrase.OpenTagDialog]: '태그 메뉴 열기',
   [Phrase.InstantReplayLabel]: '인스턴트 리플레이',
+  [Phrase.ReplaySectionLabel]: '리플레이',
   [Phrase.InstantReplayDisabled]: '녹화가 활성화되어 있을 때만 인스턴트 리플레이를 사용할 수 있습니다.',
   [Phrase.LatestCombatLogFileText]: '이 폴더의 가장 최근 전투 기록은:',
   [Phrase.LatestCombatLogFileNotFound]: '로그를 찾을 수 없음',
@@ -589,6 +590,11 @@ const KOREAN: Translations = {
   [Phrase.ViewpointNoLogData]: '데이터 없음',
   [Phrase.ViewpointNoLogDataTooltip]: '이 녹화에 대한 전투 기록 데이터가 없어 시점을 식별할 수 없습니다.',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: '이 플레이어가 게임에서 고급 전투 기록을 활성화했는지 확인하세요.',
+  [Phrase.CollapseSidebarTooltip]: '사이드바 접기',
+  [Phrase.ExpandSidebarTooltip]: '사이드바 펼치기',
+  [Phrase.ResizeSidebarTooltip]: '사이드바 크기 조절. 드래그하여 조절하고 두 번 클릭하여 초기화합니다.',
+  [Phrase.SidebarCollapsedDescription]: '메인 화면에 더 많은 공간을 주기 위해 사이드바를 숨깁니다.',
+  [Phrase.SidebarWidthDescription]: '사이드바의 너비(픽셀)입니다.',
 };
 
 export default KOREAN;

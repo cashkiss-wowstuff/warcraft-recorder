@@ -547,6 +547,7 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.OpenLockDialog]: '打开锁定菜单',
   [Phrase.OpenTagDialog]: '打开标签菜单',
   [Phrase.InstantReplayLabel]: '即时回放',
+  [Phrase.ReplaySectionLabel]: '回放',
   [Phrase.InstantReplayDisabled]: '只有在录制进行时才能使用即时回放功能。',
   [Phrase.LatestCombatLogFileText]: '此文件夹中的最新战斗日志是：',
   [Phrase.LatestCombatLogFileNotFound]: '未找到日志',
@@ -589,6 +590,11 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.ViewpointNoLogData]: '无数据',
   [Phrase.ViewpointNoLogDataTooltip]: '此录像没有战斗日志数据，无法识别视角。',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: '请检查该玩家是否已在游戏中启用高级战斗日志。',
+  [Phrase.CollapseSidebarTooltip]: '收起侧边栏',
+  [Phrase.ExpandSidebarTooltip]: '展开侧边栏',
+  [Phrase.ResizeSidebarTooltip]: '调整侧边栏大小。拖动调整，双击重置。',
+  [Phrase.SidebarCollapsedDescription]: '隐藏侧边栏以为主视图腾出更多空间。',
+  [Phrase.SidebarWidthDescription]: '侧边栏宽度（像素）。',
 };
 
 export default CHINESE_SIMPLIFIED;

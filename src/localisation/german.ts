@@ -547,6 +547,7 @@ const GERMAN: Translations = {
   [Phrase.OpenLockDialog]: 'Sperrmenü öffnen',
   [Phrase.OpenTagDialog]: 'Tag-Menü öffnen',
   [Phrase.InstantReplayLabel]: 'Sofortwiedergabe',
+  [Phrase.ReplaySectionLabel]: 'Wiedergabe',
   [Phrase.InstantReplayDisabled]: 'Die Sofortwiedergabe ist nur verfügbar, wenn eine Aufnahme aktiv ist.',
   [Phrase.LatestCombatLogFileText]: 'Das neueste Kampflog in diesem Ordner ist:',
   [Phrase.LatestCombatLogFileNotFound]: 'keine Logs gefunden',
@@ -589,6 +590,11 @@ const GERMAN: Translations = {
   [Phrase.ViewpointNoLogData]: 'Keine Daten',
   [Phrase.ViewpointNoLogDataTooltip]: 'Die Perspektive kann nicht ermittelt werden, da für diese Aufnahme keine Kampflogdaten vorliegen.',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Prüfe, ob dieser Spieler Erweitertes Kampflog in WoW aktiviert hat.',
+  [Phrase.CollapseSidebarTooltip]: 'Seitenleiste einklappen',
+  [Phrase.ExpandSidebarTooltip]: 'Seitenleiste ausklappen',
+  [Phrase.ResizeSidebarTooltip]: 'Seitenleiste anpassen. Ziehen zum Ändern, Doppelklick zum Zurücksetzen.',
+  [Phrase.SidebarCollapsedDescription]: 'Blendet die Seitenleiste aus, um der Hauptansicht mehr Platz zu geben.',
+  [Phrase.SidebarWidthDescription]: 'Breite der Seitenleiste in Pixeln.',
 };
 
 export default GERMAN;

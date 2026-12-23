@@ -13,7 +13,16 @@ import {
   SceneItem,
 } from './types';
 import { TChatMessageWithId } from 'types/api';
-import type { PullAnnotations, SpellInfo, WclState } from './deaths/types';
+import type {
+  DeathClipLogRow,
+  DeathsSettingsResult,
+  DeathsSettingsState,
+  DiscordClipActionResult,
+  PullAnnotations,
+  SpellInfo,
+  WclState,
+} from './deaths/types';
+import type { DiscordUploadResult } from './discord/types';
 import type {
   CharacterProfile,
   CueFeedbackResult,
@@ -48,8 +57,20 @@ export type Channels =
   | 'deaths:analyze'
   | 'deaths:spellInfo'
   | 'deaths:wcl'
-  | 'deaths:wclSetReport'
-  | 'deaths:wclSetCredentials'
+  | 'deaths:getSettings'
+  | 'deaths:setClipSettings'
+  | 'deaths:setWclReport'
+  | 'deaths:setWclCredentials'
+  | 'deaths:setDiscordWebhook'
+  | 'deaths:testDiscordWebhook'
+  | 'deaths:setDiscordAutoUpload'
+  | 'deaths:setDiscordDebug'
+  | 'deaths:getDiscordClipLog'
+  | 'deaths:retryDiscordJob'
+  | 'discordClipJobsChanged'
+  | 'discordClipFailed'
+  | 'discord:uploadClip'
+  | 'discord:clipAndUpload'
   | 'cueUpdated'
   | 'cueGenerated'
   | 'cues:latest'
@@ -319,18 +340,31 @@ contextBridge.exposeInMainWorld('electron', {
       return ipcRenderer.invoke('deaths:wcl', video);
     },
 
-    setWclReport(video: RendererVideo, url: string): Promise<WclState> {
-      return ipcRenderer.invoke('deaths:wclSetReport', video, url);
+    getDeathsSettings(): Promise<DeathsSettingsState> {
+      return ipcRenderer.invoke('deaths:getSettings');
     },
 
-    setWclCredentials(
-      video: RendererVideo,
+    setDeathsClip(
+      clipBeforeSec: number,
+      clipAfterSec: number,
+    ): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke(
+        'deaths:setClipSettings',
+        clipBeforeSec,
+        clipAfterSec,
+      );
+    },
+
+    setDeathsWclReport(url: string): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setWclReport', url);
+    },
+
+    setDeathsWclCredentials(
       clientId: string,
       clientSecret: string,
-    ): Promise<WclState> {
+    ): Promise<DeathsSettingsResult> {
       return ipcRenderer.invoke(
-        'deaths:wclSetCredentials',
-        video,
+        'deaths:setWclCredentials',
         clientId,
         clientSecret,
       );
@@ -401,6 +435,47 @@ contextBridge.exposeInMainWorld('electron', {
         playerGuid,
         race,
         characterName,
+      );
+    },
+
+    setDiscordWebhook(url: string): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordWebhook', url);
+    },
+
+    testDiscordWebhook(): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke('deaths:testDiscordWebhook');
+    },
+
+    setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordAutoUpload', enabled);
+    },
+
+    setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordDebug', enabled);
+    },
+
+    getDiscordClipLog(): Promise<DeathClipLogRow[]> {
+      return ipcRenderer.invoke('deaths:getDiscordClipLog');
+    },
+
+    retryDiscordJob(jobId: string): Promise<DiscordClipActionResult> {
+      return ipcRenderer.invoke('deaths:retryDiscordJob', jobId);
+    },
+
+    uploadClipToDiscord(video: RendererVideo): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke('discord:uploadClip', video);
+    },
+
+    clipAndUploadToDiscord(
+      video: RendererVideo,
+      offset: number,
+      duration: number,
+    ): Promise<DiscordUploadResult> {
+      return ipcRenderer.invoke(
+        'discord:clipAndUpload',
+        video,
+        offset,
+        duration,
       );
     },
 

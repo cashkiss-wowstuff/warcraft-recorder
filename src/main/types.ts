@@ -175,6 +175,12 @@ type FileInfo = {
   birthTime: number;
 };
 
+export type VideoQueueCompletionResult =
+  | { ok: true; videoPath: string; metadata: Metadata }
+  | { ok: false; error: unknown };
+
+export type VideoQueueCompletion = (result: VideoQueueCompletionResult) => void;
+
 type VideoQueueItem = {
   name: string; // Can be an OBS timestamp if recording or more complicated if clipping.
   source: string; // Can be either a path or a URL.
@@ -183,6 +189,7 @@ type VideoQueueItem = {
   duration: number;
   clip: boolean;
   metadata: Metadata;
+  onComplete?: VideoQueueCompletion;
 };
 
 /**

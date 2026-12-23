@@ -546,6 +546,7 @@ const SPANISH: Translations = {
   [Phrase.OpenLockDialog]: 'Abrir menú de bloqueo',
   [Phrase.OpenTagDialog]: 'Abrir menú de etiquetas',
   [Phrase.InstantReplayLabel]: 'Repetición instantánea',
+  [Phrase.ReplaySectionLabel]: 'Repetición',
   [Phrase.InstantReplayDisabled]: 'La repetición instantánea solo está disponible cuando hay una grabación activa.',
   [Phrase.LatestCombatLogFileText]: 'El registro de combate más reciente en esta carpeta es:',
   [Phrase.LatestCombatLogFileNotFound]: 'no se encontraron registros',
@@ -588,6 +589,11 @@ const SPANISH: Translations = {
   [Phrase.ViewpointNoLogData]: 'Sin datos',
   [Phrase.ViewpointNoLogDataTooltip]: 'No se puede identificar el punto de vista porque no hay datos del registro de combate para esta grabación.',
   [Phrase.ViewpointNoLogDataCheckAdvancedLogging]: 'Comprueba que este jugador tenga activado el registro de combate avanzado en el juego.',
+  [Phrase.CollapseSidebarTooltip]: 'Contraer la barra lateral',
+  [Phrase.ExpandSidebarTooltip]: 'Expandir la barra lateral',
+  [Phrase.ResizeSidebarTooltip]: 'Cambiar el tamaño de la barra lateral. Arrastra para ajustar; haz doble clic para restablecer.',
+  [Phrase.SidebarCollapsedDescription]: 'Oculta la barra lateral para dar más espacio a la vista principal.',
+  [Phrase.SidebarWidthDescription]: 'Ancho de la barra lateral en píxeles.',
 };
 
 export default SPANISH;

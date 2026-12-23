@@ -15,6 +15,7 @@ import {
   UploadQueueItem,
   VideoQueueItem,
 } from './types';
+import type { VideoQueueCompletionResult } from './types';
 import {
   writeMetadataFile,
   getMetadataForVideo,
@@ -227,6 +228,12 @@ const shouldUpload = (cfg: ConfigService, metadata: Metadata) => {
 /**
  * A queue for cutting videos to size.
  */
+export type ProcessedVideoEvent = {
+  videoPath: string;
+  metadata: Metadata;
+};
+export type ProcessedVideoListener = (event: ProcessedVideoEvent) => void;
+
 export default class VideoProcessQueue {
   /**
    * Singleton instance.
@@ -288,6 +295,32 @@ export default class VideoProcessQueue {
    * processing, or in progress currently.
    */
   private inProgressKillVideos: string[] = [];
+
+  /** Listeners notified after a video's file and metadata have been saved. */
+  private processedVideoListeners: ProcessedVideoListener[] = [];
+
+  /** Subscribe to completed video processing. Returns an unsubscribe function. */
+  public onVideoProcessed(listener: ProcessedVideoListener): () => void {
+    this.processedVideoListeners.push(listener);
+    return () => {
+      this.processedVideoListeners = this.processedVideoListeners.filter(
+        (entry) => entry !== listener,
+      );
+    };
+  }
+
+  private notifyVideoProcessed(event: ProcessedVideoEvent): void {
+    for (const listener of this.processedVideoListeners) {
+      try {
+        listener(event);
+      } catch (err) {
+        console.warn(
+          '[VideoProcessQueue] Processed-video listener failed:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+      }
+    }
+  }
 
   /**
    * Constructor.
@@ -445,6 +478,22 @@ export default class VideoProcessQueue {
     done: (err: unknown, saved?: VideoCategory) => void,
   ): Promise<void> {
     let saved: VideoCategory | undefined;
+    let completionNotified = false;
+
+    const notifyCompletion = (result: VideoQueueCompletionResult): void => {
+      if (completionNotified || !data.onComplete) {
+        return;
+      }
+      completionNotified = true;
+      try {
+        data.onComplete(result);
+      } catch (callbackError) {
+        console.error(
+          '[VideoProcessQueue] Completion callback failed:',
+          String(callbackError),
+        );
+      }
+    };
 
     try {
       const outputDir = this.cfg.get<string>('storagePath');
@@ -471,6 +520,14 @@ export default class VideoProcessQueue {
         );
       }
 
+      this.notifyVideoProcessed({ videoPath, metadata: data.metadata });
+
+      notifyCompletion({
+        ok: true,
+        videoPath,
+        metadata: data.metadata,
+      });
+
       const readyToUpload = await CloudClient.getInstance().ready();
       const upload = readyToUpload && shouldUpload(this.cfg, data.metadata);
 
@@ -485,6 +542,7 @@ export default class VideoProcessQueue {
         '[VideoProcessQueue] Error processing video:',
         String(error),
       );
+      notifyCompletion({ ok: false, error });
     }
 
     // The category, if saved, is handed to the pool's finish event.

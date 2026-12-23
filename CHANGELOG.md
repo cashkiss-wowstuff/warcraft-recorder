@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 ### Changed
+### Added
+### Fixed
+
+## [7.16.2] - 2026-12-22
+### Changed
 - Restyle bulk modification dialogs (Tag, Lock, Delete) to be more natural.
 - Redesign the kill video creator as a video editor, with a preview using the video player controls, a zoomable timeline, undo and redo, and audio waveforms.
 ### Added
@@ -20,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ability to adjust the volume of the game audio and music in kill videos.
 ### Fixed
 - [Issue 875](https://github.com/aza547/wow-recorder/issues/875) - Confirm recording lock, tag and delete actions before updating their state, and report failures.
+- [Issue 954](https://github.com/aza547/wow-recorder/issues/954) - Show "Manual" rather than "Unknown" for manual recordings and their clips in the Tag, Lock and Delete dialogs.
 
 ## [7.16.1] - 2026-12-12
 ### Added

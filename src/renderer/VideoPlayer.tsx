@@ -1535,30 +1535,31 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
             bossName={cue.bossName}
             videoAttached={cue.videoAttached}
             onJump={cue.onJump}
-            onFeedback={cue.onFeedback}
             onDismiss={cue.onHide}
           />
         )}
       </div>
 
-      <DeathsPanel
-        video={primaryVideo}
-        cueJump={appState.cueJump}
-        onCueJumpHandled={() => {
-          setAppState((prev) =>
-            prev.cueJump ? { ...prev, cueJump: null } : prev,
-          );
-        }}
-        onSeek={(seconds) => {
-          seekAllPlayers(seconds);
-          setPlaying(true);
-        }}
-        onClip={(offset, duration) => {
-          if (primaryVideo) {
-            ipc.clipVideo(primaryVideo, offset, duration);
-          }
-        }}
-      />
+      {primaryVideo?.category === VideoCategory.Raids && (
+        <DeathsPanel
+          video={primaryVideo}
+          cueJump={appState.cueJump}
+          onCueJumpHandled={() => {
+            setAppState((prev) =>
+              prev.cueJump ? { ...prev, cueJump: null } : prev,
+            );
+          }}
+          onSeek={(seconds) => {
+            seekAllPlayers(seconds);
+            setPlaying(true);
+          }}
+          onClip={(offset, duration) => {
+            if (primaryVideo) {
+              ipc.clipVideo(primaryVideo, offset, duration);
+            }
+          }}
+        />
+      )}
 
       <ShortcutLegendDialog
         open={shortcutDialogOpen}
