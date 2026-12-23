@@ -27,7 +27,6 @@ import {
 import { sendMessageToDiscordWebhook } from '../discord/client';
 import {
   getDiscordClipAutoSettings,
-  setDiscordAutoUploadEnabled,
   setDiscordDeathUploadFilter,
   setDiscordMaxAutoUploadsPerPull,
 } from './discordClipStore';
@@ -374,7 +373,10 @@ export function registerDeathsIpc(cfg: IConfigService): void {
       const trimmed = String(input ?? '').trim();
       if (!trimmed) {
         clearDiscordWebhook();
-        setDiscordAutoUploadEnabled(false);
+        getDiscordDeathClipService().setAutoUploadEnabled(
+          false,
+          'The Discord webhook was removed.',
+        );
         return settingsResult();
       }
       if (!validateDiscordWebhookUrl(trimmed)) {

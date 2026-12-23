@@ -75,6 +75,7 @@ export type Channels =
   | 'deaths:retryDiscordJob'
   | 'discordClipJobsChanged'
   | 'discordClipFailed'
+  | 'discordClipNotice'
   | 'discord:uploadClip'
   | 'discord:clipAndUpload'
   | 'cueUpdated'

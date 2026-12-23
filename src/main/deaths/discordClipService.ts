@@ -19,6 +19,7 @@ import type {
   DeathClipJob,
   DeathClipLogRow,
   DiscordClipActionResult,
+  DiscordClipNotice,
   DiscordDeathClipStatus,
 } from './types';
 import type { RendererVideo } from '../types';
@@ -33,6 +34,7 @@ import {
 } from './discordClipRules';
 import {
   getDiscordClipAutoSettings,
+  getDiscordClipAutoSettingsIssue,
   loadDeathClipJobs,
   pruneDeathClipJobs,
   saveDeathClipJobs,
@@ -75,6 +77,7 @@ export class DiscordDeathClipService {
   private manualQueue: string[] = [];
   private running = false;
   private unsubscribers: Array<() => void> = [];
+  private lastSettingsIssue: string | undefined;
 
   public initialize(cfg: IConfigService): void {
     if (this.initialized) {
@@ -82,8 +85,12 @@ export class DiscordDeathClipService {
     }
     this.initialized = true;
     this.cfg = cfg;
-    this.jobs = pruneDeathClipJobs(loadDeathClipJobs());
+    const interruptedUploads: DeathClipJob[] = [];
+    this.jobs = pruneDeathClipJobs(
+      loadDeathClipJobs(Date.now(), (job) => interruptedUploads.push(job)),
+    );
     saveDeathClipJobs(this.jobs);
+    this.syncSettingsIssue();
 
     const videoQueue = VideoProcessQueue.getInstance();
     this.unsubscribers.push(
@@ -109,6 +116,15 @@ export class DiscordDeathClipService {
       autoUploadEnabled: getDiscordClipAutoSettings().autoUploadEnabled,
     });
     this.reconcileCloudJobs();
+    if (interruptedUploads.length > 0) {
+      this.notifyUser({
+        title: 'Discord clip upload needs a manual check',
+        message: `${interruptedUploads.length} Discord clip ${
+          interruptedUploads.length === 1 ? 'upload was' : 'uploads were'
+        } interrupted when WCR closed. Check Discord before retrying from the Discord upload log.`,
+        tone: 'error',
+      });
+    }
     this.scheduleRun();
   }
 
@@ -178,7 +194,10 @@ export class DiscordDeathClipService {
     return [...statuses.values()];
   }
 
-  public setAutoUploadEnabled(enabled: boolean): DiscordClipActionResult {
+  public setAutoUploadEnabled(
+    enabled: boolean,
+    reason?: string,
+  ): DiscordClipActionResult {
     if (enabled && !getDiscordWebhook()) {
       return {
         ok: false,
@@ -186,11 +205,21 @@ export class DiscordDeathClipService {
         message: 'Save a valid Discord webhook before enabling auto uploads.',
       };
     }
+    const wasEnabled = getDiscordClipAutoSettings().autoUploadEnabled;
     setDiscordAutoUploadEnabled(enabled);
+    this.lastSettingsIssue = undefined;
     this.debugLog('auto upload toggle', enabled);
     if (enabled) {
       this.reconcileCloudJobs();
       this.scheduleRun();
+    } else if (wasEnabled) {
+      this.notifyUser({
+        title: 'Auto-upload raid death clips turned off',
+        message: reason
+          ? `${reason} Raid death clips will no longer upload automatically.`
+          : 'Raid death clips will no longer upload automatically. Manual uploads remain available.',
+        tone: 'info',
+      });
     }
     return { ok: true };
   }
@@ -259,6 +288,51 @@ export class DiscordDeathClipService {
     }
   }
 
+  private notifyUser(notice: DiscordClipNotice): void {
+    notifyRenderer('discordClipNotice', notice);
+    try {
+      if (Notification.isSupported()) {
+        new Notification({
+          title: notice.title,
+          body: notice.message,
+        }).show();
+      }
+    } catch {
+      // The in-app toast and upload log still carry the notice.
+    }
+  }
+
+  private syncSettingsIssue(): void {
+    const issue = getDiscordClipAutoSettingsIssue();
+    if (!issue) {
+      this.lastSettingsIssue = undefined;
+      return;
+    }
+    if (issue === this.lastSettingsIssue) {
+      return;
+    }
+    this.lastSettingsIssue = issue;
+    this.notifyUser({
+      title: 'Auto-upload raid death clips turned off',
+      message: `${issue}, so auto-upload fell back to its off default. Open Deaths settings and save again, then re-enable auto-upload.`,
+      tone: 'error',
+    });
+  }
+
+  private notifyFallback(pullLabel: string, reason: string): void {
+    const detail = reason.trim().replace(/[.]+$/, '');
+    console.warn(
+      '[DiscordAuto] Falling back to manual clip upload for',
+      pullLabel,
+      `- ${detail}`,
+    );
+    this.notifyUser({
+      title: 'Discord death clips fell back to manual',
+      message: `Auto-upload could not queue ${pullLabel}: ${detail}. Clip and upload manually from the Clips page, or fix the issue for the next pull.`,
+      tone: 'error',
+    });
+  }
+
   private persist(): void {
     this.jobs = pruneDeathClipJobs(this.jobs);
     saveDeathClipJobs(this.jobs);
@@ -309,6 +383,10 @@ export class DiscordDeathClipService {
     if (metadata.category !== VideoCategory.Raids) {
       return;
     }
+    this.syncSettingsIssue();
+    const pullLabel =
+      metadata.encounterName?.trim() ||
+      path.basename(videoPath, path.extname(videoPath));
     const settings = getDiscordClipAutoSettings();
     if (!settings.autoUploadEnabled) {
       this.debugLog('skipping pull finished while auto upload is off', {
@@ -317,8 +395,9 @@ export class DiscordDeathClipService {
       return;
     }
     if (!getDiscordWebhook()) {
-      console.warn(
-        '[DiscordAuto] Auto upload is on but no valid webhook is stored; skipping pull',
+      this.notifyFallback(
+        pullLabel,
+        'the saved Discord webhook is missing or could not be read',
       );
       return;
     }
@@ -330,8 +409,9 @@ export class DiscordDeathClipService {
       !Number.isFinite(metadata.duration) ||
       metadata.duration <= 0
     ) {
-      console.warn(
-        '[DiscordAuto] Pull has no start/duration metadata; skipping death clips',
+      this.notifyFallback(
+        pullLabel,
+        'the recording is missing valid pull timing metadata',
       );
       return;
     }
@@ -352,16 +432,15 @@ export class DiscordDeathClipService {
     try {
       annotations = await analyzeVideoForPull(this.cfg, video);
     } catch (err) {
-      console.warn(
-        '[DiscordAuto] Death analysis failed:',
-        err instanceof Error ? err.name : 'unknown error',
-      );
+      const errName = err instanceof Error ? err.name : 'unknown error';
+      console.warn('[DiscordAuto] Death analysis failed:', errName);
+      this.notifyFallback(pullLabel, `death analysis failed (${errName})`);
       return;
     }
     if (annotations.error) {
-      console.warn(
-        '[DiscordAuto] Could not analyze a pull for death clips:',
-        annotations.error,
+      this.notifyFallback(
+        pullLabel,
+        annotations.error || 'death analysis failed',
       );
       return;
     }

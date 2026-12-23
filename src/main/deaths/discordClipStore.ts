@@ -64,6 +64,37 @@ function normalizeMaxAutoUploadsPerPull(value: unknown): number {
     : DEFAULT_MAX_AUTO_UPLOADS_PER_PULL;
 }
 
+/**
+ * Report when the saved auto-upload settings file exists but cannot be
+ * parsed, causing callers to fall back to defaults (auto-upload off).
+ */
+export function getDiscordClipAutoSettingsIssue(): string | undefined {
+  const file = autoSettingsFile();
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined;
+    }
+    return 'The saved Discord auto-upload settings could not be read';
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return 'The saved Discord auto-upload settings are invalid';
+    }
+    const autoEnabled = (parsed as { autoUploadEnabled?: unknown })
+      .autoUploadEnabled;
+    if (autoEnabled !== undefined && typeof autoEnabled !== 'boolean') {
+      return 'The saved Discord auto-upload switch is invalid';
+    }
+  } catch {
+    return 'The saved Discord auto-upload settings could not be parsed';
+  }
+  return undefined;
+}
+
 export function getDiscordClipAutoSettings(): DiscordClipAutoSettings {
   const raw = readJsonFile(autoSettingsFile());
   const input =
@@ -231,7 +262,10 @@ function normalizeJob(raw: unknown, now: number): DeathClipJob | undefined {
 }
 
 /** Load jobs and recover states interrupted by a previous WCR exit. */
-export function loadDeathClipJobs(now: number = Date.now()): DeathClipJob[] {
+export function loadDeathClipJobs(
+  now: number = Date.now(),
+  onInterruptedUpload?: (job: DeathClipJob) => void,
+): DeathClipJob[] {
   const raw = readJsonFile(jobsFile());
   if (!raw || typeof raw !== 'object') {
     return [];
@@ -240,10 +274,22 @@ export function loadDeathClipJobs(now: number = Date.now()): DeathClipJob[] {
   if (!Array.isArray(stored)) {
     return [];
   }
-  return stored
-    .map((entry) => normalizeJob(entry, now))
-    .filter((job): job is DeathClipJob => job !== undefined)
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const jobs: DeathClipJob[] = [];
+  for (const entry of stored) {
+    const rawStatus =
+      entry && typeof entry === 'object'
+        ? (entry as { status?: unknown }).status
+        : undefined;
+    const job = normalizeJob(entry, now);
+    if (!job) {
+      continue;
+    }
+    if (rawStatus === 'uploading' && job.status === 'needs-check') {
+      onInterruptedUpload?.(job);
+    }
+    jobs.push(job);
+  }
+  return jobs.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function saveDeathClipJobs(jobs: DeathClipJob[]): void {

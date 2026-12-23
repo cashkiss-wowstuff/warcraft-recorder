@@ -677,6 +677,19 @@ const WarcraftRecorder = () => {
         duration: 8000,
       });
     });
+    ipc.on('discordClipNotice', (...args: unknown[]) => {
+      const data = (args[0] ?? {}) as {
+        title?: string;
+        message?: string;
+        tone?: 'info' | 'error';
+      };
+      toast({
+        title: data.title ?? 'Discord death clips',
+        description: data.message,
+        variant: data.tone === 'error' ? 'destructive' : 'default',
+        duration: data.tone === 'error' ? 10000 : 8000,
+      });
+    });
 
     return () => {
       ipc.removeAllListeners('updateRecStatus');
@@ -704,6 +717,7 @@ const WarcraftRecorder = () => {
         ipc.removeAllListeners('cueGenerated');
       }
       ipc.removeAllListeners('discordClipFailed');
+      ipc.removeAllListeners('discordClipNotice');
     };
   }, []);
 

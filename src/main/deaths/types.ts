@@ -213,6 +213,13 @@ export type DiscordClipActionResult =
   | { ok: true }
   | { ok: false; code: string; message?: string };
 
+/** User-visible notice emitted when auto-upload state changes or falls back. */
+export type DiscordClipNotice = {
+  title: string;
+  message: string;
+  tone?: 'info' | 'error';
+};
+
 /**
  * Warcraft Logs state for a pull: whether a report URL is saved for its raid
  * night, which fight was matched, and a specific link for each death keyed by

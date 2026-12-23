@@ -11,6 +11,7 @@ import {
   DEATH_CLIP_MAX_RESOLVED_ROWS,
   DEATH_CLIP_RETENTION_MS,
   getDiscordClipAutoSettings,
+  getDiscordClipAutoSettingsIssue,
   loadDeathClipJobs,
   pruneDeathClipJobs,
   saveDeathClipJobs,
@@ -131,6 +132,36 @@ describe('Discord death clip job store', () => {
     }
   });
 
+  test('reports unreadable settings so auto-upload fallback can be announced', () => {
+    const file = path.join(userDataDir, 'deaths', 'discord-auto.json');
+    expect(getDiscordClipAutoSettingsIssue()).toBeUndefined();
+
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      `\uFEFF${JSON.stringify({ autoUploadEnabled: true })}`,
+      'utf8',
+    );
+    expect(getDiscordClipAutoSettingsIssue()).toContain('could not be parsed');
+    expect(getDiscordClipAutoSettings().autoUploadEnabled).toBe(false);
+
+    fs.writeFileSync(file, '{ broken', 'utf8');
+    expect(getDiscordClipAutoSettingsIssue()).toContain('could not be parsed');
+
+    fs.writeFileSync(file, '[]', 'utf8');
+    expect(getDiscordClipAutoSettingsIssue()).toContain('invalid');
+
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ autoUploadEnabled: 'yes' }),
+      'utf8',
+    );
+    expect(getDiscordClipAutoSettingsIssue()).toContain('switch is invalid');
+
+    fs.writeFileSync(file, JSON.stringify({ autoUploadEnabled: true }), 'utf8');
+    expect(getDiscordClipAutoSettingsIssue()).toBeUndefined();
+  });
+
   test('saves jobs and recovers interrupted states on load', () => {
     saveDeathClipJobs([
       job({ id: 'uploading', status: 'uploading', clippedAt: NOW + 100 }),
@@ -145,9 +176,11 @@ describe('Discord death clip job store', () => {
       job({ id: 'cloud-pending', povSource: 'cloud', status: 'pending' }),
       job({ id: 'uploaded', status: 'uploaded', completedAt: NOW + 1000 }),
     ]);
-    const jobs = loadDeathClipJobs(NOW + 5000);
+    const interrupted: DeathClipJob[] = [];
+    const jobs = loadDeathClipJobs(NOW + 5000, (job) => interrupted.push(job));
     const byId = Object.fromEntries(jobs.map((entry) => [entry.id, entry]));
     expect(byId.uploading.status).toBe('needs-check');
+    expect(interrupted.map((entry) => entry.id)).toEqual(['uploading']);
     expect(byId.uploading.error).toContain('Check Discord');
     expect(byId.uploading.clippedAt).toBe(NOW + 100);
     expect(byId['failed-clipped'].clippedAt).toBe(NOW + 200);
