@@ -29,6 +29,9 @@
     --popover-border: 0 0% 25%;
     --popover-inset: 0 0% 35%;
 
+    --tooltip: 0 0% 22%;
+    --tooltip-foreground: 0 0% 93%;
+
     --border: 216 34% 17%;
     --input: 216 34% 17%;
 
@@ -1187,7 +1190,7 @@ input[type='submit'].btn-block {
 }
 
 .react-tags__combobox-input::placeholder {
-  color: #7c7d86;
+  color: hsl(var(--foreground-lighter));
   opacity: 1;
 }
 

@@ -50,7 +50,7 @@ import VideoFilter from './VideoFilter';
 import { Resizable, ResizeCallback } from 're-resizable';
 import { Direction } from 're-resizable/lib/resizer';
 import VideoPlayer, { VideoPlayerRef } from './VideoPlayer';
-import Label from './components/Label/Label';
+import { FilterLabel } from './components/Label/Label';
 import ViewpointSelection from './components/Viewpoints/ViewpointSelection';
 import useVideoSelectionTable from './components/Tables/useVideoSelectionTable';
 import { Tooltip } from './components/Tooltip/Tooltip';
@@ -550,9 +550,17 @@ const CategoryPage = (props: IProps) => {
               size="sm"
               disabled={disabled}
               onClick={() => run({ type: 'protect', value: lock }, toLock)}
-              className="border border-background"
+              aria-label={getLocalePhrase(
+                language,
+                lock ? Phrase.StarSelected : Phrase.UnstarSelected,
+              )}
+              className={bulkButtonClass}
             >
-              {pending ? <CircularProgress color="inherit" size={18} /> : icon}
+              {pending ? (
+                <CircularProgress color="inherit" size={18} />
+              ) : (
+                <span aria-hidden="true">{icon}</span>
+              )}
             </Button>
           </div>
         </Tooltip>
@@ -595,9 +603,13 @@ const CategoryPage = (props: IProps) => {
                 variant="secondary"
                 size="sm"
                 disabled={disabled}
-                className="border border-background"
+                aria-label={getLocalePhrase(
+                  language,
+                  Phrase.DeleteButtonTooltip,
+                )}
+                className={bulkButtonClass}
               >
-                <Trash size={18} />
+                <Trash size={18} aria-hidden="true" />
               </Button>
             </DeleteDialog>
           </div>
@@ -651,9 +663,15 @@ const CategoryPage = (props: IProps) => {
                 variant="secondary"
                 size="sm"
                 disabled={disabled}
-                className="border border-background"
+                aria-label={getLocalePhrase(
+                  language,
+                  upload
+                    ? Phrase.UploadButtonTooltip
+                    : Phrase.DownloadButtonTooltip,
+                )}
+                className={bulkButtonClass}
               >
-                {icon}
+                <span aria-hidden="true">{icon}</span>
               </Button>
             </BulkTransferDialog>
           </div>
@@ -672,15 +690,18 @@ const CategoryPage = (props: IProps) => {
       if (!config.cloudStorage || (write && del)) {
         // Cloud storage if off, or we have full permission. No need
         // to render the disk only switch.
-        return <Label>{text}</Label>;
+        return <FilterLabel>{text}</FilterLabel>;
       }
 
-      return <Label>{text}</Label>;
+      return <FilterLabel>{text}</FilterLabel>;
     };
+
+    const bulkButtonClass =
+      'border border-popover-border/60 bg-card text-foreground-lighter shadow-sm hover:border-popover-border hover:bg-secondary hover:text-popover-foreground';
 
     return (
       <>
-        <div className="w-full flex justify-evenly items-center gap-x-2 px-4 py-2">
+        <div className="flex w-full flex-wrap items-end gap-x-3 gap-y-2 border-y border-video-border/70 bg-background px-4 py-2">
           <MultiPovPlaybackToggles
             appState={appState}
             setAppState={setAppState}
@@ -696,8 +717,8 @@ const CategoryPage = (props: IProps) => {
             />
           )}
 
-          <div className="flex flex-grow gap-x-2">
-            <div className="flex-grow">
+          <div className="flex min-w-[280px] flex-[2] items-end gap-x-2">
+            <div className="min-w-[180px] flex-1">
               <SearchBar
                 key={category}
                 appState={appState}
@@ -705,14 +726,16 @@ const CategoryPage = (props: IProps) => {
                 filteredState={filteredState}
               />
             </div>
-            <div>
-              <Label>{getLocalePhrase(language, Phrase.DateFilter)}</Label>
+            <div className="shrink-0">
+              <FilterLabel htmlFor="date-filter">
+                {getLocalePhrase(language, Phrase.DateFilter)}
+              </FilterLabel>
               <DateRangePicker appState={appState} setAppState={setAppState} />
             </div>
-            <div>
-              <Label>
+            <div className="shrink-0">
+              <FilterLabel>
                 {getLocalePhrase(language, Phrase.StorageFilterLabel)}
-              </Label>
+              </FilterLabel>
               <StorageFilterToggle
                 categoryState={categoryState}
                 appState={appState}
@@ -726,16 +749,16 @@ const CategoryPage = (props: IProps) => {
               type="button"
               onClick={cue.onShow}
               title="Show the latest next-pull cue"
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
             >
               <ShieldAlert size={12} />
               Next-pull cue
             </button>
           )}
 
-          <div>
+          <div className="ml-auto flex shrink-0 flex-col">
             {renderSelectionLabel()}
-            <div className="flex gap-x-1 mr-2 py-[1px]">
+            <div className="flex h-9 items-center gap-x-1">
               {config.cloudUpload && renderBulkTransferButton(true)}
               {config.cloudStorage && renderBulkTransferButton(false)}
               {renderBulkLockButton()}

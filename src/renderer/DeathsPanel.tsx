@@ -193,7 +193,8 @@ const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
 const DEFENSIVE_IMAGE_STYLE: Record<DefensiveState, string> = {
   active: '',
   available: '',
-  cooldown: 'opacity-25 grayscale',
+  cooldown:
+    'opacity-25 grayscale transition-opacity duration-150 ease-out group-hover/defensive:opacity-70',
 };
 
 function defensiveStateLabel(item: DefensiveDisplay): string {
@@ -224,7 +225,6 @@ function DefensiveIcon({
   return (
     <Tooltip
       side="top"
-      delayDuration={150}
       maxWidth={230}
       content={
         <div>
@@ -252,16 +252,16 @@ function DefensiveIcon({
               }
             : undefined
         }
-        className={`inline-flex ${
+        className={`group/defensive inline-flex ${
           active ? 'h-6 w-6 border-2' : 'h-5 w-5 border'
-        } shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-card outline-none focus-visible:ring-1 focus-visible:ring-primary ${DEFENSIVE_ICON_STYLE[item.state]}`}
+        } shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-card outline-none transition-[transform,filter,border-color] duration-150 ease-out hover:border-foreground/50 hover:brightness-110 active:scale-95 focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none ${DEFENSIVE_ICON_STYLE[item.state]}`}
       >
         {spellInfo?.icon ? (
           <img
             src={spellIconUrl(spellInfo.icon)}
             alt=""
             draggable={false}
-            className={`h-full w-full object-cover ${DEFENSIVE_IMAGE_STYLE[item.state]}`}
+            className={`h-full w-full object-cover transition-transform duration-150 ease-out group-hover/defensive:scale-110 group-focus-visible/defensive:scale-110 motion-reduce:transform-none ${DEFENSIVE_IMAGE_STYLE[item.state]}`}
           />
         ) : (
           <span className="text-[10px] font-semibold text-muted-foreground">
@@ -291,7 +291,6 @@ function DefensiveIcons({
       {!hasActive && (
         <Tooltip
           side="top"
-          delayDuration={150}
           maxWidth={210}
           content={
             <div>
@@ -306,7 +305,7 @@ function DefensiveIcons({
             tabIndex={0}
             aria-label="No defensive active at death"
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-warning outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-warning outline-none transition-transform duration-150 ease-out hover:bg-warning/10 active:scale-90 focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none"
           >
             <TriangleAlert size={12} />
           </span>
@@ -322,7 +321,6 @@ function DefensiveIcons({
       {items.length === 0 && lastCast && (
         <Tooltip
           side="top"
-          delayDuration={150}
           maxWidth={220}
           content={
             <div>
@@ -338,7 +336,7 @@ function DefensiveIcons({
             tabIndex={0}
             aria-label={`Last defensive cast: ${lastCast.name}, ${Math.round(lastCast.beforeDeath)}s before death`}
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-[transform,color,background-color] duration-150 ease-out hover:bg-background-higher hover:text-popover-foreground active:scale-90 focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none"
           >
             <Clock size={12} />
           </span>
@@ -370,7 +368,6 @@ function DebuffChip({
   return (
     <Tooltip
       side="top"
-      delayDuration={150}
       maxWidth={280}
       content={
         <div>
@@ -408,10 +405,10 @@ function DebuffChip({
         tabIndex={0}
         aria-label={`${debuff.name} debuff details`}
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex max-w-full items-center rounded px-1.5 py-px text-[10px] leading-4 outline-none focus-visible:ring-1 focus-visible:ring-primary ${
+        className={`inline-flex max-w-full items-center rounded px-1.5 py-px text-[10px] leading-4 outline-none transition-[transform,color,background-color,border-color] duration-150 ease-out active:scale-[0.98] focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none ${
           expired
-            ? 'border border-dashed border-border bg-transparent text-foreground-lighter'
-            : 'bg-card text-card-foreground'
+            ? 'border border-dashed border-border bg-transparent text-foreground-lighter hover:border-foreground-lighter hover:bg-background-higher hover:text-popover-foreground'
+            : 'bg-card text-card-foreground hover:bg-secondary hover:text-popover-foreground'
         }`}
       >
         <span className="truncate">{debuff.name}</span>
@@ -553,7 +550,6 @@ function DeathRow({
             {kb ? (
               <Tooltip
                 side="top"
-                delayDuration={150}
                 maxWidth={240}
                 content={
                   <div>
@@ -577,12 +573,12 @@ function DeathRow({
                 <span
                   tabIndex={0}
                   aria-label={`${kb.abilityName}: killing blow details`}
-                  className="inline-flex min-w-0 items-baseline gap-1 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                  className="group/kb inline-flex min-w-0 items-baseline gap-1 rounded text-[12px] leading-[18px] outline-none focus-visible:ring-1 focus-visible:ring-primary"
                 >
-                  <span className="truncate font-medium text-popover-foreground">
+                  <span className="truncate font-medium text-popover-foreground underline-offset-2 transition-colors duration-150 ease-out group-hover/kb:underline group-hover/kb:decoration-popover-foreground">
                     {kb.abilityName}
                   </span>
-                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-foreground-lighter">
+                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-foreground-lighter transition-colors duration-150 ease-out group-hover/kb:text-popover-foreground">
                     {formatNumber(kb.amount)}
                   </span>
                 </span>

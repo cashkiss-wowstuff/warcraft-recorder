@@ -3,7 +3,7 @@ import { KeyboardEventHandler, useEffect, useRef, useState } from 'react';
 import { getLocalePhrase } from 'localisation/translations';
 import { Phrase } from 'localisation/phrases';
 import VideoFilter from './VideoFilter';
-import Label from './components/Label/Label';
+import { FilterLabel } from './components/Label/Label';
 import {
   InputRendererProps,
   OptionRendererProps,
@@ -292,8 +292,12 @@ const SearchBar = (props: IProps) => {
     };
 
     return (
-      <div className="flex items-center mx-3">
-        <Search size={15} />
+      <div className="mx-3 flex items-center">
+        <Search
+          size={15}
+          className="shrink-0 text-foreground-lighter"
+          aria-hidden="true"
+        />
         <input
           className={classNames.input}
           style={{ width: inputWidth }}
@@ -305,19 +309,20 @@ const SearchBar = (props: IProps) => {
   };
 
   const classNames = {
-    root: 'relative flex items-center cursor-text w-full h-[38px] rounded-md border border-background bg-card text-sm text-foreground-lighter',
+    root: 'relative flex h-9 w-full cursor-text items-center rounded-md border border-popover-border/60 bg-card text-sm text-popover-foreground shadow-sm transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/40',
     rootIsActive: 'is-active',
     rootIsDisabled: 'is-disabled',
     rootIsInvalid: 'is-invalid',
     label: 'react-tags__label',
-    tagList: 'flex items-center',
+    tagList: 'flex items-center pl-1',
     tagListItem: 'react-tags__list-item inline-flex items-center',
-    tag: 'h-8 p-1 px-2 mx-1 rounded-md text-white text-sm',
+    tag: 'h-7 p-1 px-2 mx-1 rounded-md text-white text-sm',
     tagName: 'react-tags__tag-name',
-    comboBox: 'react-tags__combobox',
-    input: 'react-tags__combobox-input mx-2 placeholder:text-foreground',
+    comboBox: 'react-tags__combobox min-w-0 flex-1',
+    input:
+      'react-tags__combobox-input mx-2 w-full min-w-0 bg-transparent text-sm text-popover-foreground outline-none placeholder:text-foreground-lighter',
     listBox:
-      'react-tags__listbox  bg-card rounded-md border border-background scrollbar-thin',
+      'react-tags__listbox bg-card rounded-md border border-popover-border/60 shadow-lg',
     option: 'react-tags__listbox-option',
     optionIsActive: 'is-active',
     highlight: 'react-tags__listbox-option-highlight',
@@ -325,14 +330,20 @@ const SearchBar = (props: IProps) => {
 
   return (
     <div onKeyDown={(event) => event.stopPropagation()}>
-      <Label htmlFor="search-bar">
+      <FilterLabel htmlFor="search-bar-input">
         {getLocalePhrase(language, Phrase.SearchLabel)}
-      </Label>
+      </FilterLabel>
       <ReactTags
         ref={api}
+        id="search-bar"
+        labelText={getLocalePhrase(language, Phrase.SearchLabel)}
         allowResize={false}
         classNames={classNames}
-        renderLabel={() => <></>}
+        renderLabel={({ id, children }) => (
+          <span id={id} className="sr-only">
+            {children}
+          </span>
+        )}
         renderTag={renderTag}
         renderOption={renderOption}
         renderInput={renderInput}

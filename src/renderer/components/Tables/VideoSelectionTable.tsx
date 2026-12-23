@@ -263,9 +263,19 @@ const VideoSelectionTable = (props: IProps) => {
   const renderIndividualHeader = (
     header: Header<typeof stockFeatures, RendererVideo, unknown>,
   ) => {
+    const isActionColumn = [
+      'Details',
+      'Source',
+      'Copy',
+      'Discord',
+      'Kill Video Creator',
+    ].includes(header.column.id);
+    const canSort = header.column.getCanSort() && !isActionColumn;
+    const sorted = header.column.getIsSorted() as string | false;
+
     let tooltip;
 
-    if (header.column.getCanSort()) {
+    if (canSort) {
       if (header.column.getNextSortingOrder() === 'asc') {
         tooltip = getLocalePhrase(language, Phrase.ClickToSortAsc);
       } else if (header.column.getNextSortingOrder() === 'desc') {
@@ -275,28 +285,55 @@ const VideoSelectionTable = (props: IProps) => {
       }
     }
 
-    if (header.id === 'Select') {
-      tooltip = getLocalePhrase(language, Phrase.ClickToSelectAll);
-    }
-
     const width =
       header.column.getSize() === Number.MAX_SAFE_INTEGER
         ? 'auto'
         : header.column.getSize();
 
+    const ariaSort = canSort
+      ? sorted === 'asc'
+        ? 'ascending'
+        : sorted === 'desc'
+          ? 'descending'
+          : 'none'
+      : undefined;
+
     return (
-      <th key={header.id} colSpan={header.colSpan} style={{ width }}>
-        <div
-          className="flex flex-row p-2 items-center cursor-pointer select-none"
-          onClick={header.column.getToggleSortingHandler()}
-          title={tooltip}
-        >
-          {flexRender(header.column.columnDef.header, header.getContext())}
-          {{
-            asc: <ArrowUp />,
-            desc: <ArrowDown />,
-          }[header.column.getIsSorted() as string] ?? null}
-        </div>
+      <th
+        key={header.id}
+        colSpan={header.colSpan}
+        scope="col"
+        aria-sort={ariaSort}
+        style={{ width }}
+        className="sticky top-0 z-10 h-9 border-b border-video-border bg-background p-0 text-start align-middle font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-foreground-lighter"
+      >
+        {canSort ? (
+          <button
+            type="button"
+            onClick={header.column.getToggleSortingHandler()}
+            title={tooltip}
+            className={`group/header flex h-9 w-full min-w-0 items-center gap-1 px-2 text-start uppercase tracking-[0.06em] outline-none transition-colors duration-150 ease-out hover:bg-white/[0.04] hover:text-popover-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-foreground-lighter active:bg-white/[0.07] ${
+              sorted ? 'text-popover-foreground' : ''
+            }`}
+          >
+            <span className="min-w-0 flex-1 truncate">
+              {flexRender(header.column.columnDef.header, header.getContext())}
+            </span>
+            {sorted && (
+              <span className="shrink-0 text-foreground-lighter">
+                {sorted === 'asc' ? (
+                  <ArrowUp size={12} aria-hidden="true" />
+                ) : (
+                  <ArrowDown size={12} aria-hidden="true" />
+                )}
+              </span>
+            )}
+          </button>
+        ) : (
+          <div className="flex h-9 min-w-0 items-center px-2">
+            {flexRender(header.column.columnDef.header, header.getContext())}
+          </div>
+        )}
       </th>
     );
   };
@@ -309,7 +346,7 @@ const VideoSelectionTable = (props: IProps) => {
     const { headers } = groups[0];
 
     return (
-      <thead className="border-video-border border-b border-t mx-2">
+      <thead>
         <tr>{headers.map(renderIndividualHeader)}</tr>
       </thead>
     );
@@ -461,7 +498,7 @@ const VideoSelectionTable = (props: IProps) => {
     <div className="w-full h-full overflow-hidden px-2">
       <ScrollArea withScrollIndicators={false} className="h-full w-full">
         <div className="pb-2 px-4">
-          <table className="table-fixed w-full">
+          <table className="table-fixed w-full border-separate border-spacing-0">
             {renderTableHeader()}
             {renderTableBody()}
           </table>

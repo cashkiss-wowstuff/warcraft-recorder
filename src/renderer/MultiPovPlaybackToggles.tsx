@@ -3,7 +3,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from './components/ToggleGroup/ToggleGroup';
-import Label from './components/Label/Label';
+import { FilterLabel } from './components/Label/Label';
 import { LayoutGrid, TvMinimal } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { Phrase } from 'localisation/phrases';
@@ -42,22 +42,31 @@ const MultiPovPlaybackToggles = (props: IProps) => {
   };
 
   return (
-    <div className="flex items-center gap-x-5">
+    <div className="flex items-center">
       <div>
-        <Label>{getLocalePhrase(language, Phrase.PlayerModeLabel)}</Label>
+        <FilterLabel>
+          {getLocalePhrase(language, Phrase.PlayerModeLabel)}
+        </FilterLabel>
         <ToggleGroup
           type="single"
           value={multiPlayerMode.toString()}
           size="sm"
           onValueChange={onValueChange}
           variant="outline"
-          className="border border-background"
+          className="border border-popover-border/60 shadow-sm"
         >
-          <ToggleGroupItem value="false">
-            <TvMinimal size={18} />
+          <ToggleGroupItem
+            value="false"
+            aria-label={getLocalePhrase(language, Phrase.PlayerModeSingle)}
+          >
+            <TvMinimal size={18} aria-hidden="true" />
           </ToggleGroupItem>
-          <ToggleGroupItem value="true" disabled={!allowMultiPlayer}>
-            <LayoutGrid size={18} />
+          <ToggleGroupItem
+            value="true"
+            disabled={!allowMultiPlayer}
+            aria-label={getLocalePhrase(language, Phrase.PlayerModeMulti)}
+          >
+            <LayoutGrid size={18} aria-hidden="true" />
           </ToggleGroupItem>
         </ToggleGroup>
       </div>

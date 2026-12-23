@@ -354,6 +354,8 @@ enum Phrase {
   RetailPtrLogPathLabel,
   InvalidRetailPtrLogPathText,
   PlayerModeLabel,
+  PlayerModeSingle,
+  PlayerModeMulti,
   UpdateAvailableTooltip,
   UpdateAvailableTitle,
   UpdateAvailableText,

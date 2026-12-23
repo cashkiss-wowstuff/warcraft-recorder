@@ -13,7 +13,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from './components/ToggleGroup/ToggleGroup';
-import Label from './components/Label/Label';
+import { FilterLabel } from './components/Label/Label';
 
 interface IProps {
   config: ConfigurationSchema;
@@ -73,16 +73,16 @@ const VideoMarkerToggles = (props: IProps) => {
   const renderDeathSelection = () => {
     return (
       <div>
-        <Label>
+        <FilterLabel>
           {getLocalePhrase(appState.language, Phrase.ShowDeathsLabel)}
-        </Label>
+        </FilterLabel>
         <ToggleGroup
           type="single"
           value={deathMarkers}
           size="sm"
           onValueChange={setDeaths}
           variant="outline"
-          className="border border-background"
+          className="border border-popover-border/60 shadow-sm"
         >
           <ToggleGroupItem value={DeathMarkers.ALL}>
             {getLocalePhrase(appState.language, Phrase.All)}
@@ -101,16 +101,16 @@ const VideoMarkerToggles = (props: IProps) => {
   const renderEncounterSelection = () => {
     return (
       <div>
-        <Label>
+        <FilterLabel>
           {getLocalePhrase(appState.language, Phrase.ShowEncountersLabel)}
-        </Label>
+        </FilterLabel>
         <ToggleGroup
           type="single"
           value={config.encounterMarkers.toString()}
           size="sm"
           variant="outline"
           onValueChange={setEncounterMarkers}
-          className="border border-background"
+          className="border border-popover-border/60 shadow-sm"
         >
           <ToggleGroupItem value="true">
             {getLocalePhrase(appState.language, Phrase.On)}
@@ -126,16 +126,16 @@ const VideoMarkerToggles = (props: IProps) => {
   const renderRoundSelection = () => {
     return (
       <div>
-        <Label>
+        <FilterLabel>
           {getLocalePhrase(appState.language, Phrase.ShowRoundsLabel)}
-        </Label>
+        </FilterLabel>
         <ToggleGroup
           type="single"
           value={config.roundMarkers.toString()}
           size="sm"
           variant="outline"
           onValueChange={setRoundMarkers}
-          className="border border-background"
+          className="border border-popover-border/60 shadow-sm"
         >
           <ToggleGroupItem value="true">
             {getLocalePhrase(appState.language, Phrase.On)}
@@ -149,7 +149,7 @@ const VideoMarkerToggles = (props: IProps) => {
   };
 
   return (
-    <div className="flex items-center gap-x-2">
+    <div className="flex items-center gap-x-3">
       {renderDeathSelection()}
       {category === VideoCategory.MythicPlus && renderEncounterSelection()}
       {category === VideoCategory.SoloShuffle && renderRoundSelection()}

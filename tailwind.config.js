@@ -54,6 +54,10 @@ module.exports = {
           border: 'hsl(var(--popover-border))',
           inset: 'hsl(var(--popover-inset))',
         },
+        tooltip: {
+          DEFAULT: 'hsl(var(--tooltip))',
+          foreground: 'hsl(var(--tooltip-foreground))',
+        },
         card: {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',

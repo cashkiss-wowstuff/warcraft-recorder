@@ -1,109 +1,73 @@
+import type { ReactNode } from 'react';
 import { getLocalePhrase } from 'localisation/translations';
 import { Language, Phrase } from 'localisation/phrases';
-import {
-  CalendarDays,
-  Eye,
-  Joystick,
-  Gamepad2,
-  Hash,
-  Hourglass,
-  MapPinned,
-  Swords,
-  Trophy,
-  Zap,
-} from 'lucide-react';
+
+const HeaderLabel = ({ children }: { children: ReactNode }) => (
+  <span className="block truncate">{children}</span>
+);
 
 export const EncounterHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Gamepad2 />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderEncounter)}
-  </span>
+  </HeaderLabel>
 );
 
 export const ResultHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Trophy />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderResult)}
-  </span>
+  </HeaderLabel>
 );
 
 export const PullHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Hash />
-    {getLocalePhrase(language, Phrase.TableHeaderPull)}
-  </span>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.TableHeaderPull)}</HeaderLabel>
 );
 
 export const DifficultyHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Swords />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderDifficulty)}
-  </span>
+  </HeaderLabel>
 );
 
 export const DurationHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Hourglass />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderDuration)}
-  </span>
+  </HeaderLabel>
 );
 
 export const DateHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <CalendarDays />
-    {getLocalePhrase(language, Phrase.TableHeaderDate)}
-  </span>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.TableHeaderDate)}</HeaderLabel>
 );
 
 export const ClippedAtHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <CalendarDays />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.ClippedAtLabel)}
-  </span>
+  </HeaderLabel>
 );
 
 export const ViewpointsHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Eye />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderViewpoints)}
-  </span>
+  </HeaderLabel>
 );
 
 export const MapHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <MapPinned />
-    {getLocalePhrase(language, Phrase.TableHeaderMap)}
-  </span>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.TableHeaderMap)}</HeaderLabel>
 );
 
 export const LevelHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Swords />
+  <HeaderLabel>
     {getLocalePhrase(language, Phrase.TableHeaderDifficulty)}
-  </span>
+  </HeaderLabel>
 );
 
-export const AffixesHeader = () => (
-  <span className="inline-flex gap-x-1">
-    <Zap />
-    Affixes
-  </span>
-);
+export const AffixesHeader = () => <HeaderLabel>Affixes</HeaderLabel>;
 
 export const TypeHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Joystick />
-    {getLocalePhrase(language, Phrase.TableHeaderType)}
-  </span>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.TableHeaderType)}</HeaderLabel>
 );
 
 export const ActivityHeader = (language: Language) => (
-  <span className="inline-flex gap-x-1">
-    <Gamepad2 />
-    {getLocalePhrase(language, Phrase.Activity)}
-  </span>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.Activity)}</HeaderLabel>
 );
 
-export const DetailsHeader = () => (
-  <span className="inline-flex gap-x-1"></span>
-);
+export const DetailsHeader = () => <span className="inline-flex" />;

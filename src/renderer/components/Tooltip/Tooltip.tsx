@@ -7,7 +7,11 @@ interface TooltipProps
   extends Omit<TooltipPrimitive.TooltipContentProps, 'content' | 'onClick'>,
     Pick<
       TooltipPrimitive.TooltipProps,
-      'open' | 'defaultOpen' | 'onOpenChange' | 'delayDuration'
+      | 'open'
+      | 'defaultOpen'
+      | 'onOpenChange'
+      | 'delayDuration'
+      | 'disableHoverableContent'
     > {
   content: React.ReactNode;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -28,6 +32,7 @@ const Tooltip = ({
   defaultOpen,
   onOpenChange,
   delayDuration,
+  disableHoverableContent = true,
   maxWidth = 220,
   className,
   side,
@@ -43,6 +48,7 @@ const Tooltip = ({
       onOpenChange={(value) => {
         onOpenChange?.(value);
       }}
+      disableHoverableContent={disableHoverableContent}
       delayDuration={delayDuration}
     >
       <TooltipPrimitive.Trigger
@@ -64,7 +70,7 @@ const Tooltip = ({
           sideOffset={sideOffset}
           align="center"
           className={cn(
-            'z-50 overflow-hidden rounded-md border-popover-border ring-1 ring-inset ring-popover-inset bg-popover px-2 py-1.5 font-sans text-[11px] text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+            'pointer-events-none z-50 origin-[var(--radix-tooltip-content-transform-origin)] overflow-hidden rounded-md bg-tooltip px-2 py-1.5 font-sans text-[11px] text-tooltip-foreground shadow-lg shadow-black/50 animate-in fade-in-0 zoom-in-95 duration-75 ease-out motion-reduce:animate-none data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1',
             className,
           )}
           {...props}
@@ -82,14 +88,16 @@ type TooltipProviderProps = TooltipPrimitive.TooltipProviderProps;
 
 const TooltipProvider = ({
   children,
-  delayDuration = 500,
-  skipDelayDuration = 300,
+  delayDuration = 0,
+  skipDelayDuration = 0,
+  disableHoverableContent = true,
   ...props
 }: TooltipProviderProps) => {
   return (
     <TooltipPrimitive.TooltipProvider
       delayDuration={delayDuration}
       skipDelayDuration={skipDelayDuration}
+      disableHoverableContent={disableHoverableContent}
       {...props}
     >
       {children}

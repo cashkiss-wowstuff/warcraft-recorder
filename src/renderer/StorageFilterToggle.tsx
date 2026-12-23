@@ -43,9 +43,13 @@ const StorageFilterToggle = (props: IProps) => {
       size="sm"
       onValueChange={setStorageFilter}
       variant="outline"
-      className="border border-background"
+      className="border border-popover-border/60 shadow-sm"
     >
-      <ToggleGroupItem value={StorageFilter.DISK} disabled={!hasDisk}>
+      <ToggleGroupItem
+        value={StorageFilter.DISK}
+        disabled={!hasDisk}
+        aria-label={getLocalePhrase(language, Phrase.ShowDiskOnlyTooltip)}
+      >
         <Tooltip
           content={getLocalePhrase(language, Phrase.ShowDiskOnlyTooltip)}
           onClick={() => {}}
@@ -54,7 +58,11 @@ const StorageFilterToggle = (props: IProps) => {
         </Tooltip>
       </ToggleGroupItem>
 
-      <ToggleGroupItem value={StorageFilter.CLOUD} disabled={!hasCloud}>
+      <ToggleGroupItem
+        value={StorageFilter.CLOUD}
+        disabled={!hasCloud}
+        aria-label={getLocalePhrase(language, Phrase.ShowCloudOnlyTooltip)}
+      >
         <Tooltip
           content={getLocalePhrase(language, Phrase.ShowCloudOnlyTooltip)}
           onClick={() => {}}
@@ -63,7 +71,10 @@ const StorageFilterToggle = (props: IProps) => {
         </Tooltip>
       </ToggleGroupItem>
 
-      <ToggleGroupItem value={StorageFilter.BOTH}>
+      <ToggleGroupItem
+        value={StorageFilter.BOTH}
+        aria-label={getLocalePhrase(language, Phrase.ShowBothTooltip)}
+      >
         <Tooltip
           content={getLocalePhrase(language, Phrase.ShowBothTooltip)}
           onClick={() => {}}

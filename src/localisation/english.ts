@@ -366,6 +366,8 @@ const ENGLISH: Translations = {
   [Phrase.RetailPtrLogPathLabel]: 'Retail PTR Log Path',
   [Phrase.InvalidRetailPtrLogPathText]: 'Invalid retail PTR log path',
   [Phrase.PlayerModeLabel]: 'Player Mode',
+  [Phrase.PlayerModeSingle]: 'Single player',
+  [Phrase.PlayerModeMulti]: 'Multiple players',
   [Phrase.UpdateAvailableTooltip]: 'An update is available. Click to install.',
   [Phrase.UpdateAvailableTitle]: 'Update Available',
   [Phrase.UpdateAvailableText]: 'There is an update available and ready to install.',
