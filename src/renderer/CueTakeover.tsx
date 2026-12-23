@@ -10,7 +10,6 @@ interface IProps {
   bossName: string;
   videoAttached: boolean;
   onJump: (card: CueCardData) => void;
-  onFeedback?: (card: CueCardData) => Promise<void>;
   onDismiss: () => void;
 }
 
@@ -22,7 +21,6 @@ const CueTakeover = ({
   bossName,
   videoAttached,
   onJump,
-  onFeedback,
   onDismiss,
 }: IProps) => {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -99,7 +97,6 @@ const CueTakeover = ({
           videoAttached={videoAttached}
           spellInfos={spellInfos}
           onJump={onJump}
-          onFeedback={onFeedback}
           onDismiss={onDismiss}
           size="takeover"
         />

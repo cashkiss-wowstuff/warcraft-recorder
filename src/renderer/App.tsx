@@ -568,32 +568,6 @@ const WarcraftRecorder = () => {
     }));
   };
 
-  const handleCueFeedback = async (card: CueCardData) => {
-    const record = latestCue?.record;
-    if (!record) {
-      throw new Error('No pull cue to give feedback on.');
-    }
-    const result = await ipc.submitCueFeedback(record.pullKey, card.id);
-    if (!result.ok) {
-      toast({
-        title: 'Could not save cue feedback',
-        description: result.error ?? 'Try again.',
-        duration: 5000,
-      });
-      throw new Error(result.error ?? 'Could not save cue feedback.');
-    }
-    toast({
-      title: 'Feedback saved',
-      description:
-        'Future cues will avoid this pattern and try the next explanation.',
-      duration: 4000,
-    });
-    if (cueTakeoverPullKey === record.pullKey) {
-      setCueTakeoverPullKey(null);
-    }
-    await fetchLatestCue();
-  };
-
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchLatestCue();
@@ -672,7 +646,6 @@ const WarcraftRecorder = () => {
           onHide: () => setHiddenCuePullKey(latestCue.record?.pullKey ?? null),
           onShow: () => setHiddenCuePullKey(null),
           onJump: handleCueJump,
-          onFeedback: handleCueFeedback,
         }
       : undefined;
 
@@ -749,7 +722,6 @@ const WarcraftRecorder = () => {
                   bossName={cueBossName}
                   videoAttached={Boolean(latestCue.videoName)}
                   onJump={handleCueJump}
-                  onFeedback={handleCueFeedback}
                   onDismiss={() => setCueTakeoverPullKey(null)}
                 />
               )}

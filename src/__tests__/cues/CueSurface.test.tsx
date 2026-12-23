@@ -53,7 +53,6 @@ describe('CueRail', () => {
   it('shows the newest cue in the pinned rail with the available bucket and working Details, navigation, jump, and dismiss', async () => {
     const onJump = jest.fn();
     const onDismiss = jest.fn();
-    const onFeedback = jest.fn().mockResolvedValue(undefined);
     const { container } = render(
       <CueRail
         cards={[first, second]}
@@ -61,7 +60,6 @@ describe('CueRail', () => {
         videoAttached
         onJump={onJump}
         onDismiss={onDismiss}
-        onFeedback={onFeedback}
       />,
     );
 
@@ -93,13 +91,8 @@ describe('CueRail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText('Available at death')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'This was not helpful' }),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'This was not helpful' }),
-    );
-    await waitFor(() => expect(onFeedback).toHaveBeenCalledWith(first));
-    expect(await screen.findByText('Feedback saved')).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'This was not helpful' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Jump to death' }));
     expect(onJump).toHaveBeenCalledWith(first);
@@ -131,10 +124,9 @@ describe('CueRail', () => {
 });
 
 describe('CueTakeover', () => {
-  it('is centered in a modal dialog, navigates cards, gives feedback, jumps, and dismisses by button, X, backdrop, and Escape', async () => {
+  it('is centered in a modal dialog, navigates cards, jumps, and dismisses by button, X, backdrop, and Escape', async () => {
     const onJump = jest.fn();
     const onDismiss = jest.fn();
-    const onFeedback = jest.fn().mockResolvedValue(undefined);
     render(
       <CueTakeover
         cards={[first, second]}
@@ -142,7 +134,6 @@ describe('CueTakeover', () => {
         videoAttached
         onJump={onJump}
         onDismiss={onDismiss}
-        onFeedback={onFeedback}
       />,
     );
 
@@ -165,10 +156,9 @@ describe('CueTakeover', () => {
         dialog.querySelectorAll('[data-defensive-bucket] img'),
       ).toHaveLength(1),
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: 'This was not helpful' }),
-    );
-    await waitFor(() => expect(onFeedback).toHaveBeenCalledWith(first));
+    expect(
+      screen.queryByRole('button', { name: 'This was not helpful' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Jump to death' }));
     expect(onJump).toHaveBeenCalledWith(first);

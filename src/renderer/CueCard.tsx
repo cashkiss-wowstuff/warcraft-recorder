@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { AlertTriangle, Play, ThumbsDown, X } from 'lucide-react';
+import { AlertTriangle, Play, X } from 'lucide-react';
 import type { CueCard as CueCardData } from 'main/cues/types';
 import type { SpellInfo } from 'main/deaths/types';
 import CueDefensiveBucket from './CueDefensiveBucket';
@@ -17,7 +16,6 @@ interface IProps {
   videoAttached: boolean;
   spellInfos?: Record<string, SpellInfo>;
   onJump?: (card: CueCardData) => void;
-  onFeedback?: (card: CueCardData) => Promise<void>;
   onDismiss?: () => void;
   size?: 'inline' | 'takeover';
   showJump?: boolean;
@@ -28,36 +26,18 @@ const CueCard = ({
   videoAttached,
   spellInfos,
   onJump,
-  onFeedback,
   onDismiss,
   size = 'inline',
   showJump = true,
 }: IProps) => {
   const fetchedSpellInfos = useCueSpellInfos(spellInfos ? undefined : [card]);
   const resolvedSpellInfos = spellInfos ?? fetchedSpellInfos;
-  const [feedbackPending, setFeedbackPending] = useState(false);
-  const [feedbackSent, setFeedbackSent] = useState(false);
   const takeover = size === 'takeover';
 
   const repeatClasses = card.repeat
     ? 'border-red-500/60 bg-red-500/[0.06]'
     : 'border-border bg-background';
   const accent = card.repeat ? 'text-red-300' : 'text-foreground';
-
-  const submitFeedback = async () => {
-    if (!onFeedback || feedbackPending || feedbackSent) {
-      return;
-    }
-    setFeedbackPending(true);
-    try {
-      await onFeedback(card);
-      setFeedbackSent(true);
-    } catch {
-      // The App surfaces the failure toast and keeps the button retryable.
-    } finally {
-      setFeedbackPending(false);
-    }
-  };
 
   return (
     <article
@@ -142,22 +122,6 @@ const CueCard = ({
             className="inline-flex h-7 items-center rounded border border-border px-2.5 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
           >
             Dismiss
-          </button>
-        )}
-        {onFeedback && (
-          <button
-            type="button"
-            onClick={submitFeedback}
-            disabled={feedbackPending || feedbackSent}
-            title="Tell the cue this advice was way off"
-            className="ml-auto inline-flex h-7 items-center gap-1 rounded px-2 text-[11px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:cursor-default disabled:opacity-60"
-          >
-            <ThumbsDown size={11} />
-            {feedbackSent
-              ? 'Feedback saved'
-              : feedbackPending
-                ? 'Saving...'
-                : 'This was not helpful'}
           </button>
         )}
       </div>

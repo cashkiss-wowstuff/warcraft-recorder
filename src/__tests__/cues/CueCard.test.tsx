@@ -1,12 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import CueCard from 'renderer/CueCard';
 import type { SpellInfo } from 'main/deaths/types';
 import { makeCard } from 'testFixtures/cueFixtures';
@@ -192,35 +186,30 @@ describe('CueCard', () => {
     expect(onJump).toHaveBeenCalledWith(card);
   });
 
-  it('renders dismissal and not-helpful controls with working handlers', async () => {
+  it('renders dismissal controls and hides the removed feedback button', () => {
     const card = makeCard();
     const onDismiss = jest.fn();
-    const onFeedback = jest.fn().mockResolvedValue(undefined);
     const { rerender } = render(
       <CueCard
         card={card}
         videoAttached={false}
         spellInfos={SPELL_INFOS}
         onDismiss={onDismiss}
-        onFeedback={onFeedback}
         size="takeover"
       />,
     );
     expect(document.querySelector('[data-cue-size="takeover"]')).not.toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'This was not helpful' }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'This was not helpful' }),
-    );
-    await waitFor(() => expect(onFeedback).toHaveBeenCalledWith(card));
-    expect(await screen.findByText('Feedback saved')).toBeInTheDocument();
     rerender(
       <CueCard
         card={card}
         videoAttached={false}
         spellInfos={SPELL_INFOS}
         onDismiss={onDismiss}
-        onFeedback={onFeedback}
       />,
     );
     expect(document.querySelector('[data-cue-size="inline"]')).not.toBeNull();

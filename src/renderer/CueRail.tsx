@@ -17,7 +17,6 @@ interface IProps {
   bossName: string;
   videoAttached: boolean;
   onJump: (card: CueCardData) => void;
-  onFeedback?: (card: CueCardData) => Promise<void>;
   onDismiss: () => void;
 }
 
@@ -29,7 +28,6 @@ const CueRail = ({
   bossName,
   videoAttached,
   onJump,
-  onFeedback,
   onDismiss,
 }: IProps) => {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -153,7 +151,6 @@ const CueRail = ({
             card={card}
             videoAttached={videoAttached}
             spellInfos={spellInfos}
-            onFeedback={onFeedback}
             showJump={false}
           />
         </div>
