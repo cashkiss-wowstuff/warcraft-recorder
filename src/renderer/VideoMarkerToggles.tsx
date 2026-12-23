@@ -82,15 +82,24 @@ const VideoMarkerToggles = (props: IProps) => {
           size="sm"
           onValueChange={setDeaths}
           variant="outline"
-          className="border border-popover-border/60 shadow-sm"
+          className="h-6 border border-popover-border/60 shadow-sm"
         >
-          <ToggleGroupItem value={DeathMarkers.ALL}>
+          <ToggleGroupItem
+            value={DeathMarkers.ALL}
+            className="h-6 px-1.5 text-[10px]"
+          >
             {getLocalePhrase(appState.language, Phrase.All)}
           </ToggleGroupItem>
-          <ToggleGroupItem value={DeathMarkers.OWN}>
+          <ToggleGroupItem
+            value={DeathMarkers.OWN}
+            className="h-6 px-1.5 text-[10px]"
+          >
             {getLocalePhrase(appState.language, Phrase.Own)}
           </ToggleGroupItem>
-          <ToggleGroupItem value={DeathMarkers.NONE}>
+          <ToggleGroupItem
+            value={DeathMarkers.NONE}
+            className="h-6 px-1.5 text-[10px]"
+          >
             {getLocalePhrase(appState.language, Phrase.None)}
           </ToggleGroupItem>
         </ToggleGroup>
@@ -110,12 +119,12 @@ const VideoMarkerToggles = (props: IProps) => {
           size="sm"
           variant="outline"
           onValueChange={setEncounterMarkers}
-          className="border border-popover-border/60 shadow-sm"
+          className="h-6 border border-popover-border/60 shadow-sm"
         >
-          <ToggleGroupItem value="true">
+          <ToggleGroupItem value="true" className="h-6 px-1.5 text-[10px]">
             {getLocalePhrase(appState.language, Phrase.On)}
           </ToggleGroupItem>
-          <ToggleGroupItem value="false">
+          <ToggleGroupItem value="false" className="h-6 px-1.5 text-[10px]">
             {getLocalePhrase(appState.language, Phrase.Off)}
           </ToggleGroupItem>
         </ToggleGroup>
@@ -135,12 +144,12 @@ const VideoMarkerToggles = (props: IProps) => {
           size="sm"
           variant="outline"
           onValueChange={setRoundMarkers}
-          className="border border-popover-border/60 shadow-sm"
+          className="h-6 border border-popover-border/60 shadow-sm"
         >
-          <ToggleGroupItem value="true">
+          <ToggleGroupItem value="true" className="h-6 px-1.5 text-[10px]">
             {getLocalePhrase(appState.language, Phrase.On)}
           </ToggleGroupItem>
-          <ToggleGroupItem value="false">
+          <ToggleGroupItem value="false" className="h-6 px-1.5 text-[10px]">
             {getLocalePhrase(appState.language, Phrase.Off)}
           </ToggleGroupItem>
         </ToggleGroup>
@@ -149,7 +158,7 @@ const VideoMarkerToggles = (props: IProps) => {
   };
 
   return (
-    <div className="flex items-center gap-x-3">
+    <div className="flex items-center gap-x-2">
       {renderDeathSelection()}
       {category === VideoCategory.MythicPlus && renderEncounterSelection()}
       {category === VideoCategory.SoloShuffle && renderRoundSelection()}

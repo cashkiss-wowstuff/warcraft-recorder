@@ -292,9 +292,9 @@ const SearchBar = (props: IProps) => {
     };
 
     return (
-      <div className="mx-3 flex items-center">
+      <div className="mx-1.5 flex items-center">
         <Search
-          size={15}
+          size={12}
           className="shrink-0 text-foreground-lighter"
           aria-hidden="true"
         />
@@ -309,18 +309,18 @@ const SearchBar = (props: IProps) => {
   };
 
   const classNames = {
-    root: 'relative flex h-9 w-full cursor-text items-center rounded-md border border-popover-border/60 bg-card text-sm text-popover-foreground shadow-sm transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/40',
+    root: 'search-filter-root relative flex h-6 w-full cursor-text items-center rounded-md border border-popover-border/60 bg-card text-[11px] text-popover-foreground shadow-sm transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/40',
     rootIsActive: 'is-active',
     rootIsDisabled: 'is-disabled',
     rootIsInvalid: 'is-invalid',
     label: 'react-tags__label',
-    tagList: 'flex items-center pl-1',
+    tagList: 'flex items-center pl-0.5',
     tagListItem: 'react-tags__list-item inline-flex items-center',
-    tag: 'h-7 p-1 px-2 mx-1 rounded-md text-white text-sm',
+    tag: 'mx-0.5 h-5 rounded px-1.5 text-[10px] text-white',
     tagName: 'react-tags__tag-name',
     comboBox: 'react-tags__combobox min-w-0 flex-1',
     input:
-      'react-tags__combobox-input mx-2 w-full min-w-0 bg-transparent text-sm text-popover-foreground outline-none placeholder:text-foreground-lighter',
+      'react-tags__combobox-input mx-1 w-full min-w-0 bg-transparent text-[11px] text-popover-foreground outline-none placeholder:text-foreground-lighter',
     listBox:
       'react-tags__listbox bg-card rounded-md border border-popover-border/60 shadow-lg',
     option: 'react-tags__listbox-option',

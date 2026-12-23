@@ -9,7 +9,7 @@ const labelVariants = cva(
 );
 
 const filterLabelVariants = cva(
-  'mb-1.5 flex h-3.5 items-center whitespace-nowrap text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-foreground-lighter',
+  'mb-0.5 flex h-2.5 items-center whitespace-nowrap text-[9px] font-semibold uppercase leading-none tracking-[0.07em] text-foreground-lighter',
 );
 
 const Label = React.forwardRef<

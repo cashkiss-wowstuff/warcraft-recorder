@@ -1178,6 +1178,11 @@ input[type='submit'].btn-block {
   max-width: 100%;
 }
 
+.search-filter-root {
+  height: 1.5rem;
+  min-height: 1.5rem;
+}
+
 .react-tags__combobox-input {
   /* prevent autoresize overflowing the container */
   max-width: 100%;

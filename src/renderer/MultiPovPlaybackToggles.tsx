@@ -53,20 +53,22 @@ const MultiPovPlaybackToggles = (props: IProps) => {
           size="sm"
           onValueChange={onValueChange}
           variant="outline"
-          className="border border-popover-border/60 shadow-sm"
+          className="h-6 border border-popover-border/60 shadow-sm"
         >
           <ToggleGroupItem
             value="false"
             aria-label={getLocalePhrase(language, Phrase.PlayerModeSingle)}
+            className="h-6 w-6 px-0"
           >
-            <TvMinimal size={18} aria-hidden="true" />
+            <TvMinimal size={13} aria-hidden="true" />
           </ToggleGroupItem>
           <ToggleGroupItem
             value="true"
             disabled={!allowMultiPlayer}
             aria-label={getLocalePhrase(language, Phrase.PlayerModeMulti)}
+            className="h-6 w-6 px-0"
           >
-            <LayoutGrid size={18} aria-hidden="true" />
+            <LayoutGrid size={13} aria-hidden="true" />
           </ToggleGroupItem>
         </ToggleGroup>
       </div>

@@ -92,7 +92,7 @@ const DateRangePicker = (props: IProps) => {
       primaryColor="red"
       inputId="date-filter"
       containerClassName="relative tailwind-datepicker" // See App.css for tailwind overrides. This library doesn't expose much.
-      inputClassName="relative h-9 w-[228px] rounded-md border border-popover-border/60 bg-card pl-3 pr-10 text-sm text-popover-foreground shadow-sm transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-foreground-lighter focus:border-primary/70 focus:outline-none focus:ring-1 focus:ring-primary/40"
+      inputClassName="relative h-6 w-[190px] rounded-md border border-popover-border/60 bg-card pl-2 pr-7 text-[11px] text-popover-foreground shadow-sm transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-foreground-lighter focus:border-primary/70 focus:outline-none focus:ring-1 focus:ring-primary/40"
       i18n={i18n}
       configs={configs}
     />

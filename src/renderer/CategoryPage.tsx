@@ -530,7 +530,7 @@ const CategoryPage = (props: IProps) => {
 
       const pending = isPending(toLock);
       const disabled = noPermission || toLock.length < 1 || pending;
-      const icon = lock ? <LockKeyhole size={18} /> : <LockOpen size={18} />;
+      const icon = lock ? <LockKeyhole size={13} /> : <LockOpen size={13} />;
 
       let tooltip = '';
 
@@ -557,7 +557,7 @@ const CategoryPage = (props: IProps) => {
               className={bulkButtonClass}
             >
               {pending ? (
-                <CircularProgress color="inherit" size={18} />
+                <CircularProgress color="inherit" size={12} />
               ) : (
                 <span aria-hidden="true">{icon}</span>
               )}
@@ -609,7 +609,7 @@ const CategoryPage = (props: IProps) => {
                 )}
                 className={bulkButtonClass}
               >
-                <Trash size={18} aria-hidden="true" />
+                <Trash size={13} aria-hidden="true" />
               </Button>
             </DeleteDialog>
           </div>
@@ -645,9 +645,9 @@ const CategoryPage = (props: IProps) => {
       }
 
       const icon = upload ? (
-        <CloudUpload size={18} />
+        <CloudUpload size={13} />
       ) : (
-        <CloudDownload size={18} />
+        <CloudDownload size={13} />
       );
 
       return (
@@ -697,11 +697,11 @@ const CategoryPage = (props: IProps) => {
     };
 
     const bulkButtonClass =
-      'border border-popover-border/60 bg-card text-foreground-lighter shadow-sm hover:border-popover-border hover:bg-secondary hover:text-popover-foreground';
+      'h-6 w-6 border border-popover-border/60 bg-card p-0 text-foreground-lighter shadow-sm hover:border-popover-border hover:bg-secondary hover:text-popover-foreground';
 
     return (
       <>
-        <div className="flex w-full flex-wrap items-end gap-x-3 gap-y-2 border-y border-video-border/70 bg-background px-4 py-2">
+        <div className="flex w-full flex-wrap items-end gap-x-2 gap-y-1 border-y border-video-border/70 bg-background px-4 py-0.5">
           <MultiPovPlaybackToggles
             appState={appState}
             setAppState={setAppState}
@@ -717,7 +717,7 @@ const CategoryPage = (props: IProps) => {
             />
           )}
 
-          <div className="flex min-w-[280px] flex-[2] items-end gap-x-2">
+          <div className="flex min-w-[260px] flex-[2] items-end gap-x-1.5">
             <div className="min-w-[180px] flex-1">
               <SearchBar
                 key={category}
@@ -749,16 +749,16 @@ const CategoryPage = (props: IProps) => {
               type="button"
               onClick={cue.onShow}
               title="Show the latest next-pull cue"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
             >
-              <ShieldAlert size={12} />
+              <ShieldAlert size={10} />
               Next-pull cue
             </button>
           )}
 
           <div className="ml-auto flex shrink-0 flex-col">
             {renderSelectionLabel()}
-            <div className="flex h-9 items-center gap-x-1">
+            <div className="flex h-6 items-center gap-x-1">
               {config.cloudUpload && renderBulkTransferButton(true)}
               {config.cloudStorage && renderBulkTransferButton(false)}
               {renderBulkLockButton()}
