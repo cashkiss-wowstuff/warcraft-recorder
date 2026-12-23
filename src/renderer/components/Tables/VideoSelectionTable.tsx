@@ -61,7 +61,10 @@ const VideoSelectionTable = (props: IProps) => {
    */
   const onRowClick = useCallback(
     (
-      event: React.MouseEvent<HTMLTableRowElement> | KeyboardEvent,
+      event:
+        | React.MouseEvent<HTMLTableRowElement>
+        | React.KeyboardEvent<HTMLTableRowElement>
+        | KeyboardEvent,
       row: Row<typeof stockFeatures, RendererVideo>,
     ) => {
       const allRows = table.getSortedRowModel().rows;
@@ -178,7 +181,20 @@ const VideoSelectionTable = (props: IProps) => {
         const nextRow = sortedRows[nextIndex];
 
         if (nextRow) {
+          const rowFocused =
+            document.activeElement instanceof HTMLElement &&
+            document.activeElement.dataset.rowId !== undefined;
+
           onRowClick(event, nextRow);
+
+          if (rowFocused) {
+            window.requestAnimationFrame(() => {
+              const nextElement = document.querySelector<HTMLElement>(
+                `tr[data-row-id="${CSS.escape(nextRow.id)}"]`,
+              );
+              nextElement?.focus();
+            });
+          }
         }
 
         event.preventDefault();
@@ -363,8 +379,18 @@ const VideoSelectionTable = (props: IProps) => {
         ? 'auto'
         : cell.column.getSize();
 
+    const isNumeric = ['Result', 'Pull', 'Duration', 'Date', 'Level'].includes(
+      cell.column.id,
+    );
+
     return (
-      <td className="px-2" key={cell.id} style={{ width }}>
+      <td
+        className={`overflow-hidden px-2 align-middle ${
+          isNumeric ? 'tabular-nums' : ''
+        }`}
+        key={cell.id}
+        style={{ width }}
+      >
         {flexRender(cell.column.columnDef.cell, cell.getContext())}
       </td>
     );
@@ -379,22 +405,37 @@ const VideoSelectionTable = (props: IProps) => {
     sortedIndex: number,
   ) => {
     const cells = row.getVisibleCells();
-    let className = 'cursor-pointer  ';
+    let className =
+      'group/row h-10 cursor-pointer text-[13px] leading-5 text-foreground-lighter outline-none transition-colors duration-150 ease-out focus-visible:[outline:2px_solid_hsl(var(--foreground-lighter))] focus-visible:[outline-offset:-2px] ';
 
     if (selected) {
-      className += 'bg-secondary/100 ';
+      className +=
+        'bg-secondary/70 [&>td:first-child]:shadow-[inset_2px_0_0_hsl(var(--primary))] ';
     } else if (sortedIndex % 2 === 0) {
-      className += 'bg-secondary/15 hover:bg-secondary/80 ';
+      className += 'bg-white/[0.02] hover:bg-white/[0.055] ';
     } else {
-      className += 'hover:bg-secondary/80 ';
+      className += 'hover:bg-white/[0.055] ';
     }
 
     return (
       <tr
         key={row.id}
         ref={selected ? selectedRowRef : undefined}
+        data-row-id={row.id}
+        tabIndex={selected ? 0 : -1}
+        aria-selected={selected}
         className={className}
         onClick={(event) => onRowClick(event, row)}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) {
+            return;
+          }
+
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onRowClick(event, row);
+          }
+        }}
       >
         {cells.map(renderBaseCell)}
       </tr>
@@ -461,7 +502,7 @@ const VideoSelectionTable = (props: IProps) => {
             <ChevronLeft size={16} />
           </Button>
 
-          <span className="flex items-center gap-1 text-foreground text-sm">
+          <span className="flex items-center gap-1 text-foreground-lighter text-sm tabular-nums">
             {indicator}
           </span>
 

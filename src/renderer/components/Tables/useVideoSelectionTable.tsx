@@ -174,6 +174,7 @@ const useVideoSelectionTable = (
       },
       {
         id: 'Date',
+        size: 128,
         accessorFn: (v) => videoToDate(v),
         header: () => DateHeader(language),
         cell: populateDateCell,
@@ -251,6 +252,7 @@ const useVideoSelectionTable = (
     },
     {
       id: 'Date',
+      size: 128,
       accessorFn: (v) => videoToDate(v),
       header: () => DateHeader(language),
       cell: populateDateCell,
@@ -328,6 +330,7 @@ const useVideoSelectionTable = (
     },
     {
       id: 'Date',
+      size: 128,
       accessorFn: (v) => videoToDate(v),
       header: () => DateHeader(language),
       cell: populateDateCell,
@@ -391,6 +394,7 @@ const useVideoSelectionTable = (
     },
     {
       id: 'Date',
+      size: 128,
       accessorFn: (v) => videoToDate(v),
       header: () => DateHeader(language),
       cell: populateDateCell,
@@ -456,6 +460,7 @@ const useVideoSelectionTable = (
     },
     {
       id: 'Date',
+      size: 128,
       accessorFn: (v) => videoToDate(v),
       header: () => ClippedAtHeader(language),
       cell: populateDateCell,
@@ -532,6 +537,7 @@ const useVideoSelectionTable = (
     },
     {
       id: 'Date',
+      size: 128,
       accessorFn: (v) => videoToDate(v),
       header: () => DateHeader(language),
       cell: populateDateCell,

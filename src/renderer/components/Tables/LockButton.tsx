@@ -27,7 +27,7 @@ const LockButton = (props: LockButtonProps) => {
   const noPermission =
     (!write && video.cloud) || (!del && video.cloud && isProtected);
 
-  const icon = isProtected ? <LockKeyhole size={18} /> : <LockOpen size={18} />;
+  const icon = isProtected ? <LockKeyhole size={16} /> : <LockOpen size={16} />;
 
   let tooltip = '';
 
@@ -41,17 +41,26 @@ const LockButton = (props: LockButtonProps) => {
 
   return (
     <Tooltip content={tooltip}>
-      <div className="flex justify-center items-center">
+      <div className="flex items-center justify-center">
         <Button
           variant="ghost"
           size="xs"
+          aria-label={getLocalePhrase(
+            language,
+            isProtected ? Phrase.UnstarSelected : Phrase.StarSelected,
+          )}
           onClick={(event) => {
             stopPropagation(event);
             run({ type: 'protect', value: !isProtected }, [video]);
           }}
           disabled={noPermission || pending}
+          className="h-7 w-7 p-0 text-foreground-lighter hover:bg-white/10 hover:text-popover-foreground"
         >
-          {pending ? <CircularProgress color="inherit" size={18} /> : icon}
+          {pending ? (
+            <CircularProgress color="inherit" size={16} />
+          ) : (
+            <span aria-hidden="true">{icon}</span>
+          )}
         </Button>
       </div>
     </Tooltip>

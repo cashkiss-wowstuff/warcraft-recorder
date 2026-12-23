@@ -27,9 +27,9 @@ const MultiTagButton = (props: MultiTagButtonProps) => {
 
   const icon =
     tagged > 0 ? (
-      <FolderMessageSquareMore size={18} />
+      <FolderMessageSquareMore size={16} aria-hidden="true" />
     ) : (
-      <FolderMessageSquare size={18} />
+      <FolderMessageSquare size={16} aria-hidden="true" />
     );
 
   return (
@@ -38,11 +38,13 @@ const MultiTagButton = (props: MultiTagButtonProps) => {
         <Button
           variant="ghost"
           size="xs"
+          aria-label={tooltip}
           onClick={(event) => {
             stopPropagation(event);
             setTagDialogVideoTargetId(parent.uniqueId);
             setDialog(DialogType.TAG);
           }}
+          className="h-7 w-7 p-0 text-foreground-lighter hover:bg-white/10 hover:text-popover-foreground"
         >
           {icon}
         </Button>

@@ -31,16 +31,18 @@ const TagButton = (props: TagButtonProps) => {
           <Button
             variant="ghost"
             size="xs"
+            aria-label={getLocalePhrase(language, Phrase.OpenTagDialog)}
             onClick={(event) => {
               stopPropagation(event);
               setTagDialogVideoTargetId(video.uniqueId);
               setDialog(DialogType.TAG);
             }}
+            className="h-7 w-7 p-0 text-foreground-lighter hover:bg-white/10 hover:text-popover-foreground"
           >
             {foundTag ? (
-              <FolderMessageSquareMore size={18} />
+              <FolderMessageSquareMore size={16} aria-hidden="true" />
             ) : (
-              <FolderMessageSquare size={18} />
+              <FolderMessageSquare size={16} aria-hidden="true" />
             )}
           </Button>
         </div>
@@ -50,7 +52,7 @@ const TagButton = (props: TagButtonProps) => {
 
   const noPermission = !cloudStatus.write && group.some((v) => v.cloud);
   let tag = '';
-  let icon = <MessageSquare size={18} />;
+  let icon = <MessageSquare size={16} aria-hidden="true" />;
 
   let tooltip = noPermission
     ? getLocalePhrase(language, Phrase.GuildNoPermission)
@@ -58,7 +60,7 @@ const TagButton = (props: TagButtonProps) => {
 
   if (foundTag) {
     tag = foundTag;
-    icon = <MessageSquareMore size={18} />;
+    icon = <MessageSquareMore size={16} aria-hidden="true" />;
 
     if (tag.length > 50) {
       tooltip = `${tag.slice(0, 50)}...`;
@@ -73,12 +75,14 @@ const TagButton = (props: TagButtonProps) => {
         <Button
           variant="ghost"
           size="xs"
+          aria-label={getLocalePhrase(language, Phrase.OpenTagDialog)}
           disabled={noPermission}
           onClick={(event) => {
             stopPropagation(event);
             setTagDialogVideoTargetId(video.uniqueId);
             setDialog(DialogType.TAG);
           }}
+          className="h-7 w-7 p-0 text-foreground-lighter hover:bg-white/10 hover:text-popover-foreground"
         >
           {icon}
         </Button>

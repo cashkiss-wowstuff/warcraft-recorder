@@ -26,9 +26,9 @@ const MultiLockButton = (props: MultiLockButtonProps) => {
     getLocalePhrase(language, Phrase.OpenLockDialog) + ` (${locked}/${total})`;
 
   const icon = [parent, ...parent.multiPov].some((rv) => rv.isProtected) ? (
-    <FolderLocked size={20} />
+    <FolderLocked size={18} aria-hidden="true" />
   ) : (
-    <FolderUnlocked size={20} />
+    <FolderUnlocked size={18} aria-hidden="true" />
   );
 
   return (
@@ -37,11 +37,13 @@ const MultiLockButton = (props: MultiLockButtonProps) => {
         <Button
           variant="ghost"
           size="xs"
+          aria-label={tooltip}
           onClick={(event) => {
             stopPropagation(event);
             setLockDialogVideoTargetId(parent.uniqueId);
             setDialog(DialogType.LOCK);
           }}
+          className="h-7 w-7 p-0 text-foreground-lighter hover:bg-white/10 hover:text-popover-foreground"
         >
           {icon}
         </Button>
