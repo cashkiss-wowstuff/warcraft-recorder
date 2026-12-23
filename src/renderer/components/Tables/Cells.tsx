@@ -31,6 +31,7 @@ import { Tooltip } from '../Tooltip/Tooltip';
 import { getLocalePhrase } from 'localisation/translations';
 import {
   Clapperboard,
+  Copy,
   ExternalLink,
   Loader2,
   LockKeyhole,
@@ -282,6 +283,95 @@ const DiscordUploadCell = ({
   );
 };
 
+export const populateCopyClipCell = (
+  ctx: CellContext<typeof stockFeatures, RendererVideo, unknown>,
+  language: Language,
+) => {
+  const clip = ctx.getValue() as RendererClip;
+  return <CopyClipCell key={clip.uniqueId} clip={clip} language={language} />;
+};
+
+const isLocalCopyClip = (clip: RendererClip): boolean => {
+  if (clip.cloud === true) {
+    return false;
+  }
+  const source = clip.videoSource;
+  if (typeof source !== 'string' || !source.trim()) {
+    return false;
+  }
+  return !/^[a-z][a-z0-9+.-]*:\/\//i.test(source);
+};
+
+const CopyClipCell = ({
+  clip,
+  language,
+}: {
+  clip: RendererClip;
+  language: Language;
+}) => {
+  const [busy, setBusy] = useState(false);
+  const disabled = !isLocalCopyClip(clip);
+  const tooltip = disabled
+    ? getLocalePhrase(language, Phrase.CopyClipUnavailableTooltip)
+    : getLocalePhrase(language, Phrase.CopyClipTooltip);
+
+  const copy = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    stopPropagation(event);
+    if (disabled || busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await window.electron.ipcRenderer.copyFileToClipboard(
+        clip.videoSource,
+      );
+      if (result.ok) {
+        toast({
+          title: 'Copied to clipboard',
+          duration: 5000,
+        });
+      } else {
+        toast({
+          title: 'Copy failed',
+          description: result.error,
+          variant: 'destructive',
+          duration: 6000,
+        });
+      }
+    } catch {
+      toast({
+        title: 'Copy failed',
+        description: 'Could not copy the clip to the clipboard.',
+        variant: 'destructive',
+        duration: 6000,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box className="inline-flex">
+      <Tooltip content={tooltip}>
+        <span className={disabled ? 'cursor-not-allowed' : undefined}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={tooltip}
+            disabled={disabled || busy}
+            onClick={copy}
+          >
+            {busy ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Copy size={18} />
+            )}
+          </Button>
+        </span>
+      </Tooltip>
+    </Box>
+  );
+};
 export const populateKillVideoCell = (
   ctx: CellContext<typeof stockFeatures, RendererVideo, unknown>,
   language: Language,

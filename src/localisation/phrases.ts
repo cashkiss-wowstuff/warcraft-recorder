@@ -594,6 +594,8 @@ enum Phrase {
   SidebarWidthDescription,
   DiscordUploadTooltip,
   DiscordUploadUnavailableTooltip,
+  CopyClipTooltip,
+  CopyClipUnavailableTooltip,
 }
 
 enum Language {

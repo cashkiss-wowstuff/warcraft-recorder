@@ -31,6 +31,7 @@ import type {
   StoredPlan,
 } from 'main/cues/types';
 import type { DiscordUploadResult } from 'main/discord/types';
+import type { CopyFileToClipboardResult } from 'main/fileClipboard';
 
 declare global {
   interface Window {
@@ -189,6 +190,9 @@ declare global {
           profile?: CharacterProfile;
           error?: string;
         }>;
+        copyFileToClipboard(
+          filePath: string,
+        ): Promise<CopyFileToClipboardResult>;
         getHardwareAcceleration(): boolean;
         createDiagsBundle(): Promise<string>;
         openSystemExplorer(path: string): void;

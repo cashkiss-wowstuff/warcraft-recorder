@@ -597,6 +597,8 @@ const ENGLISH: Translations = {
   [Phrase.SidebarWidthDescription]: 'Width of the sidebar in pixels.',
   [Phrase.DiscordUploadTooltip]: 'Upload clip to Discord',
   [Phrase.DiscordUploadUnavailableTooltip]: 'Only clips saved on this computer can be uploaded to Discord.',
+  [Phrase.CopyClipTooltip]: 'Copy clip to clipboard',
+  [Phrase.CopyClipUnavailableTooltip]: 'Only clips saved on this computer can be copied to the clipboard.',
 };
 
 export default ENGLISH;
