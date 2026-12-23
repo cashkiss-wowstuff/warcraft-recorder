@@ -1,11 +1,4 @@
-import {
-  Dispatch,
-  SetStateAction,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -14,13 +7,8 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Siren,
 } from 'lucide-react';
-import type { AppState, RendererVideo } from 'main/types';
-import { Pages } from 'main/types';
-import { VideoCategory } from 'types/VideoCategory';
 import type {
-  CueCard as CueCardData,
   CueSelfTestResult,
   CueSettings,
   DamageSequenceKey,
@@ -29,11 +17,8 @@ import type {
   PlanScope,
 } from 'main/cues/types';
 import CueCard from './CueCard';
-import { findAttachedVideo } from './cueJump';
 
 interface IProps {
-  videoState: RendererVideo[];
-  setAppState: Dispatch<SetStateAction<AppState>>;
   refreshToken: number;
 }
 
@@ -54,7 +39,7 @@ const SEQUENCE_LABELS: Record<DamageSequenceKey, string> = {
 
 const RACE_OPTIONS = ['Dwarf', 'Dark Iron Dwarf'];
 
-const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
+const LatestPullPage = ({ refreshToken }: IProps) => {
   const [latest, setLatest] = useState<LatestPullResponse | undefined>(
     undefined,
   );
@@ -318,40 +303,15 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
     return copy;
   };
 
-  const attachedVideo = findAttachedVideo(videoState, latest?.videoName);
-  const hasCards = (latest?.cards.length ?? 0) > 0;
-  const isUnavailable = latest?.record?.logStatus === 'unavailable';
-
-  const handleJump = (card: CueCardData) => {
-    if (!attachedVideo || !latest?.videoName) {
-      return;
-    }
-    setAppState((prev) => ({
-      ...prev,
-      page: Pages.None,
-      category: VideoCategory.Raids,
-      selectedVideos: [attachedVideo],
-      videoFilterTags: [],
-      multiPlayerMode: false,
-      playing: false,
-      cueJump: {
-        requestId: Date.now() + Math.floor(Math.random() * 100000),
-        videoName: latest.videoName as string,
-        guid: card.guid,
-        timestamp: card.timestamp,
-      },
-    }));
-  };
-
   return (
     <div className="h-full w-full overflow-y-auto bg-background px-6 py-5 text-foreground">
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold">Latest pull cues</h1>
+            <h1 className="text-lg font-semibold">Pull cue settings</h1>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              One cue per own death for the next pull. Log data lands before
-              video processing finishes.
+              Plan inputs, character race, finding order, and the cue self-test.
+              Cues appear on the Raids page.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -427,8 +387,8 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
 
         {!loading && !error && !latest?.record && (
           <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            No raid pull recorded yet. Finish a raid pull in WCR and its cues
-            will appear here as soon as the combat log settles.
+            No raid pull recorded yet. Finish a raid pull in WCR and its cue
+            will appear on the Raids page as soon as the combat log settles.
           </div>
         )}
 
@@ -449,59 +409,12 @@ const LatestPullPage = ({ videoState, setAppState, refreshToken }: IProps) => {
                     : `${identity?.encounterId} / difficulty ${identity?.difficultyId}`}
                 </p>
               </div>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  attachedVideo
-                    ? 'bg-emerald-500/10 text-emerald-400'
-                    : 'bg-muted text-muted-foreground'
-                }`}
-              >
-                {attachedVideo
-                  ? 'Video attached'
-                  : latest.videoName
-                    ? 'No local video'
-                    : 'Video not attached yet'}
-              </span>
             </div>
-
             {settingsWarning && (
               <p className="mt-2 text-[11px] text-amber-400">
                 {settingsWarning}
               </p>
             )}
-
-            <div className="mt-4">
-              {isUnavailable && (
-                <div className="mb-3 flex items-start gap-2 rounded border border-amber-500/40 bg-amber-500/[0.06] p-2.5 text-xs text-amber-300">
-                  <Siren size={14} className="mt-0.5 shrink-0" />
-                  <span>
-                    Log unavailable. No diagnosis or plan gap is guessed; only
-                    observed-time fallbacks are shown.
-                  </span>
-                </div>
-              )}
-
-              {hasCards ? (
-                <div className="flex flex-col gap-2">
-                  {latest.cards.map((card) => (
-                    <CueCard
-                      key={card.id}
-                      card={card}
-                      videoAttached={!!attachedVideo}
-                      onJump={handleJump}
-                    />
-                  ))}
-                </div>
-              ) : isUnavailable ? (
-                <div className="rounded border border-border p-3 text-sm text-amber-300">
-                  Log unavailable
-                </div>
-              ) : (
-                <div className="rounded border border-border p-3 text-sm text-muted-foreground">
-                  No own death in this pull. Nothing to fix for the next pull.
-                </div>
-              )}
-            </div>
           </section>
         )}
 

@@ -15,6 +15,7 @@ import SettingsPage from './SettingsPage';
 import CategoryPage from './CategoryPage';
 import InstantReplay from './InstantReplay';
 import LatestPullPage from './LatestPullPage';
+import type { CueSurfaceControls } from './cueJump';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -35,6 +36,7 @@ interface IProps {
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
   activityStatus: ActivityStatus | null;
   cueRefreshToken: number;
+  cue?: CueSurfaceControls;
 }
 
 /**
@@ -60,6 +62,7 @@ const Layout = (props: IProps) => {
     setInstantReplayState,
     activityStatus,
     cueRefreshToken,
+    cue,
   } = props;
   const { page, category } = appState;
 
@@ -74,6 +77,7 @@ const Layout = (props: IProps) => {
         setAppState={setAppState}
         persistentProgressRef={persistentProgressRef}
         playerHeightRef={playerHeightRef}
+        cue={cue}
       />
     );
   };
@@ -109,13 +113,7 @@ const Layout = (props: IProps) => {
   };
 
   const renderLatestPullPage = () => {
-    return (
-      <LatestPullPage
-        videoState={videoState}
-        setAppState={setAppState}
-        refreshToken={cueRefreshToken}
-      />
-    );
+    return <LatestPullPage refreshToken={cueRefreshToken} />;
   };
 
   const renderInstantReplay = () => {

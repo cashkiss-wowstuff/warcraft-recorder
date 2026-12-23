@@ -242,6 +242,59 @@ describe('CueStore persistence and lookup', () => {
     }
   });
 
+  it('records cue feedback by scope and killing blow and deduplicates entries', () => {
+    const { dir, store } = tempStore();
+    try {
+      const id = identity();
+      const entry = store.recordFeedback(
+        id,
+        1304424,
+        ' Extinguish ',
+        'missedCover',
+      );
+      expect(entry).toMatchObject({
+        playerGuid: OWN,
+        encounterId: 3421,
+        difficultyId: 16,
+        killingBlowId: 1304424,
+        killingBlowName: 'Extinguish',
+        finding: 'missedCover',
+      });
+      expect(store.getFeedbackForScope(id)).toEqual([
+        {
+          playerGuid: OWN,
+          encounterId: 3421,
+          difficultyId: 16,
+          killingBlowId: 1304424,
+          killingBlowName: 'Extinguish',
+          finding: 'missedCover',
+        },
+      ]);
+      const duplicate = store.recordFeedback(
+        id,
+        1304424,
+        'extinguish',
+        'missedCover',
+      );
+      expect(duplicate.createdAt).toBe(entry.createdAt);
+      expect(store.readFeedback()).toHaveLength(1);
+
+      expect(
+        store.getFeedbackForScope(identity({ encounterId: 9999 })),
+      ).toEqual([]);
+      store.recordFeedback(id, 1304424, 'Extinguish', 'damageSequence');
+      expect(store.readFeedback()).toHaveLength(2);
+
+      fs.writeFileSync(store.feedbackPath, '{oops', 'utf8');
+      expect(store.readFeedback()).toEqual([]);
+      expect(() =>
+        store.recordFeedback(identity({ playerGuid: '' }), 0, '', 'watch'),
+      ).toThrow('Character GUID is required');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('validates settings on read and write and resets to canonical defaults', () => {
     const { dir, store } = tempStore();
     try {

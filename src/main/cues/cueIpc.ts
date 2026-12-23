@@ -35,6 +35,17 @@ export function registerCueIpc(service: CueService): void {
     }
   });
 
+  ipcMain.handle('cues:feedback', (_event, pullKey: string, cardId: string) => {
+    try {
+      return service.recordCueFeedback(
+        String(pullKey ?? ''),
+        String(cardId ?? ''),
+      );
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  });
+
   ipcMain.handle('cues:getPlan', (_event, scope: PlanScope) => {
     try {
       return service.getPlan(scope);

@@ -69,6 +69,8 @@ import { toast } from './components/Toast/useToast';
 import { Phrase } from 'localisation/phrases';
 import { VideoCategory } from 'types/VideoCategory';
 import DeathsPanel from './DeathsPanel';
+import CueRail from './CueRail';
+import type { CueSurfaceControls } from './cueJump';
 
 interface IProps {
   videos: RendererVideo[];
@@ -79,6 +81,7 @@ interface IProps {
   config: ConfigurationSchema;
   appState: AppState;
   setAppState: React.Dispatch<React.SetStateAction<AppState>>;
+  cue?: CueSurfaceControls;
 }
 
 const ipc = window.electron.ipcRenderer;
@@ -99,6 +102,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     setAppState,
     filteredState,
     instantReplay,
+    cue,
   } = props;
 
   const { playing, multiPlayerMode, language, selectedVideos, storageFilter } =
@@ -1514,8 +1518,8 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
 
   return (
     <div id="player-and-controls" className="w-full h-full flex flex-row">
-      <div className="flex-1 min-w-0 h-full">
-        <div style={{ height: 'calc(100% - 40px)' }}>
+      <div className="flex-1 min-w-0 h-full flex flex-col">
+        <div className="relative min-h-0 flex-1">
           <div className="w-full h-full relative">
             <div className={playerDivClass}>{srcs.map(renderPlayer)}</div>
             {isDrawingEnabled && renderDrawingOverlay()}
@@ -1524,6 +1528,17 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         </div>
 
         {renderControls()}
+
+        {!instantReplay && cue && cue.cards.length > 0 && !cue.hidden && (
+          <CueRail
+            cards={cue.cards}
+            bossName={cue.bossName}
+            videoAttached={cue.videoAttached}
+            onJump={cue.onJump}
+            onFeedback={cue.onFeedback}
+            onDismiss={cue.onHide}
+          />
+        )}
       </div>
 
       <DeathsPanel

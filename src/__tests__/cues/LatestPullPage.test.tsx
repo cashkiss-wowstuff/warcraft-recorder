@@ -1,5 +1,4 @@
-/** @jest-environment jsdom */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+﻿/** @jest-environment jsdom */
 import '@testing-library/jest-dom';
 import {
   cleanup,
@@ -10,8 +9,6 @@ import {
   within,
 } from '@testing-library/react';
 import LatestPullPage from 'renderer/LatestPullPage';
-import { Pages } from 'main/types';
-import { VideoCategory } from 'types/VideoCategory';
 import { DAMAGE_SEQUENCE_KEYS, FINDING_KEYS } from 'main/cues/types';
 import type {
   CueSettings,
@@ -22,7 +19,6 @@ import type {
 } from 'main/cues/types';
 import {
   OWN,
-  START,
   identity,
   makeCard,
   makeRecord,
@@ -106,32 +102,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-const renderPage = (
-  options: {
-    videoState?: any[];
-    refreshToken?: number;
-    setAppState?: jest.Mock;
-  } = {},
-) => {
-  const setAppState = options.setAppState ?? jest.fn();
-  const result = render(
-    <LatestPullPage
-      videoState={options.videoState ?? []}
-      setAppState={setAppState as any}
-      refreshToken={options.refreshToken ?? 0}
-    />,
-  );
-  return { ...result, setAppState };
-};
-
-const LOCAL_VIDEO = {
-  videoName: 'pull.mp4',
-  cloud: false,
-  start: START,
-  duration: 60,
-  encounterID: 3421,
-  player: { _GUID: OWN },
-};
+const renderPage = (refreshToken = 0) =>
+  render(<LatestPullPage refreshToken={refreshToken} />);
 
 describe('LatestPullPage quiet and unavailable states', () => {
   it('runs the cue self-test button and renders the returned card inline', async () => {
@@ -219,134 +191,23 @@ describe('LatestPullPage quiet and unavailable states', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the quiet complete state when no own death is recorded', async () => {
-    ipc.getLatestCue.mockResolvedValue(makeLatest({ cards: [] }));
-    renderPage();
+  it('renders settings and never renders the cue card surface', async () => {
+    const card = makeCard({ id: 'card-1', primary: 'Cue belongs on Raids' });
+    ipc.getLatestCue.mockResolvedValue(makeLatest({ cards: [card] }));
+    const { container } = renderPage();
+    expect(await screen.findByLabelText('NSRT reminders')).toBeInTheDocument();
+    expect(screen.getByText('Pull cue settings')).toBeInTheDocument();
+    expect(screen.queryByText(card.primary)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-cue-card]')).toBeNull();
     expect(
-      await screen.findByText(
-        'No own death in this pull. Nothing to fix for the next pull.',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(
-        'Log unavailable. No diagnosis or plan gap is guessed; only observed-time fallbacks are shown.',
-      ),
+      screen.queryByRole('button', { name: 'Jump to death' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Video not attached yet')).toBeInTheDocument();
   });
 
-  it('shows an explicit unavailable state and never claims no own death when log unavailable has no known deaths', async () => {
-    const record = makeRecord(makeTimeline(), {
-      logStatus: 'unavailable',
-      knownOwnDeaths: [],
-    });
-    ipc.getLatestCue.mockResolvedValue(makeLatest({ record, cards: [] }));
-    renderPage();
-    expect(
-      await screen.findByText(
-        'Log unavailable. No diagnosis or plan gap is guessed; only observed-time fallbacks are shown.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Log unavailable')).toBeInTheDocument();
-    expect(
-      screen.queryByText(
-        'No own death in this pull. Nothing to fix for the next pull.',
-      ),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/No own death/)).not.toBeInTheDocument();
-  });
-
-  it('renders observed fallback cards for unavailable logs without diagnosis, plan gap, or buttons', async () => {
-    const record = makeRecord(makeTimeline(), {
-      logStatus: 'unavailable',
-      knownOwnDeaths: [{ guid: OWN, name: 'Norm', timestamp: 5.7 }],
-    });
-    const fallback = makeCard({
-      id: 'fallback-1',
-      primary:
-        'Log unavailable — an own death was observed at ~0:05. Review when the combat log is readable.',
-      finding: 'watch',
-      findingLabel: 'Watch for',
-      fallback: true,
-      watch: true,
-      repeat: false,
-      defaultButton: undefined,
-      backupButton: undefined,
-      planGap: undefined,
-    });
-    ipc.getLatestCue.mockResolvedValue(
-      makeLatest({ record, cards: [fallback] }),
-    );
-    renderPage();
-    expect(
-      await screen.findByText(
-        'Log unavailable — an own death was observed at ~0:05. Review when the combat log is readable.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Watch for')).toBeInTheDocument();
-    expect(screen.queryByText(/Plan gap:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Default:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Backup:/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Repeat')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Video not attached yet' }),
-    ).toBeDisabled();
-  });
-
-  it('shows the no-local-video state with disabled jump when the attached video is missing locally', async () => {
-    const card = makeCard({ id: 'card-1' });
-    ipc.getLatestCue.mockResolvedValue(
-      makeLatest({ cards: [card], videoName: 'pull.mp4' }),
-    );
-    const { container } = renderPage({ videoState: [] });
-    await screen.findByText(card.primary);
-    expect(screen.getByText('No local video')).toBeInTheDocument();
-    const article = container.querySelector(
-      '[data-cue-card="card-1"]',
-    ) as HTMLElement;
-    expect(
-      within(article).getByRole('button', { name: 'Video not attached yet' }),
-    ).toBeDisabled();
-  });
-});
-
-describe('LatestPullPage cards, push refresh, and video jump', () => {
-  it('renders one card per own death in order and disables jump without attached video', async () => {
-    const first = makeCard({ id: 'death-1', primary: 'First cue' });
-    const second = makeCard({ id: 'death-2', primary: 'Second cue' });
-    ipc.getLatestCue.mockResolvedValue(makeLatest({ cards: [first, second] }));
-    const { container, setAppState } = renderPage({ videoState: [] });
-    await screen.findByText('First cue');
-    await screen.findByText('Second cue');
-    const cards = Array.from(container.querySelectorAll('[data-cue-card]'));
-    expect(cards.map((el) => el.getAttribute('data-cue-card'))).toEqual([
-      'death-1',
-      'death-2',
-    ]);
-    const buttons = screen.getAllByRole('button', {
-      name: 'Video not attached yet',
-    });
-    expect(buttons).toHaveLength(2);
-    for (const button of buttons) {
-      expect(button).toBeDisabled();
-      fireEvent.click(button);
-    }
-    expect(setAppState).not.toHaveBeenCalled();
-  });
-
-  it('refreshes cards on a push token without overwriting an unsaved plan draft', async () => {
-    const initial = makeLatest({
-      cards: [makeCard({ id: 'death-1', primary: 'First cue' })],
-    });
-    const pushed = makeLatest({
-      cards: [
-        makeCard({ id: 'death-1', primary: 'First cue' }),
-        makeCard({ id: 'death-2', primary: 'Second cue' }),
-      ],
-    });
+  it('refreshes on a push token without overwriting an unsaved plan draft', async () => {
     ipc.getLatestCue
-      .mockResolvedValueOnce(initial)
-      .mockResolvedValueOnce(pushed);
+      .mockResolvedValueOnce(makeLatest({ cards: [] }))
+      .mockResolvedValueOnce(makeLatest({ cards: [] }));
     ipc.getCuePlan.mockResolvedValue({
       ...SCOPE,
       version: 1,
@@ -354,7 +215,7 @@ describe('LatestPullPage cards, push refresh, and video jump', () => {
       priorityText: 'Ice Block',
       updatedAt: 1,
     });
-    const { rerender } = renderPage({ refreshToken: 0 });
+    const { rerender } = renderPage(0);
     const nsrt = (await screen.findByLabelText(
       'NSRT reminders',
     )) as HTMLTextAreaElement;
@@ -372,59 +233,14 @@ describe('LatestPullPage cards, push refresh, and video jump', () => {
     fireEvent.change(priority, { target: { value: 'Ice Block\n45438' } });
     expect(ipc.getCuePlan).toHaveBeenCalledTimes(1);
 
-    rerender(
-      <LatestPullPage
-        videoState={[]}
-        setAppState={jest.fn() as any}
-        refreshToken={1}
-      />,
-    );
-    expect(await screen.findByText('Second cue')).toBeInTheDocument();
+    rerender(<LatestPullPage refreshToken={1} />);
+    await waitFor(() => expect(ipc.getLatestCue).toHaveBeenCalledTimes(2));
     expect(nsrt.value).toBe('time:99;tag:Norm;spellid:1;');
     expect(priority.value).toBe('Ice Block\n45438');
     expect(ipc.getCuePlan).toHaveBeenCalledTimes(1);
     expect(ipc.getCuePlan).toHaveBeenCalledWith(SCOPE);
   });
-
-  it('jumps to the clicked card death by selecting the attached video and pending target', async () => {
-    const card = makeCard({ id: 'death-1', guid: OWN, timestamp: 5.7 });
-    ipc.getLatestCue.mockResolvedValue(
-      makeLatest({ cards: [card], videoName: 'pull.mp4' }),
-    );
-    const { container, setAppState } = renderPage({
-      videoState: [LOCAL_VIDEO as any],
-    });
-    await screen.findByText(card.primary);
-    expect(screen.getByText('Video attached')).toBeInTheDocument();
-    const article = container.querySelector(
-      '[data-cue-card="death-1"]',
-    ) as HTMLElement;
-    const jump = within(article).getByRole('button', { name: 'Jump to death' });
-    expect(jump).toBeEnabled();
-    fireEvent.click(jump);
-    expect(setAppState).toHaveBeenCalledTimes(1);
-    const updater = setAppState.mock.calls[0][0];
-    expect(typeof updater).toBe('function');
-    const previous = { page: Pages.LatestPull, marker: 'keep' };
-    const next = updater(previous);
-    expect(next).toMatchObject({
-      marker: 'keep',
-      page: Pages.None,
-      category: VideoCategory.Raids,
-      selectedVideos: [LOCAL_VIDEO],
-      videoFilterTags: [],
-      multiPlayerMode: false,
-      playing: false,
-    });
-    expect(next.cueJump).toMatchObject({
-      videoName: 'pull.mp4',
-      guid: OWN,
-      timestamp: 5.7,
-    });
-    expect(typeof next.cueJump.requestId).toBe('number');
-  });
 });
-
 describe('LatestPullPage plan editor', () => {
   it('loads the saved plan for the current character/encounter/difficulty scope', async () => {
     ipc.getLatestCue.mockResolvedValue(makeLatest({ cards: [] }));
@@ -584,7 +400,7 @@ describe('LatestPullPage plan editor', () => {
         updatedAt: 1,
       });
 
-    const { rerender } = renderPage({ refreshToken: 0 });
+    const { rerender } = renderPage(0);
     const nsrt = (await screen.findByLabelText(
       'NSRT reminders',
     )) as HTMLTextAreaElement;
@@ -593,13 +409,7 @@ describe('LatestPullPage plan editor', () => {
     await waitFor(() => expect(select.value).toBe('Dwarf'));
     fireEvent.change(nsrt, { target: { value: 'dirty draft' } });
 
-    rerender(
-      <LatestPullPage
-        videoState={[]}
-        setAppState={jest.fn() as any}
-        refreshToken={1}
-      />,
-    );
+    rerender(<LatestPullPage refreshToken={1} />);
     expect(await screen.findByText('Other Boss')).toBeInTheDocument();
     await waitFor(() => expect(nsrt.value).toBe('time:30;tag:Alt;spellid:2;'));
     await waitFor(() => expect(select.value).toBe('Dark Iron Dwarf'));
@@ -675,15 +485,8 @@ describe('LatestPullPage race profile and diagnosis order', () => {
     expect(screen.getByRole('option', { name: 'Human' })).toBeInTheDocument();
   });
 
-  it('reorders findings immediately and shows updated derived cards on push refresh', async () => {
-    const initialCard = makeCard({ id: 'death-1', primary: 'Old primary' });
-    const updatedCard = makeCard({
-      id: 'death-1',
-      primary: 'New primary after reorder',
-    });
-    ipc.getLatestCue
-      .mockResolvedValueOnce(makeLatest({ cards: [initialCard] }))
-      .mockResolvedValueOnce(makeLatest({ cards: [updatedCard] }));
+  it('reorders findings immediately and refreshes latest scope on push', async () => {
+    ipc.getLatestCue.mockResolvedValue(makeLatest({ cards: [] }));
     const nextPrecedence: FindingKey[] = [
       'cooldownSpentTooEarly',
       'missedCover',
@@ -698,8 +501,7 @@ describe('LatestPullPage race profile and diagnosis order', () => {
         damageSequence: DEFAULT_SEQUENCE,
       },
     });
-    const { rerender } = renderPage({ refreshToken: 0 });
-    await screen.findByText('Old primary');
+    const { rerender } = renderPage(0);
     await screen.findByText('1. Missed cover');
     expect(
       screen.getByRole('button', { name: 'Move Missed cover up' }),
@@ -727,19 +529,11 @@ describe('LatestPullPage race profile and diagnosis order', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2. Missed cover')).toBeInTheDocument();
 
-    rerender(
-      <LatestPullPage
-        videoState={[]}
-        setAppState={jest.fn() as any}
-        refreshToken={1}
-      />,
-    );
+    rerender(<LatestPullPage refreshToken={1} />);
+    await waitFor(() => expect(ipc.getLatestCue).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByText('New primary after reorder'),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.queryByText('Old primary')).not.toBeInTheDocument(),
-    );
+      screen.queryByRole('button', { name: 'Jump to death' }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps controls unchanged with an inline error when precedence or sequence writes fail', async () => {

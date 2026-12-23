@@ -267,10 +267,38 @@ export type CueCard = {
   repeat: boolean;
   repeatCallout?: string;
   planGap?: string;
+  killingBlowId?: number;
+  killingBlowName?: string;
+  /** Every validated personal defensive that was ready at the death. */
+  availableDefensives: CueButton[];
   defaultButton?: CueButton;
   backupButton?: CueButton;
   fallback: boolean;
   watch: boolean;
+};
+
+export type CueFeedbackPattern = {
+  playerGuid: string;
+  encounterId: number;
+  difficultyId: number;
+  killingBlowId: number;
+  killingBlowName: string;
+  finding: FindingKey | 'watch';
+};
+
+export type CueFeedbackEntry = CueFeedbackPattern & {
+  createdAt: number;
+};
+
+export type CueFeedbackFile = {
+  version: 1;
+  entries: CueFeedbackEntry[];
+  updatedAt: number;
+};
+
+export type CueFeedbackResult = {
+  ok: boolean;
+  error?: string;
 };
 
 export type LogStatus = 'complete' | 'unavailable';

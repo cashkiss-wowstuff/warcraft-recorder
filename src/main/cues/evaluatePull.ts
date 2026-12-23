@@ -19,6 +19,7 @@ import type {
   AuraEvent,
   CueButton,
   CueCard,
+  CueFeedbackPattern,
   CueSettings,
   DamageSequenceKey,
   DeathEvent,
@@ -36,6 +37,7 @@ export type EvaluatePullArgs = {
   plan?: PlanInputs;
   settings?: CueSettings;
   previous?: RepeatContext;
+  rejectedPatterns?: CueFeedbackPattern[];
 };
 
 type FallbackSelection = {
@@ -56,6 +58,47 @@ function toButton(ability: SurvivalAbility): CueButton {
     name: ability.name,
     cooldownSec: ability.cooldownSec,
   };
+}
+
+function availableDefensivesAt(
+  timeline: Timeline,
+  kit: SurvivalKit,
+  atTs: number,
+): CueButton[] {
+  return kit.abilities
+    .filter(
+      (ability) =>
+        ability.coverCapable &&
+        ability.validated &&
+        abilityStateAt(timeline, ability, atTs).state === 'available',
+    )
+    .sort((a, b) => {
+      const effA = a.cooldownSec / Math.max(1, a.charges ?? 1);
+      const effB = b.cooldownSec / Math.max(1, b.charges ?? 1);
+      return effA - effB || a.id - b.id;
+    })
+    .map(toButton);
+}
+
+function feedbackMatches(
+  pattern: CueFeedbackPattern,
+  death: DeathEvent,
+  finding: FindingKey | 'watch',
+): boolean {
+  if (pattern.finding !== finding) {
+    return false;
+  }
+  const kb = death.killingBlow;
+  if (!kb) {
+    return false;
+  }
+  if (pattern.killingBlowId > 0 && kb.abilityId > 0) {
+    return pattern.killingBlowId === kb.abilityId;
+  }
+  return (
+    pattern.killingBlowName.trim().toLowerCase() ===
+    kb.abilityName.trim().toLowerCase()
+  );
 }
 
 function killEventName(death: DeathEvent, fallback: string): string {
@@ -603,6 +646,7 @@ function selectGapsForDeath(
 
 export function evaluatePull(args: EvaluatePullArgs): CueCard[] {
   const { timeline, kit, plan, previous } = args;
+  const rejectedPatterns = args.rejectedPatterns ?? [];
   const settings = args.settings
     ? resolveSettings(args.settings).settings
     : DEFAULT_SETTINGS;
@@ -649,11 +693,35 @@ export function evaluatePull(args: EvaluatePullArgs): CueCard[] {
       present.add('damageSequence');
     }
 
+    const rejected = (finding: FindingKey | 'watch') =>
+      rejectedPatterns.some((pattern) =>
+        feedbackMatches(pattern, death, finding),
+      );
+    const initialGaps = gatePassed
+      ? selectGapsForDeath(allGaps, death, fallback?.eventName ?? eventName)
+      : [];
+
+    const candidateKeys: FindingKey[] = gatePassed
+      ? settings.precedence.filter((key) => present.has(key))
+      : repeat
+        ? ['repeatTiming']
+        : [];
     let chosen: FindingKey | undefined;
-    if (gatePassed) {
-      chosen = settings.precedence.find((key) => present.has(key));
-    } else if (repeat) {
-      chosen = 'repeatTiming';
+    for (const key of candidateKeys) {
+      if (rejected(key)) {
+        continue;
+      }
+      if (
+        gatePassed &&
+        key === 'damageSequence' &&
+        !fallback &&
+        initialGaps.length > 0 &&
+        rejected('missedCover')
+      ) {
+        continue;
+      }
+      chosen = key;
+      break;
     }
 
     const deathGaps = gatePassed
@@ -665,6 +733,11 @@ export function evaluatePull(args: EvaluatePullArgs): CueCard[] {
             : (fallback?.eventName ?? eventName),
         )
       : [];
+    const availableDefensives = availableDefensivesAt(
+      timeline,
+      kit,
+      kb?.ts ?? death.ts,
+    );
 
     let finding: FindingKey | 'watch' = 'watch';
     let primary = '';
@@ -766,6 +839,9 @@ export function evaluatePull(args: EvaluatePullArgs): CueCard[] {
       repeat,
       repeatCallout,
       planGap,
+      killingBlowId: kb?.abilityId,
+      killingBlowName: kb?.abilityName,
+      availableDefensives,
       defaultButton,
       backupButton,
       fallback: !gatePassed || isFallback,
@@ -792,6 +868,7 @@ export function unavailableFallbackCards(known: KnownOwnDeath[]): CueCard[] {
         finding: 'watch' as const,
         findingLabel: findingLabel('watch'),
         repeat: false,
+        availableDefensives: [],
         fallback: true,
         watch: true,
       };

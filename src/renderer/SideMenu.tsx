@@ -351,7 +351,7 @@ const SideMenu = (props: IProps) => {
         <Menu.Item.Icon>
           <ListChecks />
         </Menu.Item.Icon>
-        Latest pull cues
+        Pull cue settings
       </Menu.Item>
     );
   };

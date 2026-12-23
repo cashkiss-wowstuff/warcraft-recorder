@@ -17,6 +17,9 @@ import {
 import type {
   AttachVideoResult,
   CharacterProfile,
+  CueFeedbackEntry,
+  CueFeedbackFile,
+  CueFeedbackPattern,
   CueSettings,
   CueStoreSettingsFile,
   PlanScope,
@@ -158,6 +161,10 @@ export class CueStore {
 
   get settingsPath(): string {
     return path.join(this.baseDir, 'settings.json');
+  }
+
+  get feedbackPath(): string {
+    return path.join(this.baseDir, 'feedback.json');
   }
 
   pullPath(pullKey: string): string {
@@ -480,6 +487,86 @@ export class CueStore {
 
   resetSettings(): CueStoreSettingsFile {
     return this.saveSettings(resetSettings());
+  }
+
+  readFeedback(): CueFeedbackEntry[] {
+    const raw = readJson<Partial<CueFeedbackFile>>(this.feedbackPath);
+    if (!raw || raw.version !== 1 || !Array.isArray(raw.entries)) {
+      return [];
+    }
+    return raw.entries.filter((entry): entry is CueFeedbackEntry => {
+      if (!entry || typeof entry !== 'object') {
+        return false;
+      }
+      const value = entry as Partial<CueFeedbackEntry>;
+      return (
+        typeof value.playerGuid === 'string' &&
+        typeof value.encounterId === 'number' &&
+        typeof value.difficultyId === 'number' &&
+        typeof value.killingBlowId === 'number' &&
+        typeof value.killingBlowName === 'string' &&
+        (typeof value.finding === 'string' || value.finding === 'watch') &&
+        typeof value.createdAt === 'number'
+      );
+    });
+  }
+
+  getFeedbackForScope(identity: PullIdentity): CueFeedbackPattern[] {
+    return this.readFeedback()
+      .filter(
+        (entry) =>
+          entry.playerGuid === identity.playerGuid &&
+          entry.encounterId === identity.encounterId &&
+          entry.difficultyId === identity.difficultyId,
+      )
+      .map((entry) => ({
+        playerGuid: entry.playerGuid,
+        encounterId: entry.encounterId,
+        difficultyId: entry.difficultyId,
+        killingBlowId: entry.killingBlowId,
+        killingBlowName: entry.killingBlowName,
+        finding: entry.finding,
+      }));
+  }
+
+  /** Retire one cue pattern after the player says it was not helpful. */
+  recordFeedback(
+    identity: PullIdentity,
+    killingBlowId: number,
+    killingBlowName: string,
+    finding: CueFeedbackPattern['finding'],
+  ): CueFeedbackEntry {
+    if (!identity.playerGuid) {
+      throw new Error('Character GUID is required');
+    }
+    const normalizedName = killingBlowName.trim().toLowerCase();
+    const entries = this.readFeedback();
+    const existing = entries.find(
+      (entry) =>
+        entry.playerGuid === identity.playerGuid &&
+        entry.encounterId === identity.encounterId &&
+        entry.difficultyId === identity.difficultyId &&
+        entry.killingBlowId === killingBlowId &&
+        entry.killingBlowName.trim().toLowerCase() === normalizedName &&
+        entry.finding === finding,
+    );
+    const entry: CueFeedbackEntry = {
+      playerGuid: identity.playerGuid,
+      encounterId: identity.encounterId,
+      difficultyId: identity.difficultyId,
+      killingBlowId,
+      killingBlowName: killingBlowName.trim(),
+      finding,
+      createdAt: existing?.createdAt ?? Date.now(),
+    };
+    const next = existing ? entries : [...entries, entry];
+    const stored: CueFeedbackFile = {
+      version: 1,
+      entries: next,
+      updatedAt: Date.now(),
+    };
+    writeJsonAtomic(this.feedbackPath, stored);
+    return entry;
   }
 
   /**

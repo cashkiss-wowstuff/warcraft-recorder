@@ -1,17 +1,10 @@
-/** @jest-environment jsdom */
+﻿/** @jest-environment jsdom */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import '@testing-library/jest-dom';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import DeathsPanel from 'renderer/DeathsPanel';
 import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
-import { ALLY, OWN, START, makeCard } from 'testFixtures/cueFixtures';
+import { OWN, START, makeCard } from 'testFixtures/cueFixtures';
 
 jest.mock('renderer/components/Tooltip/Tooltip', () => {
   const React = require('react');
@@ -110,93 +103,6 @@ const renderPanel = (
 };
 
 describe('DeathsPanel shared cue cards', () => {
-  it('renders shared cue cards alongside death rows in the order provided', async () => {
-    const deathA = makeDeath({ guid: OWN, timestamp: 5.7 });
-    const deathB = makeDeath({ guid: ALLY, timestamp: 15, name: 'Ally' });
-    const cardA = makeCard({
-      id: 'card-a',
-      guid: OWN,
-      timestamp: 5.7,
-      primary: 'First death cue',
-    });
-    const cardB = makeCard({
-      id: 'card-b',
-      guid: ALLY,
-      timestamp: 15,
-      primary: 'Second death cue',
-    });
-    ipc.getDeaths.mockResolvedValue(
-      makeAnnotations({
-        deaths: [deathA, deathB],
-        cues: [cardA, cardB],
-      }),
-    );
-    const { container, onSeek } = renderPanel();
-    expect(await screen.findByText('Next-pull cues')).toBeInTheDocument();
-    await screen.findByText('First death cue');
-
-    const cardEls = Array.from(container.querySelectorAll('[data-cue-card]'));
-    expect(cardEls.map((el) => el.getAttribute('data-cue-card'))).toEqual([
-      'card-a',
-      'card-b',
-    ]);
-    expect(
-      container.querySelector(`[data-death-id="${OWN}-5.7"]`),
-    ).not.toBeNull();
-    expect(
-      container.querySelector(`[data-death-id="${ALLY}-15"]`),
-    ).not.toBeNull();
-
-    const firstCard = cardEls[0] as HTMLElement;
-    const jump = within(firstCard).getByRole('button', {
-      name: 'Jump to death',
-    });
-    expect(jump).toBeEnabled();
-    fireEvent.click(jump);
-    expect(onSeek).toHaveBeenCalledWith(2.7);
-  });
-
-  it('jumps to the death identity on the clicked card when two own deaths share a timestamp', async () => {
-    const ownDeath = makeDeath({ guid: OWN, timestamp: 10, name: 'Norm' });
-    const allyDeath = makeDeath({ guid: ALLY, timestamp: 10, name: 'Ally' });
-    const ownCard = makeCard({
-      id: 'own-card',
-      guid: OWN,
-      timestamp: 10,
-      primary: 'Own death cue',
-    });
-    const allyCard = makeCard({
-      id: 'ally-card',
-      guid: ALLY,
-      timestamp: 10,
-      primary: 'Ally death cue',
-    });
-    ipc.getDeaths.mockResolvedValue(
-      makeAnnotations({
-        deaths: [ownDeath, allyDeath],
-        cues: [ownCard, allyCard],
-      }),
-    );
-    const { container, onSeek } = renderPanel();
-    await screen.findByText('Own death cue');
-    const allyArticle = container.querySelector(
-      '[data-cue-card="ally-card"]',
-    ) as HTMLElement;
-    fireEvent.click(
-      within(allyArticle).getByRole('button', { name: 'Jump to death' }),
-    );
-    expect(onSeek).toHaveBeenCalledWith(7);
-    await waitFor(() =>
-      expect(scrollIntoViewMock).toHaveBeenCalledWith({
-        block: 'center',
-        behavior: 'smooth',
-      }),
-    );
-    expect(
-      container.querySelector(`[data-death-id="${ALLY}-10"]`),
-    ).not.toBeNull();
-  });
-
   it('resolves a pending cue jump after annotations load, scrolling and clearing once', async () => {
     let resolveAnnotations!: (value: PullAnnotations) => void;
     ipc.getDeaths.mockImplementation(
@@ -296,13 +202,12 @@ describe('DeathsPanel shared cue cards', () => {
     expect(onSeek).not.toHaveBeenCalled();
   });
 
-  it('shows cue cards with an error-plus-cues annotations response without fabricating deaths', async () => {
+  it('leaves cue cards to the Raids rail while still rendering death rows from shared annotations', async () => {
     const fallbackDeath = makeDeath({ guid: OWN, timestamp: 12 });
     const fallbackCard = makeCard({
       id: 'fallback-card',
       timestamp: 12,
-      primary:
-        'Log unavailable — an own death was observed at ~0:12. Review when the combat log is readable.',
+      primary: 'Log unavailable - review later.',
       finding: 'watch',
       findingLabel: 'Watch for',
       fallback: true,
@@ -321,15 +226,9 @@ describe('DeathsPanel shared cue cards', () => {
     expect(
       await screen.findByText('Combat log unavailable for this pull.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Next-pull cues')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Log unavailable — an own death was observed at ~0:12. Review when the combat log is readable.',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector('[data-cue-card="fallback-card"]'),
-    ).not.toBeNull();
+    expect(screen.queryByText('Next-pull cues')).not.toBeInTheDocument();
+    expect(screen.queryByText(fallbackCard.primary)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-cue-card]')).toBeNull();
     expect(
       container.querySelector(`[data-death-id="${OWN}-12"]`),
     ).not.toBeNull();
@@ -339,7 +238,7 @@ describe('DeathsPanel shared cue cards', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows no cue section for a legacy error response without a cue record', async () => {
+  it('shows the explicit error without any cue section for a legacy response', async () => {
     ipc.getDeaths.mockResolvedValue(
       makeAnnotations({
         error: 'Legacy death analysis failed.',

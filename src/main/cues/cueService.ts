@@ -21,6 +21,7 @@ import { identityFromVideoMetadata } from './videoAttach';
 import type {
   CharacterProfile,
   CueCard,
+  CueFeedbackResult,
   CueParseRequest,
   CueParseResponse,
   CueSettings,
@@ -303,6 +304,7 @@ export class CueService {
     // start in the store, so it never replaces a newer pull.
     await this.reconcileRecordVideo(written);
     this.notifyChanged();
+    this.notifyGenerated(written);
     return this.store.readPull(pullKey) ?? written;
   }
 
@@ -435,8 +437,37 @@ export class CueService {
       plan: planResult.plan,
       settings: settingsResult.settings,
       previous: previousContext,
+      rejectedPatterns: this.store.getFeedbackForScope(record.identity),
     });
     return { cards, warnings };
+  }
+
+  /** Remember a cue pattern the player says was way off, then re-evaluate. */
+  recordCueFeedback(pullKey: string, cardId: string): CueFeedbackResult {
+    const record = this.store.readPull(pullKey);
+    if (!record) {
+      return { ok: false, error: 'Pull record not found.' };
+    }
+    const cards = this.getCardsForRecord(record).cards;
+    const card = cards.find((item) => item.id === cardId);
+    if (!card) {
+      return { ok: false, error: 'Cue card not found.' };
+    }
+    try {
+      this.store.recordFeedback(
+        record.identity,
+        card.killingBlowId ?? 0,
+        card.killingBlowName ?? '',
+        card.finding,
+      );
+      this.notifyChanged();
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   async getLatestPull(): Promise<LatestPullResponse> {
@@ -587,6 +618,17 @@ export class CueService {
       this.pushFn?.('cueUpdated');
     } catch {
       // UI refresh is best effort; data has already been stored.
+    }
+  }
+
+  private notifyGenerated(record: PullRecord): void {
+    try {
+      const { cards } = this.getCardsForRecord(record);
+      if (cards.length > 0) {
+        this.pushFn?.('cueGenerated', { pullKey: record.pullKey });
+      }
+    } catch {
+      // Overlay notification is best effort; the rail still reads the store.
     }
   }
 }

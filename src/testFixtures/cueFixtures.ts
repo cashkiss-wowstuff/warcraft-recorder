@@ -310,6 +310,14 @@ export function makeCard(overrides: Partial<CueCard> = {}): CueCard {
     repeat: false,
     fallback: false,
     watch: false,
+    availableDefensives:
+      overrides.availableDefensives ??
+      (overrides.defaultButton
+        ? [
+            overrides.defaultButton,
+            ...(overrides.backupButton ? [overrides.backupButton] : []),
+          ]
+        : []),
     ...overrides,
   };
 }

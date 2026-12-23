@@ -1,6 +1,18 @@
+import type { CueCard as CueCardData } from 'main/cues/types';
 import type { AppState, RendererVideo } from 'main/types';
 
 export type PendingCueJump = NonNullable<AppState['cueJump']>;
+
+export interface CueSurfaceControls {
+  cards: CueCardData[];
+  bossName: string;
+  videoAttached: boolean;
+  hidden: boolean;
+  onHide: () => void;
+  onShow: () => void;
+  onJump: (card: CueCardData) => void;
+  onFeedback: (card: CueCardData) => Promise<void>;
+}
 
 export function findAttachedVideo(
   videos: RendererVideo[],
