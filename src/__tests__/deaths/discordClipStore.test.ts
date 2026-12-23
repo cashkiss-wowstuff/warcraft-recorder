@@ -15,6 +15,7 @@ import {
   pruneDeathClipJobs,
   saveDeathClipJobs,
   setDiscordAutoUploadEnabled,
+  setDiscordDeathUploadFilter,
   setDiscordDebugLogging,
   setDiscordMaxAutoUploadsPerPull,
 } from '../../main/deaths/discordClipStore';
@@ -60,30 +61,51 @@ describe('Discord death clip job store', () => {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
-  test('auto upload, debug, and max uploads default and persist independently', () => {
+  test('auto upload, debug, max uploads, and audience default and persist independently', () => {
+    const everyone = {
+      mode: 'everyone',
+      specificMode: 'include',
+      players: [],
+    } as const;
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: false,
       debugLogging: false,
       maxAutoUploadsPerPull: 3,
+      deathUploadFilter: everyone,
     });
     setDiscordMaxAutoUploadsPerPull(7);
     setDiscordAutoUploadEnabled(true);
     setDiscordDebugLogging(true);
+    const savedFilter = setDiscordDeathUploadFilter({
+      mode: 'specific',
+      specificMode: 'exclude',
+      players: [' Thrall-Area52 ', 'thrall', 'Jaina'],
+    });
+    expect(savedFilter).toEqual({
+      mode: 'specific',
+      specificMode: 'exclude',
+      players: ['Thrall', 'Jaina'],
+    });
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: true,
       debugLogging: true,
       maxAutoUploadsPerPull: 7,
+      deathUploadFilter: savedFilter,
     });
     setDiscordAutoUploadEnabled(false);
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: false,
       debugLogging: true,
       maxAutoUploadsPerPull: 7,
+      deathUploadFilter: savedFilter,
     });
     setDiscordDebugLogging(false);
     expect(getDiscordClipAutoSettings().maxAutoUploadsPerPull).toBe(7);
+    expect(getDiscordClipAutoSettings().deathUploadFilter).toEqual(savedFilter);
+    setDiscordMaxAutoUploadsPerPull(5);
+    expect(getDiscordClipAutoSettings().deathUploadFilter).toEqual(savedFilter);
 
-    // Invalid stored values fall back to the default of 3.
+    // Invalid stored values fall back to defaults without losing valid fields.
     const file = path.join(userDataDir, 'deaths', 'discord-auto.json');
     fs.writeFileSync(
       file,
@@ -91,9 +113,23 @@ describe('Discord death clip job store', () => {
         autoUploadEnabled: true,
         debugLogging: false,
         maxAutoUploadsPerPull: 999,
+        deathUploadFilter: {
+          mode: 'bogus',
+          specificMode: 'bogus',
+          players: ['Thrall', 4, 'thrall'],
+        },
       }),
     );
-    expect(getDiscordClipAutoSettings().maxAutoUploadsPerPull).toBe(3);
+    expect(getDiscordClipAutoSettings()).toEqual({
+      autoUploadEnabled: true,
+      debugLogging: false,
+      maxAutoUploadsPerPull: 3,
+      deathUploadFilter: {
+        mode: 'everyone',
+        specificMode: 'include',
+        players: ['Thrall'],
+      },
+    });
     if (process.platform !== 'win32') {
       expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     }

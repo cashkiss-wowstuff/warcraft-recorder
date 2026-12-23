@@ -7,10 +7,14 @@ import {
   createLocalDeathClipJob,
   DEFAULT_DISCORD_CLIP_TIMING,
   DEFAULT_MAX_AUTO_UPLOADS_PER_PULL,
+  deathMatchesUploadFilter,
   findCloudPovForJob,
   formatFightTime,
   MAX_AUTO_UPLOADS_PER_PULL,
+  MAX_FILTER_PLAYERS,
   MIN_AUTO_UPLOADS_PER_PULL,
+  normalizeDeathUploadFilter,
+  normalizeFilterPlayerNames,
   selectAutoUploadDeaths,
   selectEligibleDeaths,
   shortPlayerName,
@@ -70,16 +74,15 @@ describe('Discord death clip rules', () => {
       death('Shaman', 10.5, { selfResurrection: 'reincarnation' }),
       death('A', 10.1),
       death('B', 10.2),
-      death('C', 10.3),
     ];
-    // Only 3 eligible deaths remain, so the mass-death filter does not drop them.
+    // Only 2 eligible deaths remain, below the 3-death mass-death threshold.
     expect(
       selectEligibleDeaths({
         deaths,
         encounterDurationSec: 100,
         recordingDurationSec: 110,
       }).map((entry) => entry.fact.name),
-    ).toEqual(['A', 'B', 'C']);
+    ).toEqual(['A', 'B']);
   });
 
   test('auto upload defaults to the first 3 eligible deaths and honors a custom cap', () => {
@@ -132,13 +135,114 @@ describe('Discord death clip rules', () => {
     ).toEqual(['First']);
   });
 
-  test('ignores every death in a 4+ death group spanning at most 5s', () => {
+  test('filters deaths by configured audience before applying the per-pull cap', () => {
+    const deaths = [
+      death('Alice-Area52', 10),
+      death('Eric-Realm', 20, { isOwn: true }),
+      death('Bob', 30),
+      death('Carol', 40),
+    ];
+    const base = {
+      deaths,
+      encounterDurationSec: 100,
+      recordingDurationSec: 110,
+    };
+    expect(
+      selectAutoUploadDeaths({ ...base, maxDeaths: 2 }).map(
+        (entry) => entry.fact.name,
+      ),
+    ).toEqual(['Alice-Area52', 'Eric-Realm']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: { mode: 'own', specificMode: 'include', players: [] },
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['Eric-Realm']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: {
+          mode: 'specific',
+          specificMode: 'include',
+          players: ['alice', 'CAROL-Realm'],
+        },
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['Alice-Area52', 'Carol']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: {
+          mode: 'specific',
+          specificMode: 'exclude',
+          players: ['Alice'],
+        },
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['Eric-Realm', 'Bob']);
+  });
+
+  test('normalizes player names and upload audience filters', () => {
+    expect(
+      normalizeFilterPlayerNames([
+        ' Thrall-Area52 ',
+        'thrall',
+        'Jaina',
+        42,
+        '',
+      ]),
+    ).toEqual(['Thrall', 'Jaina']);
+    expect(
+      normalizeFilterPlayerNames(
+        Array.from({ length: MAX_FILTER_PLAYERS + 5 }, (_, i) => `P${i}`),
+      ),
+    ).toHaveLength(MAX_FILTER_PLAYERS);
+    expect(normalizeDeathUploadFilter(undefined)).toEqual({
+      mode: 'everyone',
+      specificMode: 'include',
+      players: [],
+    });
+    expect(
+      normalizeDeathUploadFilter({
+        mode: 'own',
+        specificMode: 'bogus',
+        players: 'nope',
+      }),
+    ).toEqual({
+      mode: 'own',
+      specificMode: 'include',
+      players: [],
+    });
+    expect(
+      deathMatchesUploadFilter(death('Thrall-Area52', 10), {
+        mode: 'specific',
+        specificMode: 'include',
+        players: ['thrall'],
+      }),
+    ).toBe(true);
+    expect(
+      deathMatchesUploadFilter(death('Thrall', 10), {
+        mode: 'specific',
+        specificMode: 'exclude',
+        players: ['thrall'],
+      }),
+    ).toBe(false);
+    expect(
+      deathMatchesUploadFilter(death('Other', 10), {
+        mode: 'specific',
+        specificMode: 'exclude',
+        players: ['thrall'],
+      }),
+    ).toBe(true);
+  });
+
+  test('ignores every death in a 3+ death group spanning at most 3s', () => {
     const deaths = [
       death('A', 10),
       death('B', 11),
-      death('C', 14),
-      death('D', 15), // 10..15 is exactly 5s inclusive
-      death('E', 20.1), // outside that group
+      death('C', 13), // 10..13 is exactly 3s inclusive
+      death('D', 20.1), // outside that group
     ];
     expect(
       selectEligibleDeaths({
@@ -146,13 +250,12 @@ describe('Discord death clip rules', () => {
         encounterDurationSec: 100,
         recordingDurationSec: 110,
       }).map((entry) => entry.fact.name),
-    ).toEqual(['E']);
+    ).toEqual(['D']);
 
     const spread = [
       death('A', 10),
       death('B', 11),
-      death('C', 14),
-      death('D', 15.01), // span 5.01s, not a mass death
+      death('C', 13.01), // span 3.01s, not a mass death
     ];
     expect(
       selectEligibleDeaths({
@@ -160,7 +263,7 @@ describe('Discord death clip rules', () => {
         encounterDurationSec: 100,
         recordingDurationSec: 110,
       }),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
   });
 
   test('drops deaths in the last 5s of the encounter and outside it', () => {
@@ -169,7 +272,7 @@ describe('Discord death clip rules', () => {
         death('Before', -0.1),
         death('Early', 94.99),
         death('Edge', 95),
-        death('Late', 97),
+        death('Late', 99),
         death('After', 101),
       ],
       encounterDurationSec: 100,

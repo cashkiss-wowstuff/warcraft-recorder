@@ -210,6 +210,36 @@ describe('DeathsPanel shared cue cards', () => {
     expect(onSeek).not.toHaveBeenCalled();
   });
 
+  it('jumps to another player death row from the shared cue jump', async () => {
+    const otherGuid = 'Player-1-Other';
+    ipc.getDeaths.mockResolvedValue(
+      makeAnnotations({
+        deaths: [
+          makeDeath({
+            name: 'Other',
+            guid: otherGuid,
+            timestamp: 8.25,
+            isOwn: false,
+          }),
+        ],
+      }),
+    );
+    const cueJump = {
+      requestId: 14,
+      videoName: 'pull.mp4',
+      guid: otherGuid,
+      timestamp: 8.25,
+    };
+    const { onSeek, onCueJumpHandled } = renderPanel({ cueJump });
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-death-id="${otherGuid}-8.25"]`),
+      ).not.toBeNull(),
+    );
+    await waitFor(() => expect(onSeek).toHaveBeenCalledWith(5.25));
+    expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves cue cards to the Raids rail while still rendering death rows from shared annotations', async () => {
     const fallbackDeath = makeDeath({ guid: OWN, timestamp: 12 });
     const fallbackCard = makeCard({

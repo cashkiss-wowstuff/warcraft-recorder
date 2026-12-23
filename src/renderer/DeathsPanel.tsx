@@ -964,8 +964,7 @@ export default function DeathsPanel({
 
   const jumpToTargetDeath = (guid: string, timestamp: number): boolean => {
     const target = deaths.find(
-      (death) =>
-        death.isOwn && death.guid === guid && death.timestamp === timestamp,
+      (death) => death.guid === guid && death.timestamp === timestamp,
     );
     if (!target) {
       return false;

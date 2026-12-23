@@ -121,6 +121,8 @@ export class DiscordDeathClipService {
         povSource: job.povSource,
         povOwnerName: job.povOwnerName,
         playerName: job.playerName,
+        playerGuid: job.playerGuid,
+        deathTimestamp: job.deathTimestamp,
         fightTime: formatFightTime(job.deathTimestamp),
         fightSeconds: job.deathTimestamp,
         pullVideoName: job.pullVideoName,
@@ -379,6 +381,7 @@ export class DiscordDeathClipService {
       recordingDurationSec: metadata.duration,
       timing,
       maxDeaths: settings.maxAutoUploadsPerPull,
+      filter: settings.deathUploadFilter,
     });
 
     const now = Date.now();

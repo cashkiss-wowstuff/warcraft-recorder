@@ -10,6 +10,7 @@ import type {
   DeathClipJob,
   DeathClipJobStatus,
   DeathFacts,
+  DiscordDeathUploadFilter,
 } from './types';
 
 export const DEFAULT_DISCORD_CLIP_TIMING: ClipTimingSettings = {
@@ -17,11 +18,18 @@ export const DEFAULT_DISCORD_CLIP_TIMING: ClipTimingSettings = {
   clipAfterSec: 5,
 };
 
+export const DEFAULT_DISCORD_DEATH_UPLOAD_FILTER: DiscordDeathUploadFilter = {
+  mode: 'everyone',
+  specificMode: 'include',
+  players: [],
+};
+export const MAX_FILTER_PLAYERS = 100;
+
 /** WCR's death panel maps death timestamps onto the recording with this offset. */
 export const DEATH_VIDEO_SYNC_OFFSET_SEC = 2;
 export const PULL_END_GUARD_SEC = 5;
-export const MASS_DEATH_WINDOW_SEC = 5;
-export const MASS_DEATH_MIN_COUNT = 4;
+export const MASS_DEATH_WINDOW_SEC = 3;
+export const MASS_DEATH_MIN_COUNT = 3;
 export const DEFAULT_MAX_AUTO_UPLOADS_PER_PULL = 3;
 export const MIN_AUTO_UPLOADS_PER_PULL = 1;
 export const MAX_AUTO_UPLOADS_PER_PULL = 50;
@@ -80,9 +88,9 @@ export function selectEligibleDeaths(args: {
     )
     .sort((a, b) => a.timestamp - b.timestamp);
 
-  // Any death that belongs to a group of 4+ friendly deaths spanning at most
-  // 5.0 seconds (inclusive) is ignored. Groups can overlap; one member can
-  // also be part of a separate qualifying group.
+  // Ignore every death in any group of MASS_DEATH_MIN_COUNT or more friendly
+  // deaths spanning at most MASS_DEATH_WINDOW_SEC seconds (inclusive).
+  // Groups can overlap; one member can belong to several qualifying groups.
   const dropped = new Set<DeathFacts>();
   for (let i = 0; i < inEncounter.length; i += 1) {
     let j = i;
@@ -138,13 +146,14 @@ export function selectEligibleDeaths(args: {
   return eligible;
 }
 
-/** Auto pipeline handles the first `maxDeaths` eligible deaths of a pull. */
+/** Auto pipeline handles the first `maxDeaths` allowed deaths of a pull. */
 export function selectAutoUploadDeaths(args: {
   deaths: DeathFacts[];
   encounterDurationSec?: number;
   recordingDurationSec: number;
   timing?: ClipTimingSettings;
   maxDeaths?: number;
+  filter?: DiscordDeathUploadFilter;
 }): EligibleDeath[] {
   const requested = args.maxDeaths ?? DEFAULT_MAX_AUTO_UPLOADS_PER_PULL;
   const limit = Number.isFinite(requested)
@@ -153,7 +162,72 @@ export function selectAutoUploadDeaths(args: {
         Math.max(MIN_AUTO_UPLOADS_PER_PULL, Math.floor(requested)),
       )
     : DEFAULT_MAX_AUTO_UPLOADS_PER_PULL;
-  return selectEligibleDeaths(args).slice(0, limit);
+  return selectEligibleDeaths(args)
+    .filter(({ fact }) => deathMatchesUploadFilter(fact, args.filter))
+    .slice(0, limit);
+}
+
+/** Trim, short-name, de-duplicate and cap a player filter list. */
+export function normalizeFilterPlayerNames(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const players: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') {
+      continue;
+    }
+    const name = shortPlayerName(entry).trim().slice(0, 64);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    players.push(name);
+    if (players.length >= MAX_FILTER_PLAYERS) {
+      break;
+    }
+  }
+  return players;
+}
+
+/** Validate stored or submitted settings, falling back to everyone. */
+export function normalizeDeathUploadFilter(
+  value: unknown,
+): DiscordDeathUploadFilter {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as {
+          mode?: unknown;
+          specificMode?: unknown;
+          players?: unknown;
+        })
+      : {};
+  return {
+    mode: raw.mode === 'own' || raw.mode === 'specific' ? raw.mode : 'everyone',
+    specificMode: raw.specificMode === 'exclude' ? 'exclude' : 'include',
+    players: normalizeFilterPlayerNames(raw.players),
+  };
+}
+
+/** Decide whether one death is in the configured auto-upload audience. */
+export function deathMatchesUploadFilter(
+  death: Pick<DeathFacts, 'name' | 'isOwn'>,
+  filter?: DiscordDeathUploadFilter,
+): boolean {
+  const normalized = normalizeDeathUploadFilter(filter);
+  if (normalized.mode === 'everyone') {
+    return true;
+  }
+  if (normalized.mode === 'own') {
+    return death.isOwn;
+  }
+  const name = shortPlayerName(death.name).toLowerCase();
+  const listed = normalized.players.some(
+    (player) => shortPlayerName(player).toLowerCase() === name,
+  );
+  return normalized.specificMode === 'include' ? listed : !listed;
 }
 
 /** In-fight elapsed time: MM:SS, or H:MM:SS after an hour. */

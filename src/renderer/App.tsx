@@ -48,6 +48,10 @@ import type {
 } from 'main/cues/types';
 import CueTakeover from './CueTakeover';
 import { findAttachedVideo, type CueSurfaceControls } from './cueJump';
+import {
+  OPEN_DEATH_PANEL_EVENT,
+  type DeathPanelJumpDetail,
+} from './deathPanelJump';
 import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 const ipc = window.electron.ipcRenderer;
@@ -160,6 +164,7 @@ const WarcraftRecorder = () => {
   const [videoState, setVideoState] = useState<RendererVideo[]>([]);
 
   const appStateRef = useRef(appState);
+  const videoStateRef = useRef(videoState);
   const latestFetchRef = useRef(0);
   const seenTakeoversRef = useRef<Set<string>>(new Set());
   const cueJumpSeqRef = useRef(0);
@@ -167,6 +172,54 @@ const WarcraftRecorder = () => {
   useEffect(() => {
     appStateRef.current = appState;
   }, [appState]);
+
+  useEffect(() => {
+    videoStateRef.current = videoState;
+  }, [videoState]);
+
+  useEffect(() => {
+    const handleDeathPanelJump = (event: Event) => {
+      const detail = (event as CustomEvent<DeathPanelJumpDetail>).detail;
+      if (!detail?.videoName) {
+        return;
+      }
+      const attachedVideo = findAttachedVideo(
+        videoStateRef.current,
+        detail.videoName,
+      );
+      if (!attachedVideo) {
+        toast({
+          title: 'Death panel unavailable',
+          description:
+            'The video for this upload is no longer attached to Warcraft Recorder.',
+          variant: 'destructive',
+          duration: 6000,
+        });
+        return;
+      }
+      cueJumpSeqRef.current += 1;
+      setCueTakeoverPullKey(null);
+      setAppState((prev) => ({
+        ...prev,
+        page: Pages.None,
+        category: VideoCategory.Raids,
+        selectedVideos: [attachedVideo],
+        videoFilterTags: [],
+        multiPlayerMode: false,
+        playing: false,
+        cueJump: {
+          requestId: cueJumpSeqRef.current,
+          videoName: detail.videoName,
+          guid: detail.guid,
+          timestamp: detail.timestamp,
+        },
+      }));
+    };
+    window.addEventListener(OPEN_DEATH_PANEL_EVENT, handleDeathPanelJump);
+    return () => {
+      window.removeEventListener(OPEN_DEATH_PANEL_EVENT, handleDeathPanelJump);
+    };
+  }, [toast]);
 
   // Fragmented MP4 path.
   const [instantReplayState, setInstantReplayState] =

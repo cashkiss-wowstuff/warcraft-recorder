@@ -28,10 +28,12 @@ import { sendMessageToDiscordWebhook } from '../discord/client';
 import {
   getDiscordClipAutoSettings,
   setDiscordAutoUploadEnabled,
+  setDiscordDeathUploadFilter,
   setDiscordMaxAutoUploadsPerPull,
 } from './discordClipStore';
 import {
   MAX_AUTO_UPLOADS_PER_PULL,
+  MAX_FILTER_PLAYERS,
   MIN_AUTO_UPLOADS_PER_PULL,
 } from './discordClipRules';
 import { getDiscordDeathClipService } from './discordClipService';
@@ -40,6 +42,7 @@ import type {
   DeathsSettingsResult,
   DeathsSettingsState,
   DiscordClipActionResult,
+  DiscordDeathUploadFilter,
   WclState,
 } from './types';
 import type { DiscordUploadResult } from '../discord/types';
@@ -71,7 +74,6 @@ function emptyWclState(raidNight: string, error?: string): WclState {
     error,
   };
 }
-
 
 /**
  * Resolve the Warcraft Logs report saved for this pull's raid night, match
@@ -463,6 +465,52 @@ export function registerDeathsIpc(cfg: IConfigService): void {
           );
         }
         setDiscordMaxAutoUploadsPerPull(maxDeaths);
+        return settingsResult();
+      } catch (err) {
+        return settingsResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:setDiscordDeathUploadFilter',
+    async (
+      _event,
+      filter: DiscordDeathUploadFilter,
+    ): Promise<DeathsSettingsResult> => {
+      try {
+        if (!filter || typeof filter !== 'object') {
+          return settingsResult('Invalid death upload filter.');
+        }
+        if (
+          filter.mode !== 'everyone' &&
+          filter.mode !== 'own' &&
+          filter.mode !== 'specific'
+        ) {
+          return settingsResult('Choose who to auto upload death clips for.');
+        }
+        if (
+          filter.specificMode !== 'include' &&
+          filter.specificMode !== 'exclude'
+        ) {
+          return settingsResult(
+            'Choose whether to include or exclude players.',
+          );
+        }
+        if (
+          !Array.isArray(filter.players) ||
+          filter.players.some((player) => typeof player !== 'string') ||
+          filter.players.length > MAX_FILTER_PLAYERS
+        ) {
+          return settingsResult(
+            `Player list must have at most ${MAX_FILTER_PLAYERS} names.`,
+          );
+        }
+        setDiscordDeathUploadFilter({
+          mode: filter.mode,
+          specificMode: filter.specificMode,
+          players: filter.players,
+        });
         return settingsResult();
       } catch (err) {
         return settingsResult(err instanceof Error ? err.message : String(err));

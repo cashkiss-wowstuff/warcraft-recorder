@@ -91,6 +91,19 @@ export type ClipTimingSettings = {
   clipAfterSec: number;
 };
 
+/** Which friendly deaths are eligible for automatic Discord uploads. */
+export type DiscordDeathUploadMode = 'everyone' | 'own' | 'specific';
+
+/** How the specific-player list is applied: allowlist or denylist. */
+export type DiscordSpecificPlayerMode = 'include' | 'exclude';
+
+export type DiscordDeathUploadFilter = {
+  mode: DiscordDeathUploadMode;
+  specificMode: DiscordSpecificPlayerMode;
+  /** Character names; matched case-insensitively without realm suffix. */
+  players: string[];
+};
+
 /** Full deaths settings state shown on the settings page. */
 export type DeathsSettingsState = ClipTimingSettings & {
   wclReportUrl?: string;
@@ -98,6 +111,7 @@ export type DeathsSettingsState = ClipTimingSettings & {
   wclSourceLabel?: string;
   hasWclCredentials: boolean;
   maxAutoUploadsPerPull: number;
+  deathUploadFilter: DiscordDeathUploadFilter;
   hasDiscordWebhook: boolean;
   autoUploadEnabled: boolean;
   debugLogging: boolean;
@@ -175,6 +189,8 @@ export type DeathClipLogRow = {
   povSource: DeathClipPovSource;
   povOwnerName: string;
   playerName: string;
+  playerGuid: string;
+  deathTimestamp: number;
   fightTime: string;
   fightSeconds: number;
   pullVideoName: string;
@@ -191,6 +207,7 @@ export type DiscordClipAutoSettings = {
   autoUploadEnabled: boolean;
   debugLogging: boolean;
   maxAutoUploadsPerPull: number;
+  deathUploadFilter: DiscordDeathUploadFilter;
 };
 
 export type DiscordClipActionResult =

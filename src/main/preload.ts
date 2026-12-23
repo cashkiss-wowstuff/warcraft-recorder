@@ -18,6 +18,7 @@ import type {
   DeathsSettingsResult,
   DeathsSettingsState,
   DiscordClipActionResult,
+  DiscordDeathUploadFilter,
   DiscordDeathClipStatus,
   PullAnnotations,
   SpellInfo,
@@ -68,6 +69,7 @@ export type Channels =
   | 'deaths:setDiscordAutoUpload'
   | 'deaths:setDiscordDebug'
   | 'deaths:setDiscordMaxUploads'
+  | 'deaths:setDiscordDeathUploadFilter'
   | 'deaths:getDiscordClipLog'
   | 'deaths:getDiscordDeathClipStatuses'
   | 'deaths:retryDiscordJob'
@@ -461,6 +463,12 @@ contextBridge.exposeInMainWorld('electron', {
 
     setDiscordMaxUploads(maxDeaths: number): Promise<DeathsSettingsResult> {
       return ipcRenderer.invoke('deaths:setDiscordMaxUploads', maxDeaths);
+    },
+
+    setDiscordDeathUploadFilter(
+      filter: DiscordDeathUploadFilter,
+    ): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordDeathUploadFilter', filter);
     },
 
     getDiscordClipLog(): Promise<DeathClipLogRow[]> {

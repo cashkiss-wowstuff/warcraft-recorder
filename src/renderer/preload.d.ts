@@ -14,6 +14,7 @@ import type {
   DeathsSettingsResult,
   DeathsSettingsState,
   DiscordClipActionResult,
+  DiscordDeathUploadFilter,
   DiscordDeathClipStatus,
   PullAnnotations,
   SpellInfo,
@@ -143,6 +144,9 @@ declare global {
         setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult>;
         setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult>;
         setDiscordMaxUploads(maxDeaths: number): Promise<DeathsSettingsResult>;
+        setDiscordDeathUploadFilter(
+          filter: DiscordDeathUploadFilter,
+        ): Promise<DeathsSettingsResult>;
         getDiscordClipLog(): Promise<DeathClipLogRow[]>;
         getDiscordDeathClipStatuses(
           video: RendererVideo,
