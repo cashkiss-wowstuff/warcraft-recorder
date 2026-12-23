@@ -52,8 +52,10 @@ const makeAnnotations = (
 const makeIpc = () => ({
   getDeaths: jest.fn(),
   getDeathsSettings: jest.fn(),
+  getDiscordDeathClipStatuses: jest.fn(),
   getSpellInfo: jest.fn(),
   getWcl: jest.fn(),
+  on: jest.fn(() => jest.fn()),
   sendMessage: jest.fn(),
 });
 
@@ -67,6 +69,7 @@ beforeEach(() => {
     clipBeforeSec: 20,
     clipAfterSec: 4,
   });
+  ipc.getDiscordDeathClipStatuses.mockResolvedValue([]);
   ipc.getSpellInfo.mockResolvedValue({});
   ipc.getWcl.mockResolvedValue({ links: {} });
   (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
