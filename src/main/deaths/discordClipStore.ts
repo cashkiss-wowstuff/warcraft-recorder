@@ -7,6 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 import type { DeathClipJob, DiscordClipAutoSettings } from './types';
+import {
+  DEFAULT_MAX_AUTO_UPLOADS_PER_PULL,
+  MAX_AUTO_UPLOADS_PER_PULL,
+  MIN_AUTO_UPLOADS_PER_PULL,
+} from './discordClipRules';
 
 const AUTO_SETTINGS_FILE = 'discord-auto.json';
 const JOBS_FILE = 'discord-jobs.json';
@@ -42,15 +47,33 @@ function readJsonFile(file: string): unknown {
   }
 }
 
+function normalizeMaxAutoUploadsPerPull(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_MAX_AUTO_UPLOADS_PER_PULL;
+  }
+  const whole = Math.floor(value);
+  return whole >= MIN_AUTO_UPLOADS_PER_PULL &&
+    whole <= MAX_AUTO_UPLOADS_PER_PULL
+    ? whole
+    : DEFAULT_MAX_AUTO_UPLOADS_PER_PULL;
+}
+
 export function getDiscordClipAutoSettings(): DiscordClipAutoSettings {
   const raw = readJsonFile(autoSettingsFile());
   const input =
     raw && typeof raw === 'object'
-      ? (raw as { autoUploadEnabled?: unknown; debugLogging?: unknown })
+      ? (raw as {
+          autoUploadEnabled?: unknown;
+          debugLogging?: unknown;
+          maxAutoUploadsPerPull?: unknown;
+        })
       : {};
   return {
     autoUploadEnabled: input.autoUploadEnabled === true,
     debugLogging: input.debugLogging === true,
+    maxAutoUploadsPerPull: normalizeMaxAutoUploadsPerPull(
+      input.maxAutoUploadsPerPull,
+    ),
   };
 }
 
@@ -59,6 +82,7 @@ export function setDiscordAutoUploadEnabled(enabled: boolean): void {
   writeJsonFile(autoSettingsFile(), {
     autoUploadEnabled: enabled === true,
     debugLogging: current.debugLogging,
+    maxAutoUploadsPerPull: current.maxAutoUploadsPerPull,
   });
 }
 
@@ -67,7 +91,19 @@ export function setDiscordDebugLogging(enabled: boolean): void {
   writeJsonFile(autoSettingsFile(), {
     autoUploadEnabled: current.autoUploadEnabled,
     debugLogging: enabled === true,
+    maxAutoUploadsPerPull: current.maxAutoUploadsPerPull,
   });
+}
+
+export function setDiscordMaxAutoUploadsPerPull(maxDeaths: number): number {
+  const current = getDiscordClipAutoSettings();
+  const normalized = normalizeMaxAutoUploadsPerPull(maxDeaths);
+  writeJsonFile(autoSettingsFile(), {
+    autoUploadEnabled: current.autoUploadEnabled,
+    debugLogging: current.debugLogging,
+    maxAutoUploadsPerPull: normalized,
+  });
+  return normalized;
 }
 
 const VALID_STATUSES = new Set([

@@ -96,6 +96,7 @@ export type DeathsSettingsState = ClipTimingSettings & {
   /** Guild/uploader auto-detection is connected from the saved report. */
   wclSourceLabel?: string;
   hasWclCredentials: boolean;
+  maxAutoUploadsPerPull: number;
   hasDiscordWebhook: boolean;
   autoUploadEnabled: boolean;
   debugLogging: boolean;
@@ -186,6 +187,7 @@ export type DeathClipLogRow = {
 export type DiscordClipAutoSettings = {
   autoUploadEnabled: boolean;
   debugLogging: boolean;
+  maxAutoUploadsPerPull: number;
 };
 
 export type DiscordClipActionResult =

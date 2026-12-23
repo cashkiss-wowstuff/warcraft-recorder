@@ -32,7 +32,10 @@ function povLabel(row: DeathClipLogRow): string {
 type FormMessage = { tone: 'success' | 'error'; text: string };
 type BusySection = 'clip' | 'wcl' | 'credentials' | 'discord' | undefined;
 
-function parseWholeSeconds(
+const MAX_AUTO_UPLOADS_PER_PULL = 50;
+const MIN_AUTO_UPLOADS_PER_PULL = 1;
+
+function parseWholeNumber(
   value: string,
   min: number,
   max: number,
@@ -74,12 +77,14 @@ const DeathsSettings = () => {
   const [credentialsMessage, setCredentialsMessage] = useState<FormMessage>();
   const [discordMessage, setDiscordMessage] = useState<FormMessage>();
   const [discordLog, setDiscordLog] = useState<DeathClipLogRow[]>([]);
+  const [discordMaxUploads, setDiscordMaxUploads] = useState('3');
   const [retryingJobId, setRetryingJobId] = useState<string>();
 
   const applySettings = (next: DeathsSettingsState) => {
     setSettings(next);
     setClipBefore(String(next.clipBeforeSec));
     setClipAfter(String(next.clipAfterSec));
+    setDiscordMaxUploads(String(next.maxAutoUploadsPerPull));
     setWclUrl(next.wclReportUrl ?? '');
   };
 
@@ -151,8 +156,8 @@ const DeathsSettings = () => {
   };
 
   const saveClipTiming = async () => {
-    const before = parseWholeSeconds(clipBefore, 0, 120);
-    const after = parseWholeSeconds(clipAfter, 0, 60);
+    const before = parseWholeNumber(clipBefore, 0, 120);
+    const after = parseWholeNumber(clipAfter, 0, 60);
     if (before === undefined || after === undefined) {
       setClipMessage({
         tone: 'error',
@@ -380,6 +385,42 @@ const DeathsSettings = () => {
           text: enabled
             ? 'Discord debug logging enabled.'
             : 'Discord debug logging disabled.',
+        });
+      });
+      if (error) {
+        setDiscordMessage({ tone: 'error', text: error });
+      }
+    } catch (err) {
+      setDiscordMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const saveMaxUploads = async () => {
+    const maxDeaths = parseWholeNumber(
+      discordMaxUploads,
+      MIN_AUTO_UPLOADS_PER_PULL,
+      MAX_AUTO_UPLOADS_PER_PULL,
+    );
+    if (maxDeaths === undefined) {
+      setDiscordMessage({
+        tone: 'error',
+        text: `Use a whole number from ${MIN_AUTO_UPLOADS_PER_PULL} to ${MAX_AUTO_UPLOADS_PER_PULL}.`,
+      });
+      return;
+    }
+
+    setBusy('discord');
+    try {
+      const result = await ipc.setDiscordMaxUploads(maxDeaths);
+      const error = handleResult(result, (saved) => {
+        setDiscordMessage({
+          tone: 'success',
+          text: `Saved: automatic uploads queue up to ${saved.maxAutoUploadsPerPull} deaths per pull.`,
         });
       });
       if (error) {
@@ -628,12 +669,13 @@ const DeathsSettings = () => {
               Auto-upload raid death clips
             </Label>
             <p className="text-xs leading-5 text-muted-foreground">
-              Off by default. While on, each new raid pull queues its first 3
-              eligible friendly deaths for Discord using your saved clip timing
-              (or 10s before / 5s after if you never saved one). Your local POV
-              uploads automatically. When the dead player&apos;s cloud POV is
-              available it appears below as a manual-only upload. The Deaths
-              panel marks deaths once they are clipped and uploaded.
+              Off by default. While on, each new raid pull queues up to{' '}
+              {settings?.maxAutoUploadsPerPull ?? 3} eligible friendly deaths
+              (default 3) for Discord using your saved clip timing (or 10s
+              before / 5s after if you never saved one). Your local POV uploads
+              automatically. When the dead player&apos;s cloud POV is available
+              it appears below as a manual-only upload. The Deaths panel marks
+              deaths once they are clipped and uploaded.
               {!settings?.hasDiscordWebhook
                 ? ' Save a valid webhook first to enable this.'
                 : ''}
@@ -646,6 +688,38 @@ const DeathsSettings = () => {
             disabled={busy !== undefined || !settings?.hasDiscordWebhook}
             aria-label="Auto-upload raid death clips"
           />
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border px-3 py-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="deaths-discord-max-uploads" className="text-xs">
+              Auto uploads per pull
+            </Label>
+            <Input
+              id="deaths-discord-max-uploads"
+              type="number"
+              min={MIN_AUTO_UPLOADS_PER_PULL}
+              max={MAX_AUTO_UPLOADS_PER_PULL}
+              step={1}
+              value={discordMaxUploads}
+              onChange={(event) => setDiscordMaxUploads(event.target.value)}
+              disabled={busy !== undefined}
+              className="h-9 w-28"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void saveMaxUploads()}
+            disabled={busy !== undefined}
+          >
+            Save limit
+          </Button>
+          <p className="text-xs leading-5 text-muted-foreground">
+            Whole number from {MIN_AUTO_UPLOADS_PER_PULL} to{' '}
+            {MAX_AUTO_UPLOADS_PER_PULL}. Applies to new pulls; default 3.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">

@@ -55,6 +55,7 @@ export type Channels =
   | 'deaths:testDiscordWebhook'
   | 'deaths:setDiscordAutoUpload'
   | 'deaths:setDiscordDebug'
+  | 'deaths:setDiscordMaxUploads'
   | 'deaths:getDiscordClipLog'
   | 'deaths:getDiscordDeathClipStatuses'
   | 'deaths:retryDiscordJob'
@@ -362,6 +363,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult> {
       return ipcRenderer.invoke('deaths:setDiscordDebug', enabled);
+    },
+
+    setDiscordMaxUploads(maxDeaths: number): Promise<DeathsSettingsResult> {
+      return ipcRenderer.invoke('deaths:setDiscordMaxUploads', maxDeaths);
     },
 
     getDiscordClipLog(): Promise<DeathClipLogRow[]> {

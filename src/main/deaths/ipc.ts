@@ -28,7 +28,12 @@ import { sendMessageToDiscordWebhook } from '../discord/client';
 import {
   getDiscordClipAutoSettings,
   setDiscordAutoUploadEnabled,
+  setDiscordMaxAutoUploadsPerPull,
 } from './discordClipStore';
+import {
+  MAX_AUTO_UPLOADS_PER_PULL,
+  MIN_AUTO_UPLOADS_PER_PULL,
+} from './discordClipRules';
 import { getDiscordDeathClipService } from './discordClipService';
 import type {
   DeathClipLogRow,
@@ -435,6 +440,28 @@ export function registerDeathsIpc(cfg: IConfigService): void {
     async (_event, enabled: boolean): Promise<DeathsSettingsResult> => {
       try {
         getDiscordDeathClipService().setDebugLogging(Boolean(enabled));
+        return settingsResult();
+      } catch (err) {
+        return settingsResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'deaths:setDiscordMaxUploads',
+    async (_event, value: number): Promise<DeathsSettingsResult> => {
+      try {
+        const maxDeaths = Number(value);
+        if (
+          !Number.isInteger(maxDeaths) ||
+          maxDeaths < MIN_AUTO_UPLOADS_PER_PULL ||
+          maxDeaths > MAX_AUTO_UPLOADS_PER_PULL
+        ) {
+          return settingsResult(
+            `Use a whole number from ${MIN_AUTO_UPLOADS_PER_PULL} to ${MAX_AUTO_UPLOADS_PER_PULL}.`,
+          );
+        }
+        setDiscordMaxAutoUploadsPerPull(maxDeaths);
         return settingsResult();
       } catch (err) {
         return settingsResult(err instanceof Error ? err.message : String(err));

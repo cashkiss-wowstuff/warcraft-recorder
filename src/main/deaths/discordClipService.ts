@@ -378,6 +378,7 @@ export class DiscordDeathClipService {
       encounterDurationSec: encounterDuration,
       recordingDurationSec: metadata.duration,
       timing,
+      maxDeaths: settings.maxAutoUploadsPerPull,
     });
 
     const now = Date.now();

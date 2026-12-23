@@ -6,9 +6,11 @@ import {
   createCloudDeathClipJob,
   createLocalDeathClipJob,
   DEFAULT_DISCORD_CLIP_TIMING,
+  DEFAULT_MAX_AUTO_UPLOADS_PER_PULL,
   findCloudPovForJob,
   formatFightTime,
-  MAX_AUTO_UPLOAD_DEATHS,
+  MAX_AUTO_UPLOADS_PER_PULL,
+  MIN_AUTO_UPLOADS_PER_PULL,
   selectAutoUploadDeaths,
   selectEligibleDeaths,
   shortPlayerName,
@@ -80,26 +82,54 @@ describe('Discord death clip rules', () => {
     ).toEqual(['A', 'B', 'C']);
   });
 
-  test('auto upload selects only the first 3 eligible deaths in chronological order', () => {
-    expect(MAX_AUTO_UPLOAD_DEATHS).toBe(3);
-    const eligible = selectAutoUploadDeaths({
-      deaths: [
-        death('Fourth', 40),
-        death('Third', 30),
-        death('Second', 20),
-        death('First', 10),
-        death('Fifth', 50),
-        death('SelfRes', 1, { selfResurrection: 'restitution' }),
-        death('LastFiveSec', 96),
-      ],
+  test('auto upload defaults to the first 3 eligible deaths and honors a custom cap', () => {
+    expect(DEFAULT_MAX_AUTO_UPLOADS_PER_PULL).toBe(3);
+    const deaths = [
+      death('Fourth', 40),
+      death('Third', 30),
+      death('Second', 20),
+      death('First', 10),
+      death('Fifth', 50),
+      death('SelfRes', 1, { selfResurrection: 'restitution' }),
+      death('LastFiveSec', 96),
+    ];
+    const base = {
+      deaths,
       encounterDurationSec: 100,
       recordingDurationSec: 110,
-    });
-    expect(eligible.map((entry) => entry.fact.name)).toEqual([
-      'First',
-      'Second',
-      'Third',
-    ]);
+    };
+    expect(
+      selectAutoUploadDeaths(base).map((entry) => entry.fact.name),
+    ).toEqual(['First', 'Second', 'Third']);
+    expect(
+      selectAutoUploadDeaths({ ...base, maxDeaths: 1 }).map(
+        (entry) => entry.fact.name,
+      ),
+    ).toEqual(['First']);
+    expect(
+      selectAutoUploadDeaths({ ...base, maxDeaths: 4 }).map(
+        (entry) => entry.fact.name,
+      ),
+    ).toEqual(['First', 'Second', 'Third', 'Fourth']);
+    expect(
+      selectAutoUploadDeaths({
+        deaths: Array.from({ length: 55 }, (_, i) =>
+          death(`Player${i + 1}`, 10 + i * 8),
+        ),
+        encounterDurationSec: 1000,
+        recordingDurationSec: 1010,
+        maxDeaths: 999,
+      }).length,
+    ).toBe(MAX_AUTO_UPLOADS_PER_PULL);
+    expect(
+      selectAutoUploadDeaths({ ...base, maxDeaths: MIN_AUTO_UPLOADS_PER_PULL })
+        .length,
+    ).toBe(1);
+    expect(
+      selectAutoUploadDeaths({ ...base, maxDeaths: 0 }).map(
+        (entry) => entry.fact.name,
+      ),
+    ).toEqual(['First']);
   });
 
   test('ignores every death in a 4+ death group spanning at most 5s', () => {

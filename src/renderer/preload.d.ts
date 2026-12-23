@@ -130,6 +130,7 @@ declare global {
         testDiscordWebhook(): Promise<DiscordUploadResult>;
         setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult>;
         setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult>;
+        setDiscordMaxUploads(maxDeaths: number): Promise<DeathsSettingsResult>;
         getDiscordClipLog(): Promise<DeathClipLogRow[]>;
         getDiscordDeathClipStatuses(
           video: RendererVideo,
