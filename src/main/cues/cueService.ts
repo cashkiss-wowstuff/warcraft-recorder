@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { VideoCategory } from '../../types/VideoCategory';
+import { CUE_CARD_FEATURE_ENABLED } from '../../types/featureFlags';
 import { findLogFileForPull } from '../deaths/logFile';
 import { CueStore, pullKeyFor } from './cueStore';
 import { evaluatePull, unavailableFallbackCards } from './evaluatePull';
@@ -647,9 +648,9 @@ export function resolveStoredSettings(settings: CueSettings): CueSettings {
 let activeCueService: CueService | undefined;
 
 export function setActiveCueService(service: CueService | undefined): void {
-  activeCueService = service;
+  activeCueService = CUE_CARD_FEATURE_ENABLED ? service : undefined;
 }
 
 export function getActiveCueService(): CueService | undefined {
-  return activeCueService;
+  return CUE_CARD_FEATURE_ENABLED ? activeCueService : undefined;
 }

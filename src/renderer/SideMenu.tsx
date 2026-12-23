@@ -58,6 +58,7 @@ import { getCategoryIndex } from './rendererutils';
 import Menu from './components/Menu';
 import Separator from './components/Separator/Separator';
 import TestButton from './TestButton';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 import DiscordButton from './DiscordButton';
 import ApplicationStatusCard from './containers/ApplicationStatusCard/ApplicationStatusCard';
 import { ScrollArea } from './components/ScrollArea/ScrollArea';
@@ -386,6 +387,9 @@ const SideMenu = (props: IProps) => {
   };
 
   const renderLatestPullTab = () => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return null;
+    }
     return (
       <Menu.Item value={Pages.LatestPull} className="py-[4px]">
         <Menu.Item.Icon>
@@ -672,7 +676,7 @@ const SideMenu = (props: IProps) => {
           initialValue={
             appState.page === Pages.Settings ||
             appState.page === Pages.SceneEditor ||
-            appState.page === Pages.LatestPull
+            (CUE_CARD_FEATURE_ENABLED && appState.page === Pages.LatestPull)
               ? appState.page
               : false
           }

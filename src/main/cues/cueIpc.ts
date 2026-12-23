@@ -12,12 +12,17 @@ import type {
   FindingKey,
   PlanScope,
 } from './types';
+import { CUE_CARD_FEATURE_ENABLED } from '../../types/featureFlags';
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
 export function registerCueIpc(service: CueService): void {
+  if (!CUE_CARD_FEATURE_ENABLED) {
+    return;
+  }
+
   ipcMain.handle('cues:latest', async () => {
     try {
       return await service.getLatestPull();

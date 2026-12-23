@@ -36,6 +36,7 @@ import path from 'path';
 import { ESupportedEncoders } from 'main/obsEnums';
 import CrownOfTheCosmos from 'activitys/encounters/CrownOfTheCosmos';
 import { getActiveCueService } from '../main/cues/cueService';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 /**
  * Generic LogHandler class. Everything in this class must be valid for both
@@ -242,6 +243,10 @@ export default abstract class LogHandler {
    * Never waits on video processing and never blocks encounter teardown.
    */
   private static captureCuePull(activity: RaidEncounter, endMs: number) {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
+
     const service = getActiveCueService();
     if (!service || activity.category !== VideoCategory.Raids) {
       return;

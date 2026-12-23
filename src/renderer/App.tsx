@@ -48,6 +48,7 @@ import type {
 } from 'main/cues/types';
 import CueTakeover from './CueTakeover';
 import { findAttachedVideo, type CueSurfaceControls } from './cueJump';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 const ipc = window.electron.ipcRenderer;
 const queryClient = new QueryClient();
@@ -482,6 +483,9 @@ const WarcraftRecorder = () => {
   };
 
   const fetchLatestCue = async (): Promise<LatestPullResponse | null> => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return null;
+    }
     const requestId = latestFetchRef.current + 1;
     latestFetchRef.current = requestId;
     try {
@@ -497,11 +501,17 @@ const WarcraftRecorder = () => {
   };
 
   const handleCueUpdated = () => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
     setCueRefreshToken((token) => token + 1);
     void fetchLatestCue();
   };
 
   const handleCueGenerated = async (payload: unknown) => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
     setCueRefreshToken((token) => token + 1);
     const latest = await fetchLatestCue();
     const current = appStateRef.current;
@@ -550,7 +560,7 @@ const WarcraftRecorder = () => {
   };
 
   const handleCueJump = (card: CueCardData) => {
-    if (!latestCue?.videoName) {
+    if (!CUE_CARD_FEATURE_ENABLED || !latestCue?.videoName) {
       return;
     }
     const attachedVideo = findAttachedVideo(videoState, latestCue.videoName);
@@ -577,8 +587,10 @@ const WarcraftRecorder = () => {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchLatestCue();
+    if (CUE_CARD_FEATURE_ENABLED) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void fetchLatestCue();
+    }
     ipc.on('updateRecStatus', updateRecStatus);
     ipc.on('updateReplayBufferSeconds', updateReplayBufferSeconds);
     ipc.on('updateReplayBufferSizeMb', updateReplayBufferSizeMb);
@@ -599,8 +611,10 @@ const WarcraftRecorder = () => {
     ipc.on('displayTagCloudVideo', displayTagCloudVideo);
     ipc.on('updateCombatLoggingStatus', updateCombatLoggingStatus);
     ipc.on('updateInstantReplayState', updateInstantReplayState);
-    ipc.on('cueUpdated', handleCueUpdated);
-    ipc.on('cueGenerated', handleCueGenerated);
+    if (CUE_CARD_FEATURE_ENABLED) {
+      ipc.on('cueUpdated', handleCueUpdated);
+      ipc.on('cueGenerated', handleCueGenerated);
+    }
     ipc.on('discordClipFailed', (...args: unknown[]) => {
       const data = (args[0] ?? {}) as { title?: string; message?: string };
       toast({
@@ -632,8 +646,10 @@ const WarcraftRecorder = () => {
       ipc.removeAllListeners('displayTagCloudVideo');
       ipc.removeAllListeners('updateCombatLoggingStatus');
       ipc.removeAllListeners('updateInstantReplayState');
-      ipc.removeAllListeners('cueUpdated');
-      ipc.removeAllListeners('cueGenerated');
+      if (CUE_CARD_FEATURE_ENABLED) {
+        ipc.removeAllListeners('cueUpdated');
+        ipc.removeAllListeners('cueGenerated');
+      }
       ipc.removeAllListeners('discordClipFailed');
     };
   }, []);
@@ -652,6 +668,7 @@ const WarcraftRecorder = () => {
   const cueBossName =
     latestCue?.record?.identity.encounterName ?? 'Latest pull';
   const cueSurface: CueSurfaceControls | undefined =
+    CUE_CARD_FEATURE_ENABLED &&
     latestCue?.record &&
     latestCue.cards.length > 0 &&
     appState.page === Pages.None &&
@@ -668,7 +685,8 @@ const WarcraftRecorder = () => {
       : undefined;
 
   const showTakeover = Boolean(
-    cueTakeoverPullKey &&
+    CUE_CARD_FEATURE_ENABLED &&
+      cueTakeoverPullKey &&
       latestCue?.record &&
       latestCue.record.pullKey === cueTakeoverPullKey &&
       latestCue.cards.length > 0 &&

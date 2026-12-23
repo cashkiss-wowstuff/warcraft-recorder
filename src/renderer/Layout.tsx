@@ -16,6 +16,7 @@ import CategoryPage from './CategoryPage';
 import InstantReplay from './InstantReplay';
 import LatestPullPage from './LatestPullPage';
 import type { CueSurfaceControls } from './cueJump';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -64,7 +65,11 @@ const Layout = (props: IProps) => {
     cueRefreshToken,
     cue,
   } = props;
-  const { page, category } = appState;
+  const { category } = appState;
+  const page =
+    !CUE_CARD_FEATURE_ENABLED && appState.page === Pages.LatestPull
+      ? Pages.None
+      : appState.page;
 
   const renderCategoryPage = () => {
     return (
@@ -134,7 +139,9 @@ const Layout = (props: IProps) => {
       {page === Pages.Settings && renderSettingsPage()}
       {page === Pages.SceneEditor && renderSceneEditor()}
       {page === Pages.InstantReplay && renderInstantReplay()}
-      {page === Pages.LatestPull && renderLatestPullPage()}
+      {CUE_CARD_FEATURE_ENABLED &&
+        page === Pages.LatestPull &&
+        renderLatestPullPage()}
       {page === Pages.None && renderCategoryPage()}
     </>
   );
