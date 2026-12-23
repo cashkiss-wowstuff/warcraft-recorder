@@ -19,6 +19,7 @@ export type KillingBlow = {
 };
 
 import type { DefensiveOption } from './defensives';
+import type { CueCard } from '../cues/types';
 
 export type { DefensiveOption };
 
@@ -116,6 +117,8 @@ export type PullAnnotations = {
   deaths: DeathFacts[];
   /** Non-fatal error describing why no annotations were produced. */
   error?: string;
+  /** Cue cards derived from the same shared pull timeline. */
+  cues?: CueCard[];
 };
 
 export type DeathClipPovSource = 'local' | 'cloud';

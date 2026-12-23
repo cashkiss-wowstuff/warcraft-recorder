@@ -14,6 +14,9 @@ import SceneEditor from './SceneEditor';
 import SettingsPage from './SettingsPage';
 import CategoryPage from './CategoryPage';
 import InstantReplay from './InstantReplay';
+import LatestPullPage from './LatestPullPage';
+import type { CueSurfaceControls } from './cueJump';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -33,6 +36,8 @@ interface IProps {
   instantReplayState: InstantReplayState;
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
   activityStatus: ActivityStatus | null;
+  cueRefreshToken: number;
+  cue?: CueSurfaceControls;
 }
 
 /**
@@ -57,8 +62,14 @@ const Layout = (props: IProps) => {
     instantReplayState,
     setInstantReplayState,
     activityStatus,
+    cueRefreshToken,
+    cue,
   } = props;
-  const { page, category } = appState;
+  const { category } = appState;
+  const page =
+    !CUE_CARD_FEATURE_ENABLED && appState.page === Pages.LatestPull
+      ? Pages.None
+      : appState.page;
 
   const renderCategoryPage = () => {
     return (
@@ -71,6 +82,7 @@ const Layout = (props: IProps) => {
         setAppState={setAppState}
         persistentProgressRef={persistentProgressRef}
         playerHeightRef={playerHeightRef}
+        cue={cue}
       />
     );
   };
@@ -105,6 +117,10 @@ const Layout = (props: IProps) => {
     );
   };
 
+  const renderLatestPullPage = () => {
+    return <LatestPullPage refreshToken={cueRefreshToken} />;
+  };
+
   const renderInstantReplay = () => {
     return (
       <InstantReplay
@@ -123,6 +139,9 @@ const Layout = (props: IProps) => {
       {page === Pages.Settings && renderSettingsPage()}
       {page === Pages.SceneEditor && renderSceneEditor()}
       {page === Pages.InstantReplay && renderInstantReplay()}
+      {CUE_CARD_FEATURE_ENABLED &&
+        page === Pages.LatestPull &&
+        renderLatestPullPage()}
       {page === Pages.None && renderCategoryPage()}
     </>
   );

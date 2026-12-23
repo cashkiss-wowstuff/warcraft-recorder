@@ -15,6 +15,7 @@ import {
   Sword,
   Swords,
   CirclePlay,
+  ListChecks,
   ChevronRight,
 } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -57,6 +58,7 @@ import { getCategoryIndex } from './rendererutils';
 import Menu from './components/Menu';
 import Separator from './components/Separator/Separator';
 import TestButton from './TestButton';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 import DiscordButton from './DiscordButton';
 import ApplicationStatusCard from './containers/ApplicationStatusCard/ApplicationStatusCard';
 import { ScrollArea } from './components/ScrollArea/ScrollArea';
@@ -384,6 +386,20 @@ const SideMenu = (props: IProps) => {
     );
   };
 
+  const renderLatestPullTab = () => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return null;
+    }
+    return (
+      <Menu.Item value={Pages.LatestPull} className="py-[4px]">
+        <Menu.Item.Icon>
+          <ListChecks />
+        </Menu.Item.Icon>
+        Pull cue settings
+      </Menu.Item>
+    );
+  };
+
   const renderSettingsTab = () => {
     return (
       <Menu.Item value={Pages.Settings} className="py-[4px]">
@@ -659,7 +675,8 @@ const SideMenu = (props: IProps) => {
         <Menu
           initialValue={
             appState.page === Pages.Settings ||
-            appState.page === Pages.SceneEditor
+            appState.page === Pages.SceneEditor ||
+            (CUE_CARD_FEATURE_ENABLED && appState.page === Pages.LatestPull)
               ? appState.page
               : false
           }
@@ -668,6 +685,7 @@ const SideMenu = (props: IProps) => {
           <Menu.Label>
             {getLocalePhrase(language, Phrase.SettingsHeading)}
           </Menu.Label>
+          {renderLatestPullTab()}
           {renderSettingsTab()}
           {renderSceneTab()}
         </Menu>
@@ -699,7 +717,7 @@ const SideMenu = (props: IProps) => {
             {isFork && (
               <span
                 className="rounded-full border border-primary/40 bg-primary/15 px-1.5 py-px text-[9px] font-bold uppercase leading-none tracking-wide text-primary"
-                title="Locally modified fork build"
+                title="Warcraft Recorder fork build, updated from this fork"
               >
                 Fork
               </span>

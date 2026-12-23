@@ -1,0 +1,261 @@
+﻿/** @jest-environment jsdom */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import '@testing-library/jest-dom';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import DeathsPanel from 'renderer/DeathsPanel';
+import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
+import { OWN, START, makeCard } from 'testFixtures/cueFixtures';
+
+jest.mock('renderer/components/Tooltip/Tooltip', () => {
+  const React = require('react');
+  return {
+    Tooltip: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+  };
+});
+
+const VIDEO = {
+  videoName: 'pull.mp4',
+  cloud: false,
+  start: START,
+  duration: 60,
+  encounterID: 3421,
+  player: { _GUID: OWN, _name: 'Norm' },
+};
+
+const makeDeath = (overrides: Partial<DeathFacts> = {}): DeathFacts => ({
+  name: 'Norm',
+  guid: OWN,
+  timestamp: 5.7,
+  isOwn: true,
+  defensives: [],
+  defensiveOptions: [],
+  debuffs: [],
+  nearbyDeaths: [],
+  castsLast15s: [],
+  ...overrides,
+});
+
+const makeAnnotations = (
+  overrides: Partial<PullAnnotations> = {},
+): PullAnnotations => ({
+  encounterId: 3421,
+  encounterName: 'Test Boss',
+  encounterStartMs: START,
+  logFile: 'WoWCombatLog-122226.txt',
+  deaths: [makeDeath()],
+  ...overrides,
+});
+
+const makeIpc = () => ({
+  getDeaths: jest.fn(),
+  getDeathsSettings: jest.fn(),
+  getSpellInfo: jest.fn(),
+  getWcl: jest.fn(),
+  sendMessage: jest.fn(),
+});
+
+let ipc: ReturnType<typeof makeIpc>;
+let scrollIntoViewMock: jest.Mock;
+
+beforeEach(() => {
+  ipc = makeIpc();
+  ipc.getDeaths.mockResolvedValue(makeAnnotations());
+  ipc.getDeathsSettings.mockResolvedValue({
+    clipBeforeSec: 20,
+    clipAfterSec: 4,
+  });
+  ipc.getSpellInfo.mockResolvedValue({});
+  ipc.getWcl.mockResolvedValue({ links: {} });
+  (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
+  scrollIntoViewMock = jest.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: scrollIntoViewMock,
+    writable: true,
+    configurable: true,
+  });
+});
+
+afterEach(cleanup);
+
+const renderPanel = (
+  props: {
+    video?: any;
+    cueJump?: {
+      requestId: number;
+      videoName: string;
+      guid: string;
+      timestamp: number;
+    } | null;
+    onSeek?: jest.Mock;
+    onCueJumpHandled?: jest.Mock;
+  } = {},
+) => {
+  const onSeek = props.onSeek ?? jest.fn();
+  const onCueJumpHandled = props.onCueJumpHandled ?? jest.fn();
+  const result = render(
+    <DeathsPanel
+      video={props.video ?? (VIDEO as any)}
+      onSeek={onSeek}
+      onClip={jest.fn()}
+      cueJump={props.cueJump}
+      onCueJumpHandled={onCueJumpHandled}
+    />,
+  );
+  return { ...result, onSeek, onCueJumpHandled };
+};
+
+describe('DeathsPanel shared cue cards', () => {
+  it('resolves a pending cue jump after annotations load, scrolling and clearing once', async () => {
+    let resolveAnnotations!: (value: PullAnnotations) => void;
+    ipc.getDeaths.mockImplementation(
+      () =>
+        new Promise<PullAnnotations>((resolve) => {
+          resolveAnnotations = resolve;
+        }),
+    );
+    const cueJump = {
+      requestId: 11,
+      videoName: 'pull.mp4',
+      guid: OWN,
+      timestamp: 15,
+    };
+    const { rerender, onSeek, onCueJumpHandled } = renderPanel({ cueJump });
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(await screen.findByText('Analyzing deaths…')).toBeInTheDocument();
+
+    resolveAnnotations(
+      makeAnnotations({
+        deaths: [makeDeath({ guid: OWN, timestamp: 15 })],
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-death-id="${OWN}-15"]`),
+      ).not.toBeNull(),
+    );
+    await waitFor(() => expect(onSeek).toHaveBeenCalledWith(12));
+    expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        block: 'center',
+        behavior: 'smooth',
+      }),
+    );
+    const scrollCount = scrollIntoViewMock.mock.calls.length;
+
+    rerender(
+      <DeathsPanel
+        video={VIDEO as any}
+        onSeek={onSeek}
+        onClip={jest.fn()}
+        cueJump={{ ...cueJump, timestamp: 15 }}
+        onCueJumpHandled={onCueJumpHandled}
+      />,
+    );
+    await waitFor(() => expect(onCueJumpHandled).toHaveBeenCalledTimes(1));
+    expect(onSeek).toHaveBeenCalledTimes(1);
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(scrollCount);
+  });
+
+  it('does not consume or seek a pending jump for another video', async () => {
+    const cueJump = {
+      requestId: 12,
+      videoName: 'other.mp4',
+      guid: OWN,
+      timestamp: 5.7,
+    };
+    const { rerender, onSeek, onCueJumpHandled } = renderPanel({ cueJump });
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-death-id="${OWN}-5.7"]`),
+      ).not.toBeNull(),
+    );
+    expect(ipc.getDeaths).toHaveBeenCalledTimes(1);
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(onCueJumpHandled).not.toHaveBeenCalled();
+
+    rerender(
+      <DeathsPanel
+        video={VIDEO as any}
+        onSeek={onSeek}
+        onClip={jest.fn()}
+        cueJump={{ ...cueJump, videoName: 'pull.mp4' }}
+        onCueJumpHandled={onCueJumpHandled}
+      />,
+    );
+    await waitFor(() => expect(onSeek).toHaveBeenCalledWith(2.7));
+    expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
+  });
+
+  it('consumes a pending jump without seeking when the target death is missing', async () => {
+    const cueJump = {
+      requestId: 13,
+      videoName: 'pull.mp4',
+      guid: 'Player-1-missing',
+      timestamp: 5.7,
+    };
+    const { onSeek, onCueJumpHandled } = renderPanel({ cueJump });
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-death-id="${OWN}-5.7"]`),
+      ).not.toBeNull(),
+    );
+    await waitFor(() => expect(onCueJumpHandled).toHaveBeenCalledTimes(1));
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it('leaves cue cards to the Raids rail while still rendering death rows from shared annotations', async () => {
+    const fallbackDeath = makeDeath({ guid: OWN, timestamp: 12 });
+    const fallbackCard = makeCard({
+      id: 'fallback-card',
+      timestamp: 12,
+      primary: 'Log unavailable - review later.',
+      finding: 'watch',
+      findingLabel: 'Watch for',
+      fallback: true,
+      watch: true,
+      defaultButton: undefined,
+      backupButton: undefined,
+    });
+    ipc.getDeaths.mockResolvedValue(
+      makeAnnotations({
+        error: 'Combat log unavailable for this pull.',
+        deaths: [fallbackDeath],
+        cues: [fallbackCard],
+      }),
+    );
+    const { container } = renderPanel();
+    expect(
+      await screen.findByText('Combat log unavailable for this pull.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Next-pull cues')).not.toBeInTheDocument();
+    expect(screen.queryByText(fallbackCard.primary)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-cue-card]')).toBeNull();
+    expect(
+      container.querySelector(`[data-death-id="${OWN}-12"]`),
+    ).not.toBeNull();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('No defensive active at death'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the explicit error without any cue section for a legacy response', async () => {
+    ipc.getDeaths.mockResolvedValue(
+      makeAnnotations({
+        error: 'Legacy death analysis failed.',
+        deaths: [],
+        cues: undefined,
+      }),
+    );
+    renderPanel();
+    expect(
+      await screen.findByText('Legacy death analysis failed.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Next-pull cues')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-cue-card]')).toBeNull();
+  });
+});

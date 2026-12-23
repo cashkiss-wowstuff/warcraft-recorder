@@ -53,6 +53,8 @@ import {
 import VideoProcessQueue from './VideoProcessQueue';
 import { getAudioPeaks } from './audioPeaks';
 import { registerDeathsIpc } from './deaths/ipc';
+import { CueService, setActiveCueService } from './cues/cueService';
+import { registerCueIpc } from './cues/cueIpc';
 import { initializeDiscordDeathClips } from './deaths/discordClipService';
 import { registerDiscordIpc } from './discord/ipc';
 import { queueClipVideo } from './clipQueue';
@@ -61,7 +63,7 @@ import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
 import DiskClient from 'storage/DiskClient';
 import ForeverLogHandler from 'parsing/ForeverLogHandler';
-import { log } from 'console';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 /**
  * Manager class.
@@ -108,6 +110,8 @@ export default class Manager {
    */
   private audioSettingsOpen = false;
 
+  private cueService: CueService | null = null;
+
   /**
    * It's confusing if you try to change the hotkey to something similar and
    * it starts a recording mid changing it, so set this to true while doing so.
@@ -137,6 +141,15 @@ export default class Manager {
    */
   constructor() {
     console.info('[Manager] Creating manager');
+    if (CUE_CARD_FEATURE_ENABLED) {
+      this.cueService = new CueService({
+        baseDir: path.join(app.getPath('userData'), 'deaths', 'cues'),
+        push: send,
+        lookupSavedVideo: (identity) =>
+          DiskClient.getInstance().findSavedRaidVideo(identity),
+      });
+      setActiveCueService(this.cueService);
+    }
     this.setupListeners();
 
     this.recorder.on('state-change', () => {
@@ -915,6 +928,12 @@ export default class Manager {
 
     // Death annotations for the video player's deaths panel.
     registerDeathsIpc(this.cfg);
+    if (CUE_CARD_FEATURE_ENABLED && this.cueService) {
+      registerCueIpc(this.cueService);
+      void this.cueService.initialize().catch((err) => {
+        console.warn('[Cues] Initialization failed:', err);
+      });
+    }
 
     // One-click clip uploads to Discord.
     registerDiscordIpc(this.cfg);

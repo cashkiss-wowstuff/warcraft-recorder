@@ -72,6 +72,7 @@ function emptyWclState(raidNight: string, error?: string): WclState {
   };
 }
 
+
 /**
  * Resolve the Warcraft Logs report saved for this pull's raid night, match
  * the pull to a fight in the report, and build a link for each death.

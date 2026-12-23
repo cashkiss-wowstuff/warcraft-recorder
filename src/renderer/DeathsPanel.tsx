@@ -28,6 +28,7 @@ import type {
   SpellInfo,
   WclState,
 } from 'main/deaths/types';
+import { loadSpellInfos, spellIconUrl } from './spellInfoClient';
 import { Tooltip } from './components/Tooltip/Tooltip';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
@@ -52,6 +53,13 @@ interface IProps {
   onSeek: (seconds: number) => void;
   /** Ask WCR to clip the video. */
   onClip: (offset: number, duration: number) => void;
+  cueJump?: {
+    requestId: number;
+    videoName: string;
+    guid: string;
+    timestamp: number;
+  } | null;
+  onCueJumpHandled?: () => void;
 }
 
 type DeathGroup = {
@@ -188,8 +196,6 @@ const DEFENSIVE_IMAGE_STYLE: Record<DefensiveState, string> = {
   cooldown: 'opacity-25 grayscale',
 };
 
-const WOWHEAD_ICON_BASE = 'https://wow.zamimg.com/images/wow/icons/large/';
-
 function defensiveStateLabel(item: DefensiveDisplay): string {
   if (item.state === 'active') {
     return 'Active at death';
@@ -252,7 +258,7 @@ function DefensiveIcon({
       >
         {spellInfo?.icon ? (
           <img
-            src={`${WOWHEAD_ICON_BASE}${spellInfo.icon}.jpg`}
+            src={spellIconUrl(spellInfo.icon)}
             alt=""
             draggable={false}
             className={`h-full w-full object-cover ${DEFENSIVE_IMAGE_STYLE[item.state]}`}
@@ -693,7 +699,13 @@ function DeathRow({
   );
 }
 
-export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
+export default function DeathsPanel({
+  video,
+  onSeek,
+  onClip,
+  cueJump,
+  onCueJumpHandled,
+}: IProps) {
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<{
     key: string;
@@ -723,6 +735,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   }>();
   const listRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | undefined>(undefined);
+  const cueJumpHandledRef = useRef<number | null>(null);
 
   const requestKey = video
     ? `${video.videoName}|${video.start ?? ''}|${video.duration ?? ''}|${
@@ -871,8 +884,7 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
         cancelled = true;
       };
     }
-    window.electron.ipcRenderer
-      .getSpellInfo(ids)
+    loadSpellInfos(ids)
       .then((spells) => {
         if (!cancelled) {
           setSpellInfoResult({ key: requestKey, spells });
@@ -950,6 +962,43 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       : 0;
   const nextOwnDeath = ownDeaths[ownIndex];
 
+  const jumpToTargetDeath = (guid: string, timestamp: number): boolean => {
+    const target = deaths.find(
+      (death) =>
+        death.isOwn && death.guid === guid && death.timestamp === timestamp,
+    );
+    if (!target) {
+      return false;
+    }
+    const targetId = deathDomId(target);
+    const targetGroup = groups.find((g) =>
+      g.deaths.some(
+        (d) => d.guid === target.guid && d.timestamp === target.timestamp,
+      ),
+    );
+    onSeek(
+      Math.max(0, target.timestamp + VIDEO_SYNC_OFFSET_SEC - SEEK_BEFORE_SEC),
+    );
+    if (
+      targetGroup &&
+      targetGroup.deaths.length > 1 &&
+      collapsedGroups?.key === requestKey &&
+      collapsedGroups.ids.has(targetGroup.key)
+    ) {
+      setCollapsedGroups((prev) => {
+        if (!prev || prev.key !== requestKey) {
+          return prev;
+        }
+        const next = new Set(prev.ids);
+        next.delete(targetGroup.key);
+        return { key: requestKey, ids: next };
+      });
+    }
+    pendingScrollRef.current = targetId;
+    setJumpTick((t) => t + 1);
+    return true;
+  };
+
   const jumpToOwnDeath = () => {
     if (!nextOwnDeath) {
       return;
@@ -1005,6 +1054,22 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     pendingScrollRef.current = undefined;
   }, [jumpTick, collapsedGroups, requestKey]);
+
+  useEffect(() => {
+    if (!cueJump || cueJumpHandledRef.current === cueJump.requestId) {
+      return;
+    }
+    if (!video || video.videoName !== cueJump.videoName) {
+      return;
+    }
+    if (!result || result.key !== requestKey) {
+      return;
+    }
+    cueJumpHandledRef.current = cueJump.requestId;
+    jumpToTargetDeath(cueJump.guid, cueJump.timestamp);
+    onCueJumpHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cueJump, video, result, requestKey]);
 
   const closedGroupIds =
     collapsedGroups?.key === requestKey

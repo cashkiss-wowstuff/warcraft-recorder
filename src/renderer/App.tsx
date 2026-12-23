@@ -42,6 +42,13 @@ import _ from 'lodash';
 import { playAudio } from './sounds';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import KillVideoProgress from './KillVideoProgress';
+import type {
+  CueCard as CueCardData,
+  LatestPullResponse,
+} from 'main/cues/types';
+import CueTakeover from './CueTakeover';
+import { findAttachedVideo, type CueSurfaceControls } from './cueJump';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 const ipc = window.electron.ipcRenderer;
 const queryClient = new QueryClient();
@@ -69,6 +76,12 @@ const WarcraftRecorder = () => {
       forever: { advanced: true, latestLogAgeMs: -1 },
     });
   const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [cueRefreshToken, setCueRefreshToken] = useState(0);
+  const [latestCue, setLatestCue] = useState<LatestPullResponse | null>(null);
+  const [cueTakeoverPullKey, setCueTakeoverPullKey] = useState<string | null>(
+    null,
+  );
+  const [hiddenCuePullKey, setHiddenCuePullKey] = useState<string | null>(null);
 
   const [recorderStatus, setRecorderStatus] = useState<RecStatus>(
     RecStatus.WaitingForWoW,
@@ -145,6 +158,15 @@ const WarcraftRecorder = () => {
 
   // The video state contains most of the frontend state.
   const [videoState, setVideoState] = useState<RendererVideo[]>([]);
+
+  const appStateRef = useRef(appState);
+  const latestFetchRef = useRef(0);
+  const seenTakeoversRef = useRef<Set<string>>(new Set());
+  const cueJumpSeqRef = useRef(0);
+
+  useEffect(() => {
+    appStateRef.current = appState;
+  }, [appState]);
 
   // Fragmented MP4 path.
   const [instantReplayState, setInstantReplayState] =
@@ -460,7 +482,115 @@ const WarcraftRecorder = () => {
     });
   };
 
+  const fetchLatestCue = async (): Promise<LatestPullResponse | null> => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return null;
+    }
+    const requestId = latestFetchRef.current + 1;
+    latestFetchRef.current = requestId;
+    try {
+      const latest = await ipc.getLatestCue();
+      if (requestId === latestFetchRef.current) {
+        setLatestCue(latest);
+      }
+      return latest;
+    } catch (err) {
+      console.warn('[Cues] Could not load latest pull cue:', err);
+      return null;
+    }
+  };
+
+  const handleCueUpdated = () => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
+    setCueRefreshToken((token) => token + 1);
+    void fetchLatestCue();
+  };
+
+  const handleCueGenerated = async (payload: unknown) => {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
+    setCueRefreshToken((token) => token + 1);
+    const latest = await fetchLatestCue();
+    const current = appStateRef.current;
+    if (
+      current.page !== Pages.None ||
+      current.category !== VideoCategory.Raids
+    ) {
+      return;
+    }
+    const record = latest?.record;
+    if (!record || !latest || latest.cards.length === 0) {
+      return;
+    }
+    const eventPullKey =
+      payload && typeof payload === 'object' && 'pullKey' in payload
+        ? String((payload as { pullKey?: unknown }).pullKey ?? '')
+        : '';
+    if (eventPullKey && eventPullKey !== record.pullKey) {
+      return;
+    }
+    const storageKey = (card: CueCardData) =>
+      `cueTakeoverSeen:${record.pullKey}:${card.id}`;
+    const seenLocally = (card: CueCardData) => {
+      if (seenTakeoversRef.current.has(storageKey(card))) {
+        return true;
+      }
+      try {
+        return window.localStorage.getItem(storageKey(card)) === '1';
+      } catch {
+        return false;
+      }
+    };
+    if (latest.cards.every(seenLocally)) {
+      return;
+    }
+    for (const card of latest.cards) {
+      seenTakeoversRef.current.add(storageKey(card));
+      try {
+        window.localStorage.setItem(storageKey(card), '1');
+      } catch {
+        // Still marked in-memory for this session.
+      }
+    }
+    setHiddenCuePullKey(null);
+    setCueTakeoverPullKey(record.pullKey);
+  };
+
+  const handleCueJump = (card: CueCardData) => {
+    if (!CUE_CARD_FEATURE_ENABLED || !latestCue?.videoName) {
+      return;
+    }
+    const attachedVideo = findAttachedVideo(videoState, latestCue.videoName);
+    if (!attachedVideo) {
+      return;
+    }
+    cueJumpSeqRef.current += 1;
+    setCueTakeoverPullKey(null);
+    setAppState((prev) => ({
+      ...prev,
+      page: Pages.None,
+      category: VideoCategory.Raids,
+      selectedVideos: [attachedVideo],
+      videoFilterTags: [],
+      multiPlayerMode: false,
+      playing: false,
+      cueJump: {
+        requestId: cueJumpSeqRef.current,
+        videoName: latestCue.videoName as string,
+        guid: card.guid,
+        timestamp: card.timestamp,
+      },
+    }));
+  };
+
   useEffect(() => {
+    if (CUE_CARD_FEATURE_ENABLED) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void fetchLatestCue();
+    }
     ipc.on('updateRecStatus', updateRecStatus);
     ipc.on('updateReplayBufferSeconds', updateReplayBufferSeconds);
     ipc.on('updateReplayBufferSizeMb', updateReplayBufferSizeMb);
@@ -481,6 +611,10 @@ const WarcraftRecorder = () => {
     ipc.on('displayTagCloudVideo', displayTagCloudVideo);
     ipc.on('updateCombatLoggingStatus', updateCombatLoggingStatus);
     ipc.on('updateInstantReplayState', updateInstantReplayState);
+    if (CUE_CARD_FEATURE_ENABLED) {
+      ipc.on('cueUpdated', handleCueUpdated);
+      ipc.on('cueGenerated', handleCueGenerated);
+    }
     ipc.on('discordClipFailed', (...args: unknown[]) => {
       const data = (args[0] ?? {}) as { title?: string; message?: string };
       toast({
@@ -512,9 +646,53 @@ const WarcraftRecorder = () => {
       ipc.removeAllListeners('displayTagCloudVideo');
       ipc.removeAllListeners('updateCombatLoggingStatus');
       ipc.removeAllListeners('updateInstantReplayState');
+      if (CUE_CARD_FEATURE_ENABLED) {
+        ipc.removeAllListeners('cueUpdated');
+        ipc.removeAllListeners('cueGenerated');
+      }
       ipc.removeAllListeners('discordClipFailed');
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      cueTakeoverPullKey &&
+      (appState.page !== Pages.None ||
+        appState.category !== VideoCategory.Raids)
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCueTakeoverPullKey(null);
+    }
+  }, [appState.page, appState.category, cueTakeoverPullKey]);
+
+  const cueBossName =
+    latestCue?.record?.identity.encounterName ?? 'Latest pull';
+  const cueSurface: CueSurfaceControls | undefined =
+    CUE_CARD_FEATURE_ENABLED &&
+    latestCue?.record &&
+    latestCue.cards.length > 0 &&
+    appState.page === Pages.None &&
+    appState.category === VideoCategory.Raids
+      ? {
+          cards: latestCue.cards,
+          bossName: cueBossName,
+          videoAttached: Boolean(latestCue.videoName),
+          hidden: hiddenCuePullKey === latestCue.record.pullKey,
+          onHide: () => setHiddenCuePullKey(latestCue.record?.pullKey ?? null),
+          onShow: () => setHiddenCuePullKey(null),
+          onJump: handleCueJump,
+        }
+      : undefined;
+
+  const showTakeover = Boolean(
+    CUE_CARD_FEATURE_ENABLED &&
+      cueTakeoverPullKey &&
+      latestCue?.record &&
+      latestCue.record.pullKey === cueTakeoverPullKey &&
+      latestCue.cards.length > 0 &&
+      appState.page === Pages.None &&
+      appState.category === VideoCategory.Raids,
+  );
 
   const handleSidebarWidthChange = (width: number, commit = false) => {
     const clampedWidth = clampSidebarWidth(width);
@@ -634,7 +812,18 @@ const WarcraftRecorder = () => {
                 instantReplayState={instantReplayState}
                 setInstantReplayState={setInstantReplayState}
                 activityStatus={activityStatus}
+                cueRefreshToken={cueRefreshToken}
+                cue={cueSurface}
               />
+              {showTakeover && latestCue && (
+                <CueTakeover
+                  cards={latestCue.cards}
+                  bossName={cueBossName}
+                  videoAttached={Boolean(latestCue.videoName)}
+                  onJump={handleCueJump}
+                  onDismiss={() => setCueTakeoverPullKey(null)}
+                />
+              )}
             </div>
           </TooltipProvider>
         </QueryClientProvider>

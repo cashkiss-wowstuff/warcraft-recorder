@@ -35,6 +35,8 @@ import AsyncQueue from 'utils/AsyncQueue';
 import path from 'path';
 import { ESupportedEncoders } from 'main/obsEnums';
 import CrownOfTheCosmos from 'activitys/encounters/CrownOfTheCosmos';
+import { getActiveCueService } from '../main/cues/cueService';
+import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
 
 /**
  * Generic LogHandler class. Everything in this class must be valid for both
@@ -226,8 +228,72 @@ export default abstract class LogHandler {
       LogHandler.activity.overrun = overrun;
     }
 
-    LogHandler.activity.end(line.date(), result);
+    const endedActivity = LogHandler.activity;
+    endedActivity.end(line.date(), result);
+
+    if (!isCalibrationChamber && endedActivity instanceof RaidEncounter) {
+      LogHandler.captureCuePull(endedActivity, line.date().getTime());
+    }
+
     await LogHandler.endActivity();
+  }
+
+  /**
+   * Start log-first cue capture for a normally ended non-calibration raid.
+   * Never waits on video processing and never blocks encounter teardown.
+   */
+  private static captureCuePull(activity: RaidEncounter, endMs: number) {
+    if (!CUE_CARD_FEATURE_ENABLED) {
+      return;
+    }
+
+    const service = getActiveCueService();
+    if (!service || activity.category !== VideoCategory.Raids) {
+      return;
+    }
+
+    const playerGuid = activity.playerGUID;
+    if (!playerGuid || !activity.encounterID) {
+      return;
+    }
+
+    const raw = activity.combatantMap.get(playerGuid)?.getRaw();
+    const playerName = raw?._name;
+    const specId = raw?._specID;
+    const baseName = playerName
+      ? playerName.includes('-')
+        ? playerName.slice(0, playerName.indexOf('-'))
+        : playerName
+      : undefined;
+    const logsDir = ConfigService.getInstance().get<string>('retailLogPath');
+    const knownOwnDeaths = (activity.deaths ?? []).map((death) => ({
+      guid: playerGuid,
+      name: death.name || baseName,
+      timestamp: death.timestamp,
+    }));
+
+    void service
+      .capturePull({
+        identity: {
+          playerGuid,
+          encounterId: activity.encounterID,
+          difficultyId: activity.difficultyID,
+          start: activity.startDate.getTime(),
+          encounterName: activity.encounterName,
+          playerName,
+          specId,
+          characterName: baseName,
+        },
+        endMs,
+        ownGuid: playerGuid,
+        ownName: playerName,
+        specId,
+        logsDir,
+        knownOwnDeaths,
+      })
+      .catch((err) => {
+        console.warn('[Cues] Failed to capture pull:', String(err));
+      });
   }
 
   protected isFriendlyDeath(guid: string, flags: number) {
