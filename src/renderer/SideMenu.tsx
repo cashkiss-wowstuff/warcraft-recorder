@@ -70,6 +70,7 @@ import { Button } from './components/Button/Button';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DiagnosticsDialog from './DiagnosticsDialog';
 import { cn } from './components/utils';
+import { ResizeHandle } from './components/ResizeHandle/ResizeHandle';
 
 const ipc = window.electron.ipcRenderer;
 
@@ -725,36 +726,24 @@ const SideMenu = (props: IProps) => {
           </div>
         )}
       </div>
-      <div
+      <ResizeHandle
         id="sidebar-resize-handle"
-        role="separator"
-        aria-orientation="vertical"
+        orientation="vertical"
+        active={isResizing}
         aria-label={resizeLabel}
         aria-valuemin={sidebarMinWidth}
         aria-valuemax={sidebarMaxWidth}
         aria-valuenow={sidebarWidth}
         tabIndex={0}
         title={resizeLabel}
-        className={cn(
-          'group absolute right-0 top-0 z-20 flex h-full w-1.5 cursor-col-resize touch-none select-none items-center justify-center outline-none',
-          'before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-transparent before:transition-colors',
-          'hover:before:bg-primary/70 focus-visible:before:bg-primary',
-          isResizing && 'before:bg-primary',
-        )}
+        className="absolute right-0 top-0 z-20"
         onPointerDown={startResize}
         onPointerMove={handleResizeMove}
         onPointerUp={finishResize}
         onPointerCancel={finishResize}
         onDoubleClick={resetSidebarWidth}
         onKeyDown={handleResizeKeyDown}
-      >
-        <span
-          className={cn(
-            'pointer-events-none relative h-10 w-1 rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
-            isResizing && 'opacity-100',
-          )}
-        />
-      </div>
+      />
     </div>
   );
 };

@@ -17,7 +17,6 @@ import {
   useState,
 } from 'react';
 import {
-  GripHorizontal,
   LockKeyhole,
   Trash,
   LockOpen,
@@ -51,6 +50,7 @@ import { Resizable, ResizeCallback } from 're-resizable';
 import { Direction } from 're-resizable/lib/resizer';
 import VideoPlayer, { VideoPlayerRef } from './VideoPlayer';
 import { FilterLabel } from './components/Label/Label';
+import { ResizeHandle } from './components/ResizeHandle/ResizeHandle';
 import ViewpointSelection from './components/Viewpoints/ViewpointSelection';
 import useVideoSelectionTable from './components/Tables/useVideoSelectionTable';
 import { Tooltip } from './components/Tooltip/Tooltip';
@@ -132,6 +132,8 @@ const CategoryPage = (props: IProps) => {
   const [killDialogVideoTargetId, setKillDialogVideoTargetId] = useState<
     string | null
   >(null);
+  const [isResizingPlayer, setIsResizingPlayer] = useState(false);
+  const [, setPlayerResizeTick] = useState(0);
 
   // The category state, recalculated only when required.
   const categoryState = useMemo<RendererVideo[]>(() => {
@@ -409,6 +411,57 @@ const CategoryPage = (props: IProps) => {
     const selectedVideoEncoder =
       videosToPlay.length > 1 ? undefined : videosToPlay[0].encoder;
 
+    const resizeLabel = getLocalePhrase(language, Phrase.ResizePlayerTooltip);
+    const minPlayerHeight = chatOpen ? 500 : 160;
+    const maxPlayerHeight = Math.max(minPlayerHeight, window.innerHeight - 96);
+
+    const applyPlayerHeight = (height: number) => {
+      const clamped = Math.min(
+        maxPlayerHeight,
+        Math.max(minPlayerHeight, Math.round(height)),
+      );
+
+      if (clamped === playerHeightRef.current) {
+        return;
+      }
+
+      playerHeightRef.current = clamped;
+      resizableRef.current?.updateSize({ height: clamped });
+      setPlayerResizeTick((tick) => tick + 1);
+    };
+
+    const handlePlayerResizeKeyDown = (
+      event: React.KeyboardEvent<HTMLDivElement>,
+    ) => {
+      const step = event.shiftKey ? 50 : 10;
+      let nextHeight: number | undefined;
+
+      switch (event.key) {
+        case 'ArrowUp':
+          nextHeight = playerHeightRef.current - step;
+          break;
+        case 'ArrowDown':
+          nextHeight = playerHeightRef.current + step;
+          break;
+        case 'Home':
+          nextHeight = minPlayerHeight;
+          break;
+        case 'End':
+          nextHeight = maxPlayerHeight;
+          break;
+        default:
+          return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      applyPlayerHeight(nextHeight);
+    };
+
+    const resetPlayerHeight = () => {
+      applyPlayerHeight(500);
+    };
+
     return (
       <Resizable
         ref={resizableRef}
@@ -427,21 +480,38 @@ const CategoryPage = (props: IProps) => {
           topLeft: false,
         }}
         bounds="parent"
+        minHeight={minPlayerHeight}
         onResize={onResize}
-        minHeight={chatOpen ? 500 : undefined}
+        onResizeStart={() => setIsResizingPlayer(true)}
+        onResizeStop={() => {
+          setIsResizingPlayer(false);
+          setPlayerResizeTick((tick) => tick + 1);
+        }}
         handleStyles={{
           bottom: {
-            width: '50%',
-            left: '25%',
-            height: '10px',
-            bottom: '-10px',
+            width: '100%',
+            left: 0,
+            top: 'auto',
+            height: '6px',
+            bottom: 0,
             position: 'absolute',
-            display: 'flex',
-            justifyContent: 'center',
           },
         }}
         handleComponent={{
-          bottom: <GripHorizontal />,
+          bottom: (
+            <ResizeHandle
+              orientation="horizontal"
+              active={isResizingPlayer}
+              aria-label={resizeLabel}
+              aria-valuemin={minPlayerHeight}
+              aria-valuemax={maxPlayerHeight}
+              aria-valuenow={Math.round(playerHeightRef.current)}
+              tabIndex={0}
+              title={resizeLabel}
+              onKeyDown={handlePlayerResizeKeyDown}
+              onDoubleClick={resetPlayerHeight}
+            />
+          ),
         }}
       >
         <div className="flex h-full w-full">

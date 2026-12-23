@@ -614,6 +614,7 @@ enum Phrase {
   CollapseSidebarTooltip,
   ExpandSidebarTooltip,
   ResizeSidebarTooltip,
+  ResizePlayerTooltip,
   SidebarCollapsedDescription,
   SidebarWidthDescription,
   DiscordUploadTooltip,

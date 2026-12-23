@@ -629,6 +629,7 @@ const ENGLISH: Translations = {
   [Phrase.CollapseSidebarTooltip]: 'Collapse sidebar',
   [Phrase.ExpandSidebarTooltip]: 'Expand sidebar',
   [Phrase.ResizeSidebarTooltip]: 'Resize sidebar. Drag to resize; double-click to reset.',
+  [Phrase.ResizePlayerTooltip]: 'Resize player height. Drag to resize; double-click to reset.',
   [Phrase.SidebarCollapsedDescription]: 'Hide the sidebar to give more space to the main view.',
   [Phrase.SidebarWidthDescription]: 'Width of the sidebar in pixels.',
   [Phrase.DiscordUploadTooltip]: 'Upload clip to Discord',
