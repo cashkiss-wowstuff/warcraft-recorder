@@ -14,6 +14,7 @@ import type {
   DeathsSettingsResult,
   DeathsSettingsState,
   DiscordClipActionResult,
+  DiscordDeathClipStatus,
   PullAnnotations,
   SpellInfo,
   WclState,
@@ -130,6 +131,9 @@ declare global {
         setDiscordAutoUpload(enabled: boolean): Promise<DeathsSettingsResult>;
         setDiscordDebug(enabled: boolean): Promise<DeathsSettingsResult>;
         getDiscordClipLog(): Promise<DeathClipLogRow[]>;
+        getDiscordDeathClipStatuses(
+          video: RendererVideo,
+        ): Promise<DiscordDeathClipStatus[]>;
         retryDiscordJob(jobId: string): Promise<DiscordClipActionResult>;
         uploadClipToDiscord(video: RendererVideo): Promise<DiscordUploadResult>;
         clipAndUploadToDiscord(

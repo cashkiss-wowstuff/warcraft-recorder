@@ -152,6 +152,9 @@ function normalizeJob(raw: unknown, now: number): DeathClipJob | undefined {
     caption: r.caption,
     status,
     ...(error ? { error } : {}),
+    ...(typeof r.clippedAt === 'number' && Number.isFinite(r.clippedAt)
+      ? { clippedAt: r.clippedAt }
+      : {}),
     createdAt:
       typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
         ? r.createdAt

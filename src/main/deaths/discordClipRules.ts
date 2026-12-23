@@ -22,6 +22,7 @@ export const DEATH_VIDEO_SYNC_OFFSET_SEC = 2;
 export const PULL_END_GUARD_SEC = 5;
 export const MASS_DEATH_WINDOW_SEC = 5;
 export const MASS_DEATH_MIN_COUNT = 4;
+export const MAX_AUTO_UPLOAD_DEATHS = 3;
 const CLIP_EPSILON_SEC = 0.001;
 
 export type EligibleDeath = {
@@ -133,6 +134,16 @@ export function selectEligibleDeaths(args: {
     });
   }
   return eligible;
+}
+
+/** Auto pipeline only handles the first three eligible deaths of a pull. */
+export function selectAutoUploadDeaths(args: {
+  deaths: DeathFacts[];
+  encounterDurationSec?: number;
+  recordingDurationSec: number;
+  timing?: ClipTimingSettings;
+}): EligibleDeath[] {
+  return selectEligibleDeaths(args).slice(0, MAX_AUTO_UPLOAD_DEATHS);
 }
 
 /** In-fight elapsed time: MM:SS, or H:MM:SS after an hour. */

@@ -18,6 +18,7 @@ import type {
   DeathsSettingsResult,
   DeathsSettingsState,
   DiscordClipActionResult,
+  DiscordDeathClipStatus,
   PullAnnotations,
   SpellInfo,
   WclState,
@@ -55,6 +56,7 @@ export type Channels =
   | 'deaths:setDiscordAutoUpload'
   | 'deaths:setDiscordDebug'
   | 'deaths:getDiscordClipLog'
+  | 'deaths:getDiscordDeathClipStatuses'
   | 'deaths:retryDiscordJob'
   | 'discordClipJobsChanged'
   | 'discordClipFailed'
@@ -364,6 +366,12 @@ contextBridge.exposeInMainWorld('electron', {
 
     getDiscordClipLog(): Promise<DeathClipLogRow[]> {
       return ipcRenderer.invoke('deaths:getDiscordClipLog');
+    },
+
+    getDiscordDeathClipStatuses(
+      video: RendererVideo,
+    ): Promise<DiscordDeathClipStatus[]> {
+      return ipcRenderer.invoke('deaths:getDiscordDeathClipStatuses', video);
     },
 
     retryDiscordJob(jobId: string): Promise<DiscordClipActionResult> {

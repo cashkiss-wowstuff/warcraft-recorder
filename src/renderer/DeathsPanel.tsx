@@ -23,6 +23,7 @@ import {
 import type { RendererVideo } from 'main/types';
 import type {
   DeathFacts,
+  DiscordDeathClipStatus,
   PullAnnotations,
   SpellInfo,
   WclState,
@@ -423,6 +424,7 @@ function DeathRow({
   spellInfoLoading,
   onSeek,
   onClip,
+  discordStatus,
 }: {
   death: DeathFacts;
   videoDuration: number;
@@ -433,6 +435,7 @@ function DeathRow({
   spellInfoLoading: boolean;
   onSeek: (seconds: number) => void;
   onClip: (offset: number, duration: number) => void;
+  discordStatus?: DiscordDeathClipStatus;
 }) {
   const videoTime = death.timestamp + VIDEO_SYNC_OFFSET_SEC;
   const playFrom = Math.max(0, videoTime - SEEK_BEFORE_SEC);
@@ -585,6 +588,29 @@ function DeathRow({
             )}
           </div>
 
+          {discordStatus &&
+            (discordStatus.clipped || discordStatus.uploadedToDiscord) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                {discordStatus.clipped && (
+                  <span
+                    title="A Discord death clip has already been clipped for this death"
+                    className="inline-flex items-center gap-1 rounded-sm bg-white/10 px-1.5 text-[10px] font-medium leading-4 text-foreground-lighter"
+                  >
+                    <Scissors size={10} />
+                    Clipped
+                  </span>
+                )}
+                {discordStatus.uploadedToDiscord && (
+                  <span
+                    title="This death clip has been uploaded to Discord"
+                    className="inline-flex items-center gap-1 rounded-sm bg-primary/15 px-1.5 text-[10px] font-semibold leading-4 text-primary"
+                  >
+                    Uploaded to Discord
+                  </span>
+                )}
+              </div>
+            )}
+
           <div className="mt-4 flex min-w-0 flex-wrap items-center gap-1">
             <DefensiveIcons
               items={defensiveItems}
@@ -691,6 +717,10 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
   }>();
   const [clipSettings, setClipSettings] = useState(DEFAULT_CLIP_SETTINGS);
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [discordStatusResult, setDiscordStatusResult] = useState<{
+    key: string;
+    statuses: Record<string, DiscordDeathClipStatus>;
+  }>();
   const listRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | undefined>(undefined);
 
@@ -734,6 +764,47 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
       window.removeEventListener('deaths-settings-changed', onSettingsChanged);
     };
   }, []);
+
+  // Keep per-death clip / Discord upload indicators in sync with the pipeline.
+  useEffect(() => {
+    let cancelled = false;
+    if (!video || !requestKey) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const loadStatuses = () => {
+      window.electron.ipcRenderer
+        .getDiscordDeathClipStatuses(video)
+        .then((list) => {
+          if (cancelled) {
+            return;
+          }
+          const statuses: Record<string, DiscordDeathClipStatus> = {};
+          for (const status of list) {
+            statuses[`${status.playerGuid}|${status.deathTimestamp}`] = status;
+          }
+          setDiscordStatusResult({ key: requestKey, statuses });
+        })
+        .catch((err) => {
+          console.warn('[Deaths] Could not load Discord clip states:', err);
+        });
+    };
+
+    loadStatuses();
+    const unsubscribe = window.electron.ipcRenderer.on(
+      'discordClipJobsChanged',
+      loadStatuses,
+    );
+    return () => {
+      cancelled = true;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -824,6 +895,8 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
 
   const deaths = useMemo(() => annotations?.deaths ?? [], [annotations]);
   const groups = useMemo(() => groupDeaths(deaths), [deaths]);
+  const discordStatuses =
+    discordStatusResult?.key === requestKey ? discordStatusResult.statuses : {};
   const wclRequestKey = `${requestKey}|${settingsVersion}`;
 
   // Warcraft Logs report/fight matching happens after the deaths are known.
@@ -1127,6 +1200,11 @@ export default function DeathsPanel({ video, onSeek, onClip }: IProps) {
                     spellInfoLoading={spellInfoLoading}
                     onSeek={onSeek}
                     onClip={onClip}
+                    discordStatus={
+                      discordStatuses[
+                        `${death.guid || death.name}|${death.timestamp}`
+                      ]
+                    }
                   />
                 ))}
             </section>

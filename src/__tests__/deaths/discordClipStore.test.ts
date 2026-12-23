@@ -83,7 +83,8 @@ describe('Discord death clip job store', () => {
 
   test('saves jobs and recovers interrupted states on load', () => {
     saveDeathClipJobs([
-      job({ id: 'uploading', status: 'uploading' }),
+      job({ id: 'uploading', status: 'uploading', clippedAt: NOW + 100 }),
+      job({ id: 'failed-clipped', status: 'failed', clippedAt: NOW + 200 }),
       job({ id: 'local-clipping', status: 'clipping' }),
       job({
         id: 'cloud-clipping',
@@ -98,6 +99,8 @@ describe('Discord death clip job store', () => {
     const byId = Object.fromEntries(jobs.map((entry) => [entry.id, entry]));
     expect(byId.uploading.status).toBe('needs-check');
     expect(byId.uploading.error).toContain('Check Discord');
+    expect(byId.uploading.clippedAt).toBe(NOW + 100);
+    expect(byId['failed-clipped'].clippedAt).toBe(NOW + 200);
     expect(byId['local-clipping'].status).toBe('pending');
     expect(byId['cloud-clipping'].status).toBe('available');
     expect(byId['cloud-pending'].status).toBe('available');

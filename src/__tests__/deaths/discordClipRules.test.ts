@@ -8,6 +8,8 @@ import {
   DEFAULT_DISCORD_CLIP_TIMING,
   findCloudPovForJob,
   formatFightTime,
+  MAX_AUTO_UPLOAD_DEATHS,
+  selectAutoUploadDeaths,
   selectEligibleDeaths,
   shortPlayerName,
 } from '../../main/deaths/discordClipRules';
@@ -76,6 +78,28 @@ describe('Discord death clip rules', () => {
         recordingDurationSec: 110,
       }).map((entry) => entry.fact.name),
     ).toEqual(['A', 'B', 'C']);
+  });
+
+  test('auto upload selects only the first 3 eligible deaths in chronological order', () => {
+    expect(MAX_AUTO_UPLOAD_DEATHS).toBe(3);
+    const eligible = selectAutoUploadDeaths({
+      deaths: [
+        death('Fourth', 40),
+        death('Third', 30),
+        death('Second', 20),
+        death('First', 10),
+        death('Fifth', 50),
+        death('SelfRes', 1, { selfResurrection: 'restitution' }),
+        death('LastFiveSec', 96),
+      ],
+      encounterDurationSec: 100,
+      recordingDurationSec: 110,
+    });
+    expect(eligible.map((entry) => entry.fact.name)).toEqual([
+      'First',
+      'Second',
+      'Third',
+    ]);
   });
 
   test('ignores every death in a 4+ death group spanning at most 5s', () => {

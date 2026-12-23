@@ -150,9 +150,19 @@ export type DeathClipJob = {
   caption: string;
   status: DeathClipJobStatus;
   error?: string;
+  /** Set once the temp clip has been rendered successfully. */
+  clippedAt?: number;
   createdAt: number;
   updatedAt: number;
   completedAt?: number;
+};
+
+/** Per-death status shown in the Deaths panel. */
+export type DiscordDeathClipStatus = {
+  playerGuid: string;
+  deathTimestamp: number;
+  clipped: boolean;
+  uploadedToDiscord: boolean;
 };
 
 export type DeathClipLogRow = {

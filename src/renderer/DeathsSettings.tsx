@@ -628,11 +628,12 @@ const DeathsSettings = () => {
               Auto-upload raid death clips
             </Label>
             <p className="text-xs leading-5 text-muted-foreground">
-              Off by default. While on, each new raid pull queues every friendly
-              death for Discord using your saved clip timing (or 10s before / 5s
-              after if you never saved one). Your local POV uploads
-              automatically. When the dead player&apos;s cloud POV is available
-              it appears below as a manual-only upload.
+              Off by default. While on, each new raid pull queues its first 3
+              eligible friendly deaths for Discord using your saved clip timing
+              (or 10s before / 5s after if you never saved one). Your local POV
+              uploads automatically. When the dead player&apos;s cloud POV is
+              available it appears below as a manual-only upload. The Deaths
+              panel marks deaths once they are clipped and uploaded.
               {!settings?.hasDiscordWebhook
                 ? ' Save a valid webhook first to enable this.'
                 : ''}

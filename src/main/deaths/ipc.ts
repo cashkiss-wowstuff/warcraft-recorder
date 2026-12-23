@@ -458,6 +458,24 @@ export function registerDeathsIpc(cfg: IConfigService): void {
   );
 
   ipcMain.handle(
+    'deaths:getDiscordDeathClipStatuses',
+    async (
+      _event,
+      video: { videoName?: string; uniqueHash?: string; start?: number },
+    ) => {
+      try {
+        return getDiscordDeathClipService().getDeathClipStatuses(video ?? {});
+      } catch (err) {
+        console.warn(
+          '[Deaths] Could not read Discord death states:',
+          err instanceof Error ? err.name : 'unknown error',
+        );
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
     'deaths:retryDiscordJob',
     async (_event, jobId: string): Promise<DiscordClipActionResult> => {
       try {

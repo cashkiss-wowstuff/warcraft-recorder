@@ -19,6 +19,7 @@ import type {
   DeathClipJob,
   DeathClipLogRow,
   DiscordClipActionResult,
+  DiscordDeathClipStatus,
 } from './types';
 import type { RendererVideo } from '../types';
 import {
@@ -28,7 +29,7 @@ import {
   DEFAULT_DISCORD_CLIP_TIMING,
   findCloudPovForJob,
   formatFightTime,
-  selectEligibleDeaths,
+  selectAutoUploadDeaths,
 } from './discordClipRules';
 import {
   getDiscordClipAutoSettings,
@@ -131,6 +132,48 @@ export class DiscordDeathClipService {
         ...(job.completedAt ? { completedAt: job.completedAt } : {}),
         canRetry: canRetryJob(job.status),
       }));
+  }
+
+  /**
+   * Per-death clip/upload state for the Deaths panel, matched by pull hash or
+   * local recording name. Cloud POV jobs share the same death key.
+   */
+  public getDeathClipStatuses(video: {
+    videoName?: string;
+    uniqueHash?: string;
+    start?: number;
+  }): DiscordDeathClipStatus[] {
+    const statuses = new Map<string, DiscordDeathClipStatus>();
+    for (const job of this.jobs) {
+      const samePull =
+        video.uniqueHash && job.pullUniqueHash
+          ? video.uniqueHash === job.pullUniqueHash
+          : video.videoName
+            ? video.videoName === job.pullVideoName
+            : video.start !== undefined &&
+              job.pullStartMs !== undefined &&
+              Math.abs(video.start - job.pullStartMs) <= 5000;
+      if (!samePull) {
+        continue;
+      }
+      const key = `${job.playerGuid}|${job.deathTimestamp}`;
+      const current = statuses.get(key) ?? {
+        playerGuid: job.playerGuid,
+        deathTimestamp: job.deathTimestamp,
+        clipped: false,
+        uploadedToDiscord: false,
+      };
+      current.clipped =
+        current.clipped ||
+        job.clippedAt !== undefined ||
+        job.status === 'uploading' ||
+        job.status === 'uploaded' ||
+        job.status === 'needs-check';
+      current.uploadedToDiscord =
+        current.uploadedToDiscord || job.status === 'uploaded';
+      statuses.set(key, current);
+    }
+    return [...statuses.values()];
   }
 
   public setAutoUploadEnabled(enabled: boolean): DiscordClipActionResult {
@@ -330,7 +373,7 @@ export class DiscordDeathClipService {
     const timing = getExplicitClipTiming() ?? DEFAULT_DISCORD_CLIP_TIMING;
     const localPlayerName =
       basePlayerName(metadata.player?._name) ?? 'local player';
-    const eligible = selectEligibleDeaths({
+    const eligible = selectAutoUploadDeaths({
       deaths: annotations.deaths,
       encounterDurationSec: encounterDuration,
       recordingDurationSec: metadata.duration,
@@ -570,7 +613,11 @@ export class DiscordDeathClipService {
         throw new Error('Could not create the death clip.');
       }
 
-      this.updateJob(jobId, { status: 'uploading', clearError: true });
+      this.updateJob(jobId, {
+        status: 'uploading',
+        clippedAt: Date.now(),
+        clearError: true,
+      });
       const result = await uploadFileToDiscord(tempClipPath, {
         content: job.caption,
         maxAttempts: AUTO_TRANSIENT_ATTEMPTS,
