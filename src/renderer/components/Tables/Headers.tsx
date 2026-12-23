@@ -39,9 +39,7 @@ export const DateHeader = (language: Language) => (
 );
 
 export const ClippedAtHeader = (language: Language) => (
-  <HeaderLabel>
-    {getLocalePhrase(language, Phrase.ClippedAtLabel)}
-  </HeaderLabel>
+  <HeaderLabel>{getLocalePhrase(language, Phrase.ClippedAtLabel)}</HeaderLabel>
 );
 
 export const ViewpointsHeader = (language: Language) => (
