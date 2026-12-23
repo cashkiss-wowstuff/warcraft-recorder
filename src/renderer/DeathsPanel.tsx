@@ -223,7 +223,7 @@ function DefensiveIcon({
 
   return (
     <Tooltip
-      side="left"
+      side="top"
       delayDuration={150}
       maxWidth={230}
       content={
@@ -290,7 +290,7 @@ function DefensiveIcons({
     <div className="flex shrink-0 items-center gap-0.5">
       {!hasActive && (
         <Tooltip
-          side="left"
+          side="top"
           delayDuration={150}
           maxWidth={210}
           content={
@@ -321,7 +321,7 @@ function DefensiveIcons({
       ))}
       {items.length === 0 && lastCast && (
         <Tooltip
-          side="left"
+          side="top"
           delayDuration={150}
           maxWidth={220}
           content={
@@ -369,7 +369,7 @@ function DebuffChip({
 
   return (
     <Tooltip
-      side="left"
+      side="top"
       delayDuration={150}
       maxWidth={280}
       content={
@@ -552,7 +552,7 @@ function DeathRow({
             </span>
             {kb ? (
               <Tooltip
-                side="left"
+                side="top"
                 delayDuration={150}
                 maxWidth={240}
                 content={
