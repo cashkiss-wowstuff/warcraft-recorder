@@ -18,9 +18,11 @@ export const DEFAULT_DISCORD_CLIP_TIMING: ClipTimingSettings = {
   clipAfterSec: 5,
 };
 
+export const AUDIENCE_FILTER_ME_ALIAS = 'me';
+const AUDIENCE_FILTER_EXCLUDE_PREFIX = '!';
+
 export const DEFAULT_DISCORD_DEATH_UPLOAD_FILTER: DiscordDeathUploadFilter = {
   mode: 'everyone',
-  specificMode: 'include',
   players: [],
 };
 export const MAX_FILTER_PLAYERS = 100;
@@ -167,7 +169,10 @@ export function selectAutoUploadDeaths(args: {
     .slice(0, limit);
 }
 
-/** Trim, short-name, de-duplicate and cap a player filter list. */
+/**
+ * Trim, normalize, short-name, de-duplicate, and cap a player filter list.
+ * A leading "!" marks an exclusion; "me" aliases the local player.
+ */
 export function normalizeFilterPlayerNames(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -178,13 +183,30 @@ export function normalizeFilterPlayerNames(value: unknown): string[] {
     if (typeof entry !== 'string') {
       continue;
     }
-    const name = shortPlayerName(entry).trim().slice(0, 64);
-    const key = name.toLowerCase();
+    const trimmed = entry.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const excluded = trimmed.startsWith(AUDIENCE_FILTER_EXCLUDE_PREFIX);
+    const body = (
+      excluded ? trimmed.slice(AUDIENCE_FILTER_EXCLUDE_PREFIX.length) : trimmed
+    ).trim();
+    if (!body) {
+      continue;
+    }
+    const short = shortPlayerName(body).trim();
+    if (!short) {
+      continue;
+    }
+    const isMe = short.toLowerCase() === AUDIENCE_FILTER_ME_ALIAS;
+    const name = isMe ? AUDIENCE_FILTER_ME_ALIAS : short.slice(0, 64);
+    const token = excluded ? `${AUDIENCE_FILTER_EXCLUDE_PREFIX}${name}` : name;
+    const key = token.toLowerCase();
     if (!name || seen.has(key)) {
       continue;
     }
     seen.add(key);
-    players.push(name);
+    players.push(token);
     if (players.length >= MAX_FILTER_PLAYERS) {
       break;
     }
@@ -204,10 +226,20 @@ export function normalizeDeathUploadFilter(
           players?: unknown;
         })
       : {};
+  let players = normalizeFilterPlayerNames(raw.players);
+  // Compatibility with older include/exclude settings: exclusions become !Name.
+  if (raw.specificMode === 'exclude') {
+    players = normalizeFilterPlayerNames(
+      players.map((entry) =>
+        entry.startsWith(AUDIENCE_FILTER_EXCLUDE_PREFIX)
+          ? entry
+          : `${AUDIENCE_FILTER_EXCLUDE_PREFIX}${entry}`,
+      ),
+    );
+  }
   return {
     mode: raw.mode === 'own' || raw.mode === 'specific' ? raw.mode : 'everyone',
-    specificMode: raw.specificMode === 'exclude' ? 'exclude' : 'include',
-    players: normalizeFilterPlayerNames(raw.players),
+    players,
   };
 }
 
@@ -223,11 +255,34 @@ export function deathMatchesUploadFilter(
   if (normalized.mode === 'own') {
     return death.isOwn;
   }
-  const name = shortPlayerName(death.name).toLowerCase();
-  const listed = normalized.players.some(
-    (player) => shortPlayerName(player).toLowerCase() === name,
+  if (normalized.players.length === 0) {
+    return false;
+  }
+  const playerName = shortPlayerName(death.name).toLowerCase();
+  const matchesEntry = (token: string): boolean => {
+    const excluded = token.startsWith(AUDIENCE_FILTER_EXCLUDE_PREFIX);
+    const raw = excluded
+      ? token.slice(AUDIENCE_FILTER_EXCLUDE_PREFIX.length)
+      : token;
+    if (raw.toLowerCase() === AUDIENCE_FILTER_ME_ALIAS) {
+      return death.isOwn;
+    }
+    return (
+      Boolean(playerName) && shortPlayerName(raw).toLowerCase() === playerName
+    );
+  };
+  if (
+    normalized.players.some(
+      (entry) =>
+        entry.startsWith(AUDIENCE_FILTER_EXCLUDE_PREFIX) && matchesEntry(entry),
+    )
+  ) {
+    return false;
+  }
+  const inclusions = normalized.players.filter(
+    (entry) => !entry.startsWith(AUDIENCE_FILTER_EXCLUDE_PREFIX),
   );
-  return normalized.specificMode === 'include' ? listed : !listed;
+  return inclusions.length === 0 || inclusions.some(matchesEntry);
 }
 
 /** In-fight elapsed time: MM:SS, or H:MM:SS after an hour. */

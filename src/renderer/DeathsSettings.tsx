@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, CircleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, CircleAlert, ExternalLink } from 'lucide-react';
 import type {
   DeathClipJobStatus,
   DeathClipLogRow,
@@ -7,7 +7,6 @@ import type {
   DeathsSettingsState,
   DiscordDeathUploadFilter,
   DiscordDeathUploadMode,
-  DiscordSpecificPlayerMode,
 } from 'main/deaths/types';
 import { Button } from './components/Button/Button';
 import { Input } from './components/Input/Input';
@@ -20,6 +19,7 @@ import {
   SelectValue,
 } from './components/Select/Select';
 import Switch from './components/Switch/Switch';
+import { Tooltip } from './components/Tooltip/Tooltip';
 import { requestDeathPanelJump } from './deathPanelJump';
 
 const WCL_API_CLIENTS_URL = 'https://www.warcraftlogs.com/api/clients/';
@@ -53,8 +53,11 @@ function parsePlayerNames(value: string): string[] {
   const players: string[] = [];
   for (const part of value.split(/[,;\n]+/)) {
     const name = part.trim();
+    if (!name || name === '!') {
+      continue;
+    }
     const key = name.toLowerCase();
-    if (!name || seen.has(key)) {
+    if (seen.has(key)) {
       continue;
     }
     seen.add(key);
@@ -114,25 +117,40 @@ const DeathsSettings = () => {
   const [wclMessage, setWclMessage] = useState<FormMessage>();
   const [credentialsMessage, setCredentialsMessage] = useState<FormMessage>();
   const [discordMessage, setDiscordMessage] = useState<FormMessage>();
+  const [discordFilterMessage, setDiscordFilterMessage] =
+    useState<FormMessage>();
   const [discordLog, setDiscordLog] = useState<DeathClipLogRow[]>([]);
   const [discordMaxUploads, setDiscordMaxUploads] = useState('3');
   const [discordFilterMode, setDiscordFilterMode] =
     useState<DiscordDeathUploadMode>('everyone');
-  const [discordSpecificMode, setDiscordSpecificMode] =
-    useState<DiscordSpecificPlayerMode>('include');
   const [discordFilterPlayers, setDiscordFilterPlayers] = useState('');
   const [retryingJobId, setRetryingJobId] = useState<string>();
+  const filterSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const filterRequestIdRef = useRef(0);
 
-  const applySettings = (next: DeathsSettingsState) => {
+  const applySettings = (next: DeathsSettingsState, syncFilter = true) => {
     setSettings(next);
     setClipBefore(String(next.clipBeforeSec));
     setClipAfter(String(next.clipAfterSec));
     setDiscordMaxUploads(String(next.maxAutoUploadsPerPull));
-    setDiscordFilterMode(next.deathUploadFilter.mode);
-    setDiscordSpecificMode(next.deathUploadFilter.specificMode);
-    setDiscordFilterPlayers(next.deathUploadFilter.players.join(', '));
+    if (syncFilter) {
+      setDiscordFilterMode(next.deathUploadFilter.mode);
+      setDiscordFilterPlayers(next.deathUploadFilter.players.join(', '));
+    }
     setWclUrl(next.wclReportUrl ?? '');
   };
+
+  useEffect(
+    () => () => {
+      if (filterSaveTimerRef.current) {
+        clearTimeout(filterSaveTimerRef.current);
+      }
+      filterRequestIdRef.current += 1;
+    },
+    [],
+  );
 
   const dispatchChanged = () => {
     window.dispatchEvent(new Event('deaths-settings-changed'));
@@ -191,7 +209,7 @@ const DeathsSettings = () => {
     onSuccess: (saved: DeathsSettingsState) => void,
   ) => {
     if (result.settings) {
-      applySettings(result.settings);
+      applySettings(result.settings, false);
     }
     if (result.error || !result.settings) {
       return result.error ?? 'Could not save settings.';
@@ -482,57 +500,87 @@ const DeathsSettings = () => {
     }
   };
 
-  const saveDeathUploadFilter = async () => {
-    const players =
-      discordFilterMode === 'specific'
-        ? parsePlayerNames(discordFilterPlayers)
-        : [];
-    if (discordFilterMode === 'specific' && players.length === 0) {
-      setDiscordMessage({
-        tone: 'error',
-        text: 'Enter at least one player name.',
-      });
-      return;
-    }
+  const saveDeathUploadFilter = async (
+    mode: DiscordDeathUploadMode,
+    playersText: string,
+  ) => {
+    const requestId = ++filterRequestIdRef.current;
+    const players = parsePlayerNames(playersText);
     if (players.length > MAX_FILTER_PLAYERS) {
-      setDiscordMessage({
+      setDiscordFilterMessage({
         tone: 'error',
-        text: `Use at most ${MAX_FILTER_PLAYERS} player names.`,
+        text: `Use at most ${MAX_FILTER_PLAYERS} player entries.`,
       });
       return;
     }
-    const filter: DiscordDeathUploadFilter = {
-      mode: discordFilterMode,
-      specificMode: discordSpecificMode,
-      players,
-    };
+    const filter: DiscordDeathUploadFilter = { mode, players };
 
-    setBusy('discord');
     try {
       const result = await ipc.setDiscordDeathUploadFilter(filter);
-      const error = handleResult(result, (saved) => {
-        const savedFilter = saved.deathUploadFilter;
-        const text =
-          savedFilter.mode === 'own'
-            ? 'Saved: only your own deaths auto upload.'
-            : savedFilter.mode === 'specific'
-              ? savedFilter.specificMode === 'exclude'
-                ? `Saved: everyone except ${savedFilter.players.length} listed player${savedFilter.players.length === 1 ? '' : 's'} auto uploads.`
-                : `Saved: only ${savedFilter.players.length} listed player${savedFilter.players.length === 1 ? '' : 's'} auto upload.`
-              : 'Saved: every friendly death can auto upload.';
-        setDiscordMessage({ tone: 'success', text });
-      });
-      if (error) {
-        setDiscordMessage({ tone: 'error', text: error });
+      if (requestId !== filterRequestIdRef.current) {
+        return;
       }
+      if (result.error || !result.settings) {
+        setDiscordFilterMessage({
+          tone: 'error',
+          text: result.error ?? 'Could not save the auto upload audience.',
+        });
+        return;
+      }
+      const savedFilter = result.settings.deathUploadFilter;
+      setSettings(result.settings);
+      setDiscordFilterMode(savedFilter.mode);
+      setDiscordFilterPlayers(savedFilter.players.join(', '));
+      dispatchChanged();
+      const text =
+        savedFilter.mode === 'everyone'
+          ? "Saved: everyone's deaths will auto upload."
+          : savedFilter.mode === 'own'
+            ? 'Saved: only your own deaths will auto upload.'
+            : savedFilter.players.length === 0
+              ? 'Saved: no players listed, so no deaths will auto upload.'
+              : `Saved: deaths matching ${savedFilter.players.join(', ')} will auto upload.`;
+      setDiscordFilterMessage({ tone: 'success', text });
     } catch (err) {
-      setDiscordMessage({
+      if (requestId !== filterRequestIdRef.current) {
+        return;
+      }
+      setDiscordFilterMessage({
         tone: 'error',
         text: err instanceof Error ? err.message : String(err),
       });
-    } finally {
-      setBusy(undefined);
     }
+  };
+
+  const changeDiscordFilterMode = (mode: DiscordDeathUploadMode) => {
+    setDiscordFilterMode(mode);
+    setDiscordFilterMessage(undefined);
+    if (filterSaveTimerRef.current) {
+      clearTimeout(filterSaveTimerRef.current);
+      filterSaveTimerRef.current = undefined;
+    }
+    void saveDeathUploadFilter(mode, discordFilterPlayers);
+  };
+
+  const changeDiscordFilterPlayers = (value: string) => {
+    setDiscordFilterPlayers(value);
+    setDiscordFilterMessage(undefined);
+    filterRequestIdRef.current += 1;
+    if (filterSaveTimerRef.current) {
+      clearTimeout(filterSaveTimerRef.current);
+    }
+    filterSaveTimerRef.current = setTimeout(() => {
+      filterSaveTimerRef.current = undefined;
+      void saveDeathUploadFilter(discordFilterMode, value);
+    }, 500);
+  };
+
+  const blurDiscordFilterPlayers = () => {
+    if (filterSaveTimerRef.current) {
+      clearTimeout(filterSaveTimerRef.current);
+      filterSaveTimerRef.current = undefined;
+    }
+    void saveDeathUploadFilter(discordFilterMode, discordFilterPlayers);
   };
 
   const retryDiscordJob = async (jobId: string) => {
@@ -846,64 +894,34 @@ const DeathsSettings = () => {
               </p>
             </div>
 
-            <div className="settings-inline-row mt-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="deaths-discord-filter-mode">Audience</Label>
-                <Select
-                  value={discordFilterMode}
-                  onValueChange={(value) =>
-                    setDiscordFilterMode(value as DiscordDeathUploadMode)
-                  }
-                  disabled={busy !== undefined}
-                >
-                  <SelectTrigger
-                    id="deaths-discord-filter-mode"
-                    className="settings-select-trigger w-52"
+            <div className="mt-2 grid gap-1.5">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="deaths-discord-filter-mode">Audience</Label>
+                  <Select
+                    value={discordFilterMode}
+                    onValueChange={(value) =>
+                      changeDiscordFilterMode(value as DiscordDeathUploadMode)
+                    }
+                    disabled={busy !== undefined}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="everyone">
-                      Everyone&apos;s deaths
-                    </SelectItem>
-                    <SelectItem value="own">Only my deaths</SelectItem>
-                    <SelectItem value="specific">Specific players</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {discordFilterMode === 'specific' && (
-                <>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="deaths-discord-filter-specific">
-                      Specific player rule
-                    </Label>
-                    <Select
-                      value={discordSpecificMode}
-                      onValueChange={(value) =>
-                        setDiscordSpecificMode(
-                          value as DiscordSpecificPlayerMode,
-                        )
-                      }
-                      disabled={busy !== undefined}
+                    <SelectTrigger
+                      id="deaths-discord-filter-mode"
+                      className="settings-select-trigger w-52"
                     >
-                      <SelectTrigger
-                        id="deaths-discord-filter-specific"
-                        className="settings-select-trigger w-60"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="include">
-                          Only listed players
-                        </SelectItem>
-                        <SelectItem value="exclude">
-                          Everyone except listed players
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="everyone">
+                        Everyone&apos;s deaths
+                      </SelectItem>
+                      <SelectItem value="own">Only my deaths</SelectItem>
+                      <SelectItem value="specific">Specific players</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
+                {discordFilterMode === 'specific' && (
                   <div className="grid min-w-64 flex-1 gap-1.5">
                     <Label htmlFor="deaths-discord-filter-players">
                       Player names
@@ -912,38 +930,31 @@ const DeathsSettings = () => {
                       id="deaths-discord-filter-players"
                       value={discordFilterPlayers}
                       onChange={(event) =>
-                        setDiscordFilterPlayers(event.target.value)
+                        changeDiscordFilterPlayers(event.target.value)
                       }
-                      placeholder="Thrall, Jaina"
+                      onBlur={blurDiscordFilterPlayers}
+                      placeholder="me, Thrall, !Jaina"
                       disabled={busy !== undefined}
+                      aria-describedby="deaths-discord-filter-help"
                       className="settings-input w-full"
                     />
                   </div>
-                </>
+                )}
+              </div>
+
+              <Message message={discordFilterMessage} />
+
+              {discordFilterMode === 'specific' && (
+                <p
+                  id="deaths-discord-filter-help"
+                  className="text-xs leading-5 text-muted-foreground"
+                >
+                  Comma or line separated. Prefix a name with ! to exclude it.
+                  Use me for your own character. Realm suffixes are optional and
+                  names are case-insensitive. Up to {MAX_FILTER_PLAYERS}{' '}
+                  entries.
+                </p>
               )}
-            </div>
-
-            {discordFilterMode === 'specific' && (
-              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                Comma or line separated. Realm suffixes are optional and names
-                are case-insensitive. Up to {MAX_FILTER_PLAYERS} players.
-              </p>
-            )}
-
-            <div className="settings-inline-row mt-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="settings-btn"
-                onClick={() => void saveDeathUploadFilter()}
-                disabled={busy !== undefined}
-              >
-                Save audience
-              </Button>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Applies to new pulls; default Everyone&apos;s deaths.
-              </p>
             </div>
           </div>
 
@@ -975,82 +986,87 @@ const DeathsSettings = () => {
         </div>
 
         <div className="settings-subcard settings-logcard">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="settings-subcard-title">Discord upload log</h3>
-            <span className="text-[11px] text-muted-foreground">
-              Kept 90 days or 1000 rows; unresolved failures stay.
-            </span>
-          </div>
-          {discordLog.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              No Discord death clips yet.
-            </p>
-          ) : (
-            <div className="flex max-h-96 flex-col gap-y-2 overflow-y-auto pr-1">
-              {discordLog.map((row) => {
-                const actionLabel =
-                  row.povSource === 'cloud' && row.status === 'available'
-                    ? 'Upload cloud POV'
-                    : row.status === 'needs-check'
-                      ? 'Retry after check'
-                      : 'Retry';
-                return (
-                  <div key={row.id} className="settings-logrow">
-                    <div className="flex min-w-0 flex-1 flex-col gap-y-0.5">
-                      <div className="text-xs font-semibold text-foreground tabular-nums break-words">
-                        {row.fightTime} — {row.playerName} — {povLabel(row)}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground tabular-nums break-words">
-                        {STATUS_LABELS[row.status]}
-                        {row.completedAt
-                          ? ` • Finished ${new Date(
-                              row.completedAt,
-                            ).toLocaleString()}`
-                          : ''}
-                        {row.encounterName ? ` • ${row.encounterName}` : ''}
-                      </div>
-                      {row.error && (
-                        <div className="text-[11px] text-error break-words">
-                          {row.error}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="settings-btn shrink-0"
-                        onClick={() =>
-                          requestDeathPanelJump({
-                            videoName: row.pullVideoName,
-                            guid: row.playerGuid,
-                            timestamp: row.deathTimestamp,
-                          })
-                        }
-                      >
-                        Open in death panel
-                      </Button>
-                      {row.canRetry && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="settings-btn shrink-0"
-                          onClick={() => void retryDiscordJob(row.id)}
-                          disabled={
-                            retryingJobId === row.id || busy !== undefined
-                          }
-                        >
-                          {actionLabel}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+          <div className="settings-logcard-inner">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="settings-subcard-title">Discord upload log</h3>
+              <span className="text-[11px] text-muted-foreground">
+                Kept 90 days or 1000 rows; unresolved failures stay.
+              </span>
             </div>
-          )}
+            <div className="settings-logscroll deaths-scrollbar flex min-h-0 flex-1 flex-col gap-y-2 overflow-y-auto pr-1">
+              {discordLog.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No Discord death clips yet.
+                </p>
+              ) : (
+                discordLog.map((row) => {
+                  const actionLabel =
+                    row.povSource === 'cloud' && row.status === 'available'
+                      ? 'Upload cloud POV'
+                      : row.status === 'needs-check'
+                        ? 'Retry after check'
+                        : 'Retry';
+                  return (
+                    <div key={row.id} className="settings-logrow">
+                      <div className="flex min-w-0 flex-1 flex-col gap-y-0.5">
+                        <div className="text-xs font-semibold text-foreground tabular-nums break-words">
+                          {row.fightTime} — {row.playerName} — {povLabel(row)}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground tabular-nums break-words">
+                          {STATUS_LABELS[row.status]}
+                          {row.completedAt
+                            ? ` • Finished ${new Date(
+                                row.completedAt,
+                              ).toLocaleString()}`
+                            : ''}
+                          {row.encounterName ? ` • ${row.encounterName}` : ''}
+                        </div>
+                        {row.error && (
+                          <div className="text-[11px] text-error break-words">
+                            {row.error}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Tooltip content="Open in death panel" side="top">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="settings-icon-btn shrink-0"
+                            aria-label="Open in death panel"
+                            onClick={() =>
+                              requestDeathPanelJump({
+                                videoName: row.pullVideoName,
+                                guid: row.playerGuid,
+                                timestamp: row.deathTimestamp,
+                              })
+                            }
+                          >
+                            <ExternalLink size={16} aria-hidden="true" />
+                          </Button>
+                        </Tooltip>
+                        {row.canRetry && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="settings-btn shrink-0"
+                            onClick={() => void retryDiscordJob(row.id)}
+                            disabled={
+                              retryingJobId === row.id || busy !== undefined
+                            }
+                          >
+                            {actionLabel}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

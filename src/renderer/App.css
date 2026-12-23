@@ -1990,6 +1990,25 @@ input[type='submit'].btn-block {
   min-width: 0;
 }
 
+.settings-logcard {
+  position: relative;
+  min-height: 0;
+}
+
+.settings-logcard-inner {
+  position: absolute;
+  inset: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-logscroll {
+  overscroll-behavior: contain;
+}
+
 .settings-logrow {
   display: flex;
   align-items: flex-start;
@@ -2203,6 +2222,10 @@ input[type='submit'].btn-block {
 
   .settings-discord-grid {
     grid-template-columns: 1fr;
+  }
+
+  .settings-logcard {
+    min-height: 360px;
   }
 
   .settings-discord-grid .settings-webhook-input {

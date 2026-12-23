@@ -64,7 +64,6 @@ describe('Discord death clip job store', () => {
   test('auto upload, debug, max uploads, and audience default and persist independently', () => {
     const everyone = {
       mode: 'everyone',
-      specificMode: 'include',
       players: [],
     } as const;
     expect(getDiscordClipAutoSettings()).toEqual({
@@ -78,13 +77,11 @@ describe('Discord death clip job store', () => {
     setDiscordDebugLogging(true);
     const savedFilter = setDiscordDeathUploadFilter({
       mode: 'specific',
-      specificMode: 'exclude',
-      players: [' Thrall-Area52 ', 'thrall', 'Jaina'],
+      players: [' Thrall-Area52 ', 'thrall', '!Jaina', 'me', '!Me-Realm'],
     });
     expect(savedFilter).toEqual({
       mode: 'specific',
-      specificMode: 'exclude',
-      players: ['Thrall', 'Jaina'],
+      players: ['Thrall', '!Jaina', 'me', '!me'],
     });
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: true,
@@ -116,7 +113,7 @@ describe('Discord death clip job store', () => {
         deathUploadFilter: {
           mode: 'bogus',
           specificMode: 'bogus',
-          players: ['Thrall', 4, 'thrall'],
+          players: ['Thrall', 4, 'thrall', '!Jaina'],
         },
       }),
     );
@@ -126,8 +123,7 @@ describe('Discord death clip job store', () => {
       maxAutoUploadsPerPull: 3,
       deathUploadFilter: {
         mode: 'everyone',
-        specificMode: 'include',
-        players: ['Thrall'],
+        players: ['Thrall', '!Jaina'],
       },
     });
     if (process.platform !== 'win32') {

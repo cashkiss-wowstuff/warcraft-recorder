@@ -94,13 +94,12 @@ export type ClipTimingSettings = {
 /** Which friendly deaths are eligible for automatic Discord uploads. */
 export type DiscordDeathUploadMode = 'everyone' | 'own' | 'specific';
 
-/** How the specific-player list is applied: allowlist or denylist. */
-export type DiscordSpecificPlayerMode = 'include' | 'exclude';
-
 export type DiscordDeathUploadFilter = {
   mode: DiscordDeathUploadMode;
-  specificMode: DiscordSpecificPlayerMode;
-  /** Character names; matched case-insensitively without realm suffix. */
+  /**
+   * Character names matched case-insensitively without realm suffix.
+   * A leading "!" excludes the name; "me" means your own deaths.
+   */
   players: string[];
 };
 

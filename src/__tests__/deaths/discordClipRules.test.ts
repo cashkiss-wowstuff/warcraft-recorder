@@ -156,7 +156,7 @@ describe('Discord death clip rules', () => {
       selectAutoUploadDeaths({
         ...base,
         maxDeaths: 2,
-        filter: { mode: 'own', specificMode: 'include', players: [] },
+        filter: { mode: 'own', players: [] },
       }).map((entry) => entry.fact.name),
     ).toEqual(['Eric-Realm']);
     expect(
@@ -165,7 +165,6 @@ describe('Discord death clip rules', () => {
         maxDeaths: 2,
         filter: {
           mode: 'specific',
-          specificMode: 'include',
           players: ['alice', 'CAROL-Realm'],
         },
       }).map((entry) => entry.fact.name),
@@ -176,23 +175,46 @@ describe('Discord death clip rules', () => {
         maxDeaths: 2,
         filter: {
           mode: 'specific',
-          specificMode: 'exclude',
-          players: ['Alice'],
+          players: ['!Alice'],
         },
       }).map((entry) => entry.fact.name),
     ).toEqual(['Eric-Realm', 'Bob']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: { mode: 'specific', players: ['me'] },
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['Eric-Realm']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: { mode: 'specific', players: ['!me'] },
+      }).map((entry) => entry.fact.name),
+    ).toEqual(['Alice-Area52', 'Bob']);
+    expect(
+      selectAutoUploadDeaths({
+        ...base,
+        maxDeaths: 2,
+        filter: { mode: 'specific', players: [] },
+      }),
+    ).toEqual([]);
   });
 
-  test('normalizes player names and upload audience filters', () => {
+  test('normalizes player names, exclusions, me alias, and legacy filters', () => {
     expect(
       normalizeFilterPlayerNames([
         ' Thrall-Area52 ',
         'thrall',
-        'Jaina',
+        '!Jaina',
+        'me',
+        '!Me-Realm',
         42,
         '',
+        '!',
       ]),
-    ).toEqual(['Thrall', 'Jaina']);
+    ).toEqual(['Thrall', '!Jaina', 'me', '!me']);
     expect(
       normalizeFilterPlayerNames(
         Array.from({ length: MAX_FILTER_PLAYERS + 5 }, (_, i) => `P${i}`),
@@ -200,7 +222,6 @@ describe('Discord death clip rules', () => {
     ).toHaveLength(MAX_FILTER_PLAYERS);
     expect(normalizeDeathUploadFilter(undefined)).toEqual({
       mode: 'everyone',
-      specificMode: 'include',
       players: [],
     });
     expect(
@@ -211,30 +232,66 @@ describe('Discord death clip rules', () => {
       }),
     ).toEqual({
       mode: 'own',
-      specificMode: 'include',
       players: [],
+    });
+    expect(
+      normalizeDeathUploadFilter({
+        mode: 'specific',
+        specificMode: 'exclude',
+        players: ['Thrall', '!Jaina'],
+      }),
+    ).toEqual({
+      mode: 'specific',
+      players: ['!Thrall', '!Jaina'],
     });
     expect(
       deathMatchesUploadFilter(death('Thrall-Area52', 10), {
         mode: 'specific',
-        specificMode: 'include',
         players: ['thrall'],
       }),
     ).toBe(true);
     expect(
       deathMatchesUploadFilter(death('Thrall', 10), {
         mode: 'specific',
-        specificMode: 'exclude',
-        players: ['thrall'],
+        players: ['!thrall'],
       }),
     ).toBe(false);
     expect(
       deathMatchesUploadFilter(death('Other', 10), {
         mode: 'specific',
-        specificMode: 'exclude',
-        players: ['thrall'],
+        players: ['!thrall'],
       }),
     ).toBe(true);
+    expect(
+      deathMatchesUploadFilter(death('Other', 10, { isOwn: true }), {
+        mode: 'specific',
+        players: ['me'],
+      }),
+    ).toBe(true);
+    expect(
+      deathMatchesUploadFilter(death('Other', 10), {
+        mode: 'specific',
+        players: ['me'],
+      }),
+    ).toBe(false);
+    expect(
+      deathMatchesUploadFilter(death('Other', 10, { isOwn: true }), {
+        mode: 'specific',
+        players: ['!me'],
+      }),
+    ).toBe(false);
+    expect(
+      deathMatchesUploadFilter(death('Alice', 10), {
+        mode: 'specific',
+        players: ['Alice', '!alice'],
+      }),
+    ).toBe(false);
+    expect(
+      deathMatchesUploadFilter(death('Bob', 10), {
+        mode: 'specific',
+        players: ['Alice', '!alice'],
+      }),
+    ).toBe(false);
   });
 
   test('ignores every death in a 3+ death group spanning at most 3s', () => {

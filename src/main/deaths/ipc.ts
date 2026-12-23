@@ -490,14 +490,6 @@ export function registerDeathsIpc(cfg: IConfigService): void {
           return settingsResult('Choose who to auto upload death clips for.');
         }
         if (
-          filter.specificMode !== 'include' &&
-          filter.specificMode !== 'exclude'
-        ) {
-          return settingsResult(
-            'Choose whether to include or exclude players.',
-          );
-        }
-        if (
           !Array.isArray(filter.players) ||
           filter.players.some((player) => typeof player !== 'string') ||
           filter.players.length > MAX_FILTER_PLAYERS
@@ -508,7 +500,6 @@ export function registerDeathsIpc(cfg: IConfigService): void {
         }
         setDiscordDeathUploadFilter({
           mode: filter.mode,
-          specificMode: filter.specificMode,
           players: filter.players,
         });
         return settingsResult();
