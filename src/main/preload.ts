@@ -35,6 +35,7 @@ import type {
   PlanScope,
   StoredPlan,
 } from './cues/types';
+import type { CopyFileToClipboardResult } from './fileClipboard';
 
 export type Channels =
   | 'window'
@@ -87,6 +88,7 @@ export type Channels =
   | 'cues:saveProfile'
   | 'cues:selfTest'
   | 'cues:feedback'
+  | 'copyFileToClipboard'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -490,6 +492,10 @@ contextBridge.exposeInMainWorld('electron', {
         offset,
         duration,
       );
+    },
+
+    copyFileToClipboard(filePath: string): Promise<CopyFileToClipboardResult> {
+      return ipcRenderer.invoke('copyFileToClipboard', filePath);
     },
 
     getHardwareAcceleration() {

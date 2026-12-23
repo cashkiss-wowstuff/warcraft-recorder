@@ -32,6 +32,7 @@ import MenuBuilder from './menu';
 import { Phrase } from 'localisation/phrases';
 import CloudClient from 'storage/CloudClient';
 import DiskClient from 'storage/DiskClient';
+import { copyFileToClipboard } from './fileClipboard';
 import Poller from 'utils/Poller';
 import Recorder from './Recorder';
 import AsyncQueue from 'utils/AsyncQueue';
@@ -430,6 +431,13 @@ ipcMain.on('systemExplorer', (_event, target) => {
  */
 ipcMain.on('writeClipboard', (_event, args) => {
   clipboard.writeText(args[0] as string);
+});
+
+/**
+ * Copy a local file to the clipboard as a file so it can be pasted elsewhere.
+ */
+ipcMain.handle('copyFileToClipboard', async (_event, filePath: string) => {
+  return copyFileToClipboard(filePath);
 });
 
 // Enforces serial execution of calls to reconfigureBase. Also has a limit
