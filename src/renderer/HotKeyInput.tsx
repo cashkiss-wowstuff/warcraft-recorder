@@ -34,6 +34,7 @@ interface HotKeyInputProps {
   modifiersField: HotKeyModifiersField;
   label: Phrase;
   description: Phrase;
+  settingsStyled?: boolean;
 }
 
 const HotKeyInput = (props: HotKeyInputProps) => {
@@ -45,6 +46,7 @@ const HotKeyInput = (props: HotKeyInputProps) => {
     modifiersField,
     label,
     description,
+    settingsStyled = false,
   } = props;
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -119,6 +121,22 @@ const HotKeyInput = (props: HotKeyInputProps) => {
 
     return getLocalePhrase(appState.language, Phrase.ClickToBind);
   };
+
+  if (settingsStyled) {
+    return (
+      <Input
+        ref={inputRef}
+        name={keyField}
+        id={keyField}
+        value={getHotkeyString()}
+        title={getHotkeyString()}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        readOnly
+        className="settings-hotkey-input"
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col">

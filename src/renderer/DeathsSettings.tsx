@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Check, CircleAlert } from 'lucide-react';
 import type {
   DeathClipJobStatus,
   DeathClipLogRow,
@@ -49,16 +50,26 @@ function parseWholeNumber(
 }
 
 const Message = ({ message }: { message?: FormMessage }) => {
-  if (!message) {
-    return null;
-  }
+  const isError = message?.tone === 'error';
   return (
     <div
-      className={`text-xs ${
-        message.tone === 'error' ? 'text-error' : 'text-success'
-      }`}
+      className="settings-status-slot"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
     >
-      {message.text}
+      {message && (
+        <span
+          className={`settings-status ${isError ? 'settings-status-error' : 'settings-status-success'}`}
+        >
+          {isError ? (
+            <CircleAlert size={14} aria-hidden="true" />
+          ) : (
+            <Check size={14} aria-hidden="true" />
+          )}
+          <span>{message.text}</span>
+        </span>
+      )}
     </div>
   );
 };
@@ -458,302 +469,313 @@ const DeathsSettings = () => {
   };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-y-8">
-      <div className="flex flex-col gap-y-3">
-        <h3 className="text-sm font-semibold text-foreground-lighter">
-          Death clip timing
-        </h3>
-        <p className="text-xs leading-5 text-muted-foreground">
-          How much video each Clip button includes around a death. Clips are
-          clamped to the start and end of the pull recording.
-        </p>
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="deaths-clip-before">Seconds before death</Label>
-            <Input
-              id="deaths-clip-before"
-              type="number"
-              min={0}
-              max={120}
-              step={1}
-              value={clipBefore}
-              onChange={(e) => setClipBefore(e.target.value)}
-              className="h-9 w-36"
-            />
+    <div className="settings-deaths-stack">
+      <div className="settings-subgrid">
+        <div className="settings-subcard">
+          <div className="flex flex-col gap-y-2">
+            <h3 className="settings-subcard-title">Death clip timing</h3>
+            <p className="settings-subdesc">
+              Video around each death, clamped to the pull.
+            </p>
+            <div className="flex flex-wrap items-end gap-3 mt-1">
+              <div className="grid gap-1.5">
+                <Label htmlFor="deaths-clip-before">Seconds before death</Label>
+                <Input
+                  id="deaths-clip-before"
+                  type="number"
+                  min={0}
+                  max={120}
+                  step={1}
+                  value={clipBefore}
+                  onChange={(e) => setClipBefore(e.target.value)}
+                  className="settings-input settings-input-num w-32"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="deaths-clip-after">Seconds after death</Label>
+                <Input
+                  id="deaths-clip-after"
+                  type="number"
+                  min={0}
+                  max={60}
+                  step={1}
+                  value={clipAfter}
+                  onChange={(e) => setClipAfter(e.target.value)}
+                  className="settings-input settings-input-num w-32"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="settings-btn"
+                onClick={saveClipTiming}
+                disabled={busy !== undefined}
+              >
+                Save clip timing
+              </Button>
+            </div>
+            <p className="settings-subdesc mt-1">
+              Before 0–120s, after 0–60s; clips must be at least 1s.
+            </p>
+            <Message message={clipMessage} />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="deaths-clip-after">Seconds after death</Label>
-            <Input
-              id="deaths-clip-after"
-              type="number"
-              min={0}
-              max={60}
-              step={1}
-              value={clipAfter}
-              onChange={(e) => setClipAfter(e.target.value)}
-              className="h-9 w-36"
-            />
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={saveClipTiming}
-            disabled={busy !== undefined}
-          >
-            Save clip timing
-          </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Before: 0–120 seconds. After: 0–60 seconds. Clip length must be at
-          least 1 second.
-        </p>
-        <Message message={clipMessage} />
+
+        <div className="settings-subcard">
+          <div className="flex flex-col gap-y-2">
+            <h3 className="settings-subcard-title">Warcraft Logs reports</h3>
+            <p className="settings-subdesc">
+              Report URL auto-matches pulls. Clear and save to disconnect.
+            </p>
+            {settings?.wclSourceLabel && (
+              <p className="text-xs text-foreground-lighter">
+                Auto-detecting from {settings.wclSourceLabel}.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="deaths-wcl-report"
+                type="text"
+                value={wclUrl}
+                title={wclUrl}
+                spellCheck={false}
+                aria-label="Warcraft Logs report URL"
+                onChange={(e) => setWclUrl(e.target.value)}
+                placeholder="https://www.warcraftlogs.com/reports/..."
+                className="settings-input settings-input-readonly min-w-[18rem] flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="settings-btn"
+                onClick={saveWclReport}
+                disabled={busy !== undefined}
+              >
+                Save report
+              </Button>
+              {settings?.wclReportUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="settings-btn"
+                  onClick={() => {
+                    if (settings.wclReportUrl) {
+                      ipc.sendMessage('openURL', [settings.wclReportUrl]);
+                    }
+                  }}
+                >
+                  Open report
+                </Button>
+              )}
+            </div>
+            <Message message={wclMessage} />
+          </div>
+        </div>
+
+        <div className="settings-subcard settings-subcard-wide">
+          <div className="flex flex-col gap-y-2">
+            <h3 className="settings-subcard-title">Warcraft Logs API client</h3>
+            <p className="settings-subdesc">
+              API client links deaths to reports.{' '}
+              <button
+                type="button"
+                className="settings-link"
+                onClick={() =>
+                  ipc.sendMessage('openURL', [WCL_API_CLIENTS_URL])
+                }
+              >
+                Create a client
+              </button>
+              .
+              {settings?.hasWclCredentials
+                ? ' Saved; enter new values to replace.'
+                : ''}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="deaths-wcl-client-id"
+                type="text"
+                value={wclClientId}
+                spellCheck={false}
+                autoComplete="off"
+                aria-label="Client ID"
+                onChange={(e) => setWclClientId(e.target.value)}
+                placeholder="Client ID"
+                className="settings-input min-w-[12rem] flex-1"
+              />
+              <Input
+                id="deaths-wcl-client-secret"
+                type="password"
+                value={wclClientSecret}
+                autoComplete="new-password"
+                aria-label="Client secret"
+                onChange={(e) => setWclClientSecret(e.target.value)}
+                placeholder="Client secret"
+                className="settings-input min-w-[12rem] flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="settings-btn"
+                onClick={saveWclCredentials}
+                disabled={busy !== undefined}
+              >
+                Save credentials
+              </Button>
+            </div>
+            <Message message={credentialsMessage} />
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-col gap-y-3 border-t border-border pt-6">
-        <h3 className="text-sm font-semibold text-foreground-lighter">
-          Warcraft Logs reports
-        </h3>
-        <p className="text-xs leading-5 text-muted-foreground">
-          Paste a guild report URL from your uploaded Warcraft Logs reports to
-          connect. The app remembers that guild and finds the matching guild
-          report for each pull automatically. Leave blank and save to disconnect
-          auto-detection.
-        </p>
-        {settings?.wclSourceLabel && (
-          <p className="text-xs text-foreground-lighter">
-            Auto-detecting from {settings.wclSourceLabel}.
+      <div className="settings-discord-grid">
+        <div className="settings-subcard">
+          <h3 className="settings-subcard-title">Discord death clips</h3>
+          <p className="settings-subdesc">
+            Encrypted on this PC; never shown again.
+            {settings?.hasDiscordWebhook
+              ? ' Saved; enter a new URL to replace it.'
+              : ''}
           </p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            id="deaths-wcl-report"
-            type="text"
-            value={wclUrl}
-            spellCheck={false}
-            onChange={(e) => setWclUrl(e.target.value)}
-            placeholder="https://www.warcraftlogs.com/reports/..."
-            className="h-9 min-w-[18rem] flex-1"
-          />
-          <Button
-            type="button"
-            size="sm"
-            onClick={saveWclReport}
-            disabled={busy !== undefined}
-          >
-            Save report
-          </Button>
-          {settings?.wclReportUrl && (
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <Input
+              id="deaths-discord-webhook"
+              type="password"
+              value={discordWebhook}
+              autoComplete="new-password"
+              aria-label="Discord webhook URL"
+              onChange={(e) => setDiscordWebhook(e.target.value)}
+              placeholder="https://discord.com/api/webhooks/..."
+              className="settings-input settings-webhook-input min-w-[18rem] flex-1"
+            />
+            <div className="settings-webhook-actions flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="settings-btn"
+                onClick={saveDiscordWebhook}
+                disabled={busy !== undefined}
+              >
+                {settings?.hasDiscordWebhook
+                  ? 'Change webhook'
+                  : 'Save webhook'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="settings-btn"
+                onClick={testDiscordWebhook}
+                disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+              >
+                Test webhook
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="settings-btn"
+                onClick={removeDiscordWebhook}
+                disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+              >
+                Remove
+              </Button>
+            </div>
+          </div>
+
+          <div className="settings-trow mt-3">
+            <div className="settings-copy">
+              <Label
+                htmlFor="deaths-discord-auto-upload"
+                className="settings-label"
+              >
+                Auto-upload raid death clips
+              </Label>
+              <p className="settings-help">
+                Local POVs upload; cloud POVs stay manual. Max{' '}
+                {settings?.maxAutoUploadsPerPull ?? 3} per pull.
+                {!settings?.hasDiscordWebhook
+                  ? ' Save a valid webhook first to enable.'
+                  : ''}
+              </p>
+            </div>
+            <div className="settings-wctl">
+              <Switch
+                id="deaths-discord-auto-upload"
+                checked={!!settings?.autoUploadEnabled}
+                onCheckedChange={(checked) => void setAutoUpload(checked)}
+                disabled={busy !== undefined || !settings?.hasDiscordWebhook}
+                aria-label="Auto-upload raid death clips"
+              />
+            </div>
+          </div>
+
+          <div className="settings-inline-row mt-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="deaths-discord-max-uploads">
+                Auto uploads per pull
+              </Label>
+              <Input
+                id="deaths-discord-max-uploads"
+                type="number"
+                min={MIN_AUTO_UPLOADS_PER_PULL}
+                max={MAX_AUTO_UPLOADS_PER_PULL}
+                step={1}
+                value={discordMaxUploads}
+                onChange={(event) => setDiscordMaxUploads(event.target.value)}
+                disabled={busy !== undefined}
+                className="settings-input settings-input-num w-28"
+              />
+            </div>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => {
-                if (settings.wclReportUrl) {
-                  ipc.sendMessage('openURL', [settings.wclReportUrl]);
-                }
-              }}
+              className="settings-btn"
+              onClick={() => void saveMaxUploads()}
+              disabled={busy !== undefined}
             >
-              Open report
+              Save limit
             </Button>
-          )}
-        </div>
-        <Message message={wclMessage} />
-      </div>
-
-      <div className="flex flex-col gap-y-3 border-t border-border pt-6">
-        <h3 className="text-sm font-semibold text-foreground-lighter">
-          Warcraft Logs API client
-        </h3>
-        <p className="text-xs leading-5 text-muted-foreground">
-          A free Warcraft Logs API client lets the panel find reports and link
-          each death.{' '}
-          <button
-            type="button"
-            className="text-foreground-lighter underline underline-offset-2 hover:text-popover-foreground"
-            onClick={() => ipc.sendMessage('openURL', [WCL_API_CLIENTS_URL])}
-          >
-            Create a client
-          </button>
-          {settings?.hasWclCredentials
-            ? ' Credentials are saved; enter new values to replace them.'
-            : ''}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            id="deaths-wcl-client-id"
-            type="text"
-            value={wclClientId}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => setWclClientId(e.target.value)}
-            placeholder="Client ID"
-            className="h-9 w-72"
-          />
-          <Input
-            id="deaths-wcl-client-secret"
-            type="password"
-            value={wclClientSecret}
-            autoComplete="new-password"
-            onChange={(e) => setWclClientSecret(e.target.value)}
-            placeholder="Client secret"
-            className="h-9 w-72"
-          />
-          <Button
-            type="button"
-            size="sm"
-            onClick={saveWclCredentials}
-            disabled={busy !== undefined}
-          >
-            Save credentials
-          </Button>
-        </div>
-        <Message message={credentialsMessage} />
-      </div>
-
-      <div className="flex flex-col gap-y-3 border-t border-border pt-6">
-        <h3 className="text-sm font-semibold text-foreground-lighter">
-          Discord death clips
-        </h3>
-        <p className="text-xs leading-5 text-muted-foreground">
-          Paste a channel webhook URL to enable the Discord buttons on Clips and
-          automatic raid death clip uploads. In Discord, open the channel&apos;s
-          settings, go to Integrations, create a webhook and copy its URL. The
-          webhook is encrypted on this computer and is never shown again after
-          saving.
-          {settings?.hasDiscordWebhook
-            ? ' A webhook is saved; enter a new URL to change it or remove it.'
-            : ''}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            id="deaths-discord-webhook"
-            type="password"
-            value={discordWebhook}
-            autoComplete="new-password"
-            onChange={(e) => setDiscordWebhook(e.target.value)}
-            placeholder="https://discord.com/api/webhooks/..."
-            className="h-9 min-w-[18rem] flex-1"
-          />
-          <Button
-            type="button"
-            size="sm"
-            onClick={saveDiscordWebhook}
-            disabled={busy !== undefined}
-          >
-            {settings?.hasDiscordWebhook ? 'Change webhook' : 'Save webhook'}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={testDiscordWebhook}
-            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
-          >
-            Test webhook
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={removeDiscordWebhook}
-            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
-          >
-            Remove
-          </Button>
-        </div>
-
-        <div className="mt-2 flex items-start justify-between gap-4 rounded-md border border-border px-3 py-3">
-          <div className="flex flex-col gap-y-1">
-            <Label htmlFor="deaths-discord-auto-upload" className="text-xs">
-              Auto-upload raid death clips
-            </Label>
             <p className="text-xs leading-5 text-muted-foreground">
-              Off by default. While on, each new raid pull queues up to{' '}
-              {settings?.maxAutoUploadsPerPull ?? 3} eligible friendly deaths
-              (default 3) for Discord using your saved clip timing (or 10s
-              before / 5s after if you never saved one). Your local POV uploads
-              automatically. When the dead player&apos;s cloud POV is available
-              it appears below as a manual-only upload. The Deaths panel marks
-              deaths once they are clipped and uploaded.
-              {!settings?.hasDiscordWebhook
-                ? ' Save a valid webhook first to enable this.'
-                : ''}
+              {MIN_AUTO_UPLOADS_PER_PULL}–{MAX_AUTO_UPLOADS_PER_PULL}; applies
+              to new pulls (default 3).
             </p>
           </div>
-          <Switch
-            id="deaths-discord-auto-upload"
-            checked={!!settings?.autoUploadEnabled}
-            onCheckedChange={(checked) => void setAutoUpload(checked)}
-            disabled={busy !== undefined || !settings?.hasDiscordWebhook}
-            aria-label="Auto-upload raid death clips"
-          />
-        </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border px-3 py-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="deaths-discord-max-uploads" className="text-xs">
-              Auto uploads per pull
-            </Label>
-            <Input
-              id="deaths-discord-max-uploads"
-              type="number"
-              min={MIN_AUTO_UPLOADS_PER_PULL}
-              max={MAX_AUTO_UPLOADS_PER_PULL}
-              step={1}
-              value={discordMaxUploads}
-              onChange={(event) => setDiscordMaxUploads(event.target.value)}
-              disabled={busy !== undefined}
-              className="h-9 w-28"
-            />
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void saveMaxUploads()}
-            disabled={busy !== undefined}
-          >
-            Save limit
-          </Button>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Whole number from {MIN_AUTO_UPLOADS_PER_PULL} to{' '}
-            {MAX_AUTO_UPLOADS_PER_PULL}. Applies to new pulls; default 3.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-          <div className="flex items-center gap-3">
-            <Switch
-              id="deaths-discord-debug"
-              checked={!!settings?.debugLogging}
-              onCheckedChange={(checked) => void setDebugLogging(checked)}
-              disabled={busy !== undefined}
-              aria-label="Discord debug logging"
-            />
-            <div className="text-xs text-muted-foreground">
-              Debug logging (extra local log lines for troubleshooting)
+          <div className="settings-inline-row mt-3">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="deaths-discord-debug"
+                checked={!!settings?.debugLogging}
+                onCheckedChange={(checked) => void setDebugLogging(checked)}
+                disabled={busy !== undefined}
+                aria-label="Discord debug logging"
+              />
+              <div className="text-xs text-muted-foreground">
+                Extra local log lines for troubleshooting.
+              </div>
             </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="settings-btn"
+              onClick={() => ipc.sendMessage('logPath', ['open'])}
+            >
+              Open logs folder
+            </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => ipc.sendMessage('logPath', ['open'])}
-          >
-            Open logs folder
-          </Button>
+
+          <Message message={discordMessage} />
         </div>
 
-        <Message message={discordMessage} />
-
-        <div className="flex flex-col gap-y-2 border-t border-border pt-4">
+        <div className="settings-subcard settings-logcard">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 className="text-xs font-semibold text-foreground-lighter">
-              Discord upload log
-            </h4>
+            <h3 className="settings-subcard-title">Discord upload log</h3>
             <span className="text-[11px] text-muted-foreground">
-              Kept for 90 days or 1000 rows; unresolved failures stay listed.
+              Kept 90 days or 1000 rows; unresolved failures stay.
             </span>
           </div>
           {discordLog.length === 0 ? (
@@ -770,15 +792,12 @@ const DeathsSettings = () => {
                       ? 'Retry after check'
                       : 'Retry';
                 return (
-                  <div
-                    key={row.id}
-                    className="flex items-start justify-between gap-3 rounded-md border border-border bg-card/40 px-3 py-2"
-                  >
-                    <div className="flex min-w-0 flex-col gap-y-0.5">
-                      <div className="text-xs text-foreground">
+                  <div key={row.id} className="settings-logrow">
+                    <div className="flex min-w-0 flex-1 flex-col gap-y-0.5">
+                      <div className="text-xs font-semibold text-foreground tabular-nums break-words">
                         {row.fightTime} — {row.playerName} — {povLabel(row)}
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-[11px] text-muted-foreground tabular-nums break-words">
                         {STATUS_LABELS[row.status]}
                         {row.completedAt
                           ? ` • Finished ${new Date(
@@ -788,7 +807,7 @@ const DeathsSettings = () => {
                         {row.encounterName ? ` • ${row.encounterName}` : ''}
                       </div>
                       {row.error && (
-                        <div className="text-[11px] text-error">
+                        <div className="text-[11px] text-error break-words">
                           {row.error}
                         </div>
                       )}
@@ -798,6 +817,7 @@ const DeathsSettings = () => {
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="settings-btn shrink-0"
                         onClick={() => void retryDiscordJob(row.id)}
                         disabled={
                           retryingJobId === row.id || busy !== undefined

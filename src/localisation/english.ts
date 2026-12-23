@@ -256,6 +256,40 @@ const ENGLISH: Translations = {
   [Phrase.SettingsPageApplicationHeader]: 'Application',
   [Phrase.SettingsPageGameHeader]: 'Game',
   [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageSystemHeader]: 'System',
+  [Phrase.ApplicationSettingsHeading]: 'Application settings',
+  [Phrase.ApplicationSettingsDescription]:
+    'Recording storage, replay buffer, and death clips.',
+  [Phrase.SystemSettingsHeading]: 'System settings',
+  [Phrase.SystemSettingsDescription]: 'Windows behavior and language.',
+  [Phrase.GeneralSettingsDescription]: 'Recording storage and disk limits.',
+  [Phrase.ReplayBufferSettingsDescription]:
+    'Rolling buffer saved to disk by hotkey.',
+  [Phrase.DeathsPanelDescription]:
+    'Raid death clips, Warcraft Logs, and Discord uploads.',
+  [Phrase.OfStorageLimit]: 'of storage limit',
+  [Phrase.BufferedSuffix]: 'buffered',
+  [Phrase.SettingsStoragePathHelp]:
+    "Recordings folder. Don't edit outside the app.",
+  [Phrase.SettingsStorageLimitHelp]:
+    'Auto-delete old recordings when the limit is reached.',
+  [Phrase.SettingsMaxStorageHelp]: 'Maximum disk space for recordings.',
+  [Phrase.SettingsSeparateBufferPathHelp]:
+    'Store temporary recordings in a separate local folder.',
+  [Phrase.SettingsBufferStoragePathHelp]:
+    'Temporary folder; defaults to a folder in storage.',
+  [Phrase.SettingsCustomReplayBufferHelp]: 'Off uses the 60-second default.',
+  [Phrase.SettingsReplayBufferSecondsHelp]:
+    'Buffer length in seconds, 60 to 1200.',
+  [Phrase.SettingsSaveReplayBufferHotKeyHelp]:
+    'Hotkey to save the buffer as a recording.',
+  [Phrase.SettingsHardwareAccelerationHelp]:
+    'Recommended for H265/AV1; may cause issues. Restart to apply.',
+  [Phrase.SettingsValidateNtfsHelp]:
+    'Verify log paths use NTFS. Disable only at your own risk.',
+  [Phrase.SettingsLanguageHelp]: 'Display language for the app.',
+  [Phrase.SettingsHideEmptyCategoriesHelp]:
+    'Hide sidebar categories with no videos.',
   [Phrase.TestButtonHeading]: 'Select a category to test',
   [Phrase.SystemTrayOpen]: 'Open',
   [Phrase.SystemTrayQuit]: 'Quit',

@@ -1,23 +1,26 @@
 import * as React from 'react';
 import { configSchema } from 'config/configSchema';
 import { AppState, RecStatus } from 'main/types';
-import { useEffect, useRef, useState } from 'react';
-import { History, Info } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues, useSettings } from './useSettings';
 import { Input } from './components/Input/Input';
 import Label from './components/Label/Label';
 import Switch from './components/Switch/Switch';
-import { Tooltip } from './components/Tooltip/Tooltip';
-import Progress from './components/Progress/Progress';
 import { Phrase } from 'localisation/phrases';
 import HotKeyInput from './HotKeyInput';
+import SettingsInfo from './SettingsInfo';
+import {
+  computeReplayBufferUsage,
+  ReplayBufferUsageReadout,
+} from './settingsUsage';
 
 interface IProps {
   recorderStatus: RecStatus;
   replayBufferSeconds: number;
   replayBufferSizeMb: number;
   appState: AppState;
+  onReplayUsageChange?: (usage: ReplayBufferUsageReadout) => void;
 }
 
 const ipc = window.electron.ipcRenderer;
@@ -27,11 +30,25 @@ const minReplayBufferSecs = configSchema.customReplayBufferLength.minimum;
 const maxReplayBufferSecs = configSchema.customReplayBufferLength.maximum;
 
 const ReplayBufferSettings: React.FC<IProps> = (props: IProps) => {
-  const { recorderStatus, replayBufferSeconds, replayBufferSizeMb, appState } =
-    props;
+  const {
+    recorderStatus,
+    replayBufferSeconds,
+    replayBufferSizeMb,
+    appState,
+    onReplayUsageChange,
+  } = props;
   const { language } = appState;
   const [config, setConfig] = useSettings();
   const initialRender = useRef(true);
+  const replayUsage = useMemo(
+    () =>
+      computeReplayBufferUsage(config, replayBufferSeconds, replayBufferSizeMb),
+    [config, replayBufferSeconds, replayBufferSizeMb],
+  );
+
+  useEffect(() => {
+    onReplayUsageChange?.(replayUsage);
+  }, [replayUsage, onReplayUsageChange]);
 
   const [innerBufferSecs, setInnerBufferSecs] = useState<string>(
     String(config.customReplayBufferLength),
@@ -102,29 +119,39 @@ const ReplayBufferSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-40">
-        <Label htmlFor="replayBufferSecs" className="flex items-center">
-          {getLocalePhrase(language, Phrase.ReplayBufferLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.customReplayBufferLength.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="replayBufferSecs"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="replayBufferSecs"
-          value={innerBufferSecs}
-          onChange={(e) => setInnerBufferSecs(e.target.value)}
-          onBlur={onBlurBufferSecs}
-          onKeyDown={onKeyDownBufferSecs}
-          inputMode="numeric"
-          required
-          disabled={isComponentDisabled()}
-        />
+            {getLocalePhrase(language, Phrase.ReplayBufferLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.customReplayBufferLength.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsReplayBufferSecondsHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            id="replayBufferSecs"
+            name="replayBufferSecs"
+            value={innerBufferSecs}
+            title={innerBufferSecs}
+            onChange={(e) => setInnerBufferSecs(e.target.value)}
+            onBlur={onBlurBufferSecs}
+            onKeyDown={onKeyDownBufferSecs}
+            inputMode="numeric"
+            required
+            disabled={isComponentDisabled()}
+            className="settings-input settings-input-num"
+          />
+        </div>
       </div>
     );
   };
@@ -144,20 +171,25 @@ const ReplayBufferSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col">
-        <Label htmlFor="customReplayBuffer" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CustomReplayBufferLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.customReplayBuffer.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="customReplayBuffer"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CustomReplayBufferLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.customReplayBuffer.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsCustomReplayBufferHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl">
           <Switch
             checked={Boolean(config.customReplayBuffer)}
             id="customReplayBuffer"
@@ -169,48 +201,43 @@ const ReplayBufferSettings: React.FC<IProps> = (props: IProps) => {
     );
   };
 
-  const getReplayBufferUsageBar = () => {
-    const max = config.customReplayBuffer
-      ? config.customReplayBufferLength
-      : configSchema.customReplayBufferLength.default;
-
-    const usage = Math.min(replayBufferSeconds, max);
-    const perc = max > 0 ? (100 * usage) / max : 0;
-    const text = `${usage}s / ${max}s (${Math.round(replayBufferSizeMb)} MB)`;
-
-    return (
-      <div className="flex-col">
-        <Label className="flex items-center">
-          {getLocalePhrase(language, Phrase.ActiveReplayBufferLabel)}
-        </Label>
-
-        <div className="flex flex-row items-center justify-start w-80 gap-x-2 py-2">
-          <History size={24} className="text-foreground-lighter" />
-
-          <Progress value={perc} className="h-3" />
-          <span className="text-[11px] text-foreground font-semibold whitespace-nowrap">
-            {text}
-          </span>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <div className="flex flex-col gap-y-6">
-      <div className="flex flex-row items-center gap-x-10">
-        {getCustomReplayBufferSwitch()}
-        {getReplayBufferField()}
-        <HotKeyInput
-          appState={appState}
-          config={config}
-          setConfig={setConfig}
-          keyField="saveReplayBufferHotKey"
-          modifiersField="saveReplayBufferHotKeyModifiers"
-          label={Phrase.SaveReplayBufferHotKeyLabel}
-          description={Phrase.SaveReplayBufferHotKeyDescription}
-        />
-        {getReplayBufferUsageBar()}
+    <div className="settings-form">
+      {getCustomReplayBufferSwitch()}
+      {getReplayBufferField()}
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="saveReplayBufferHotKey"
+            className="settings-label flex items-center"
+          >
+            {getLocalePhrase(language, Phrase.SaveReplayBufferHotKeyLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                Phrase.SaveReplayBufferHotKeyDescription,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(
+              language,
+              Phrase.SettingsSaveReplayBufferHotKeyHelp,
+            )}
+          </p>
+        </div>
+        <div className="settings-ctl settings-ctl-hotkey">
+          <HotKeyInput
+            appState={appState}
+            config={config}
+            setConfig={setConfig}
+            keyField="saveReplayBufferHotKey"
+            modifiersField="saveReplayBufferHotKeyModifiers"
+            label={Phrase.SaveReplayBufferHotKeyLabel}
+            description={Phrase.SaveReplayBufferHotKeyDescription}
+            settingsStyled
+          />
+        </div>
       </div>
     </div>
   );

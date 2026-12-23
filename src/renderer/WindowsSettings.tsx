@@ -6,8 +6,8 @@ import { setConfigValues } from './useSettings';
 import Switch from './components/Switch/Switch';
 import Label from './components/Label/Label';
 import { Dispatch, SetStateAction, useEffect, useRef } from 'react';
-import { Tooltip } from './components/Tooltip/Tooltip';
 import { Phrase } from 'localisation/phrases';
+import SettingsInfo from './SettingsInfo';
 
 const ipc = window.electron.ipcRenderer;
 
@@ -65,6 +65,7 @@ const WindowsSettings = (props: IProps) => {
   ) => (
     <Switch
       checked={Boolean(config[preference])}
+      id={preference}
       name={preference}
       onCheckedChange={changeFn}
     />
@@ -75,28 +76,27 @@ const WindowsSettings = (props: IProps) => {
     label: Phrase,
     changeFn: (checked: boolean) => void,
     info: Phrase | undefined = undefined,
+    help: Phrase | undefined = undefined,
   ) => {
-    return (
-      <div className="flex flex-col">
-        {info && (
-          <Tooltip
-            content={getLocalePhrase(appState.language, info)}
-            side="right"
-          >
-            <Label htmlFor="separateBufferPath">
-              {getLocalePhrase(appState.language, label)}
-            </Label>
-          </Tooltip>
-        )}
-        {!info && (
-          <Label htmlFor="separateBufferPath">
-            {getLocalePhrase(appState.language, label)}
-          </Label>
-        )}
+    const labelText = getLocalePhrase(appState.language, label);
+    const infoText = info
+      ? getLocalePhrase(appState.language, info)
+      : undefined;
+    const helpText = help
+      ? getLocalePhrase(appState.language, help)
+      : undefined;
 
-        <div className="flex h-10 items-center">
-          {getSwitch(preference, changeFn)}
-        </div>
+    return (
+      <div className="settings-wrow">
+        <Label
+          htmlFor={preference}
+          className="settings-label settings-wlabel flex items-center"
+        >
+          {labelText}
+          {infoText && <SettingsInfo content={infoText} />}
+        </Label>
+        <div className="settings-wctl">{getSwitch(preference, changeFn)}</div>
+        {helpText && <p className="settings-help settings-whelp">{helpText}</p>}
       </div>
     );
   };
@@ -156,7 +156,7 @@ const WindowsSettings = (props: IProps) => {
   };
 
   return (
-    <div className="flex flex-row flex-wrap gap-x-8">
+    <div className="settings-win-grid">
       {getSwitchForm('startUp', Phrase.RunOnStartupLabel, setRunOnStartup)}
       {getSwitchForm(
         'startMinimized',
@@ -178,12 +178,14 @@ const WindowsSettings = (props: IProps) => {
         Phrase.HardwareAccelerationLabel,
         setHardwareAcceleration,
         Phrase.HardwareAccelerationDescription,
+        Phrase.SettingsHardwareAccelerationHelp,
       )}
       {getSwitchForm(
         'validateNtfs',
         Phrase.ValidateNtfsLabel,
         setValidateNtfs,
         Phrase.ValidateNtfsDescription,
+        Phrase.SettingsValidateNtfsHelp,
       )}
     </div>
   );

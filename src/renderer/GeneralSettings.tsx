@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { configSchema } from 'config/configSchema';
 import { AppState, RecStatus } from 'main/types';
-import { useEffect, useRef, useState } from 'react';
-import { FolderOpen, HardDrive, Info } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FolderOpen } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues, useSettings } from './useSettings';
 import { pathSelect } from './rendererutils';
@@ -11,22 +11,32 @@ import Label from './components/Label/Label';
 import Switch from './components/Switch/Switch';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import { Button } from './components/Button/Button';
-import Progress from './components/Progress/Progress';
 import TextBanner from './components/TextBanner/TextBanner';
 import { Phrase } from 'localisation/phrases';
+import SettingsInfo from './SettingsInfo';
+import { computeDiskUsage, DiskUsageReadout } from './settingsUsage';
 
 interface IProps {
   recorderStatus: RecStatus;
   appState: AppState;
+  onDiskUsageChange?: (usage: DiskUsageReadout) => void;
 }
 
 const ipc = window.electron.ipcRenderer;
 let debounceTimeout: NodeJS.Timeout | null;
 
 const GeneralSettings: React.FC<IProps> = (props: IProps) => {
-  const { recorderStatus, appState } = props;
+  const { recorderStatus, appState, onDiskUsageChange } = props;
   const { language } = appState;
   const [config, setConfig] = useSettings();
+  const diskUsage = useMemo(
+    () => computeDiskUsage(appState.diskStatus),
+    [appState.diskStatus],
+  );
+
+  useEffect(() => {
+    onDiskUsageChange?.(diskUsage);
+  }, [diskUsage, onDiskUsageChange]);
 
   const initialRender = useRef(true);
 
@@ -116,46 +126,73 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[700px]">
-        <Label htmlFor="storagePath" className="flex items-center">
-          {getLocalePhrase(language, Phrase.DiskStorageFolderLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.storagePath.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="storagePath"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex">
-          <Input
-            name="storagePath"
-            value={config.storagePath}
-            onClick={setStoragePath}
-            required
-            disabled={isComponentDisabled()}
-            readOnly
-          />
-          <Tooltip
-            content={getLocalePhrase(language, Phrase.OpenFolderButtonTooltip)}
-            side="top"
-          >
-            <Button
-              variant="ghost"
-              disabled={!config.storagePath}
-              onClick={() => ipc.openSystemExplorer(config.storagePath)}
-            >
-              <FolderOpen size={20} />
-            </Button>
-          </Tooltip>
+            {getLocalePhrase(language, Phrase.DiskStorageFolderLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.storagePath.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsStoragePathHelp)}
+          </p>
         </div>
-        {config.storagePath === '' && (
-          <span className="text-error text-sm">
-            {getLocalePhrase(language, Phrase.MustNotBeEmpty)}
-          </span>
-        )}
+        <div className="settings-ctl settings-ctl-path">
+          <div className="settings-path-group">
+            <Input
+              id="storagePath"
+              name="storagePath"
+              title={config.storagePath}
+              aria-label={getLocalePhrase(
+                language,
+                Phrase.DiskStorageFolderLabel,
+              )}
+              value={config.storagePath}
+              onClick={setStoragePath}
+              required
+              disabled={isComponentDisabled()}
+              readOnly
+              className="settings-input settings-input-readonly"
+            />
+            <Tooltip
+              content={getLocalePhrase(
+                language,
+                Phrase.OpenFolderButtonTooltip,
+              )}
+              side="top"
+            >
+              <Button
+                variant="ghost"
+                size="icon"
+                className="settings-icon-btn"
+                aria-label={getLocalePhrase(
+                  language,
+                  Phrase.OpenFolderButtonTooltip,
+                )}
+                title={getLocalePhrase(
+                  language,
+                  Phrase.OpenFolderButtonTooltip,
+                )}
+                disabled={!config.storagePath}
+                onClick={() => ipc.openSystemExplorer(config.storagePath)}
+              >
+                <FolderOpen size={18} aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          </div>
+          {config.storagePath === '' && (
+            <span className="settings-field-error">
+              {getLocalePhrase(language, Phrase.MustNotBeEmpty)}
+            </span>
+          )}
+        </div>
       </div>
     );
   };
@@ -185,22 +222,28 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col">
-        <Label htmlFor="separateBufferPath" className="flex items-center">
-          {getLocalePhrase(language, Phrase.SeparateBufferFolderLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.separateBufferPath.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="separateBufferPath"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.SeparateBufferFolderLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.separateBufferPath.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsSeparateBufferPathHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl">
           <Switch
             checked={Boolean(config.separateBufferPath)}
+            id="separateBufferPath"
             name="separateBufferPath"
             onCheckedChange={setSeparateBufferPath}
           />
@@ -219,27 +262,40 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/3 min-w-60 max-w-80">
-        <Label htmlFor="bufferStoragePath" className="flex items-center">
-          {getLocalePhrase(language, Phrase.BufferFolderLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.bufferStoragePath.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="bufferStoragePath"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="bufferStoragePath"
-          value={config.bufferStoragePath}
-          onClick={setBufferPath}
-          required
-          disabled={isComponentDisabled()}
-          readOnly
-        />
+            {getLocalePhrase(language, Phrase.BufferFolderLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.bufferStoragePath.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsBufferStoragePathHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl settings-ctl-path">
+          <div className="settings-path-group">
+            <Input
+              id="bufferStoragePath"
+              name="bufferStoragePath"
+              title={config.bufferStoragePath}
+              aria-label={getLocalePhrase(language, Phrase.BufferFolderLabel)}
+              value={config.bufferStoragePath}
+              onClick={setBufferPath}
+              required
+              disabled={isComponentDisabled()}
+              readOnly
+              className="settings-input settings-input-readonly"
+            />
+          </div>
+        </div>
       </div>
     );
   };
@@ -283,52 +339,38 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-40">
-        <Label htmlFor="maxDiskStorage" className="flex items-center">
-          {getLocalePhrase(language, Phrase.MaxDiskStorageLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.maxStorage.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="maxDiskStorage"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="maxDiskStorage"
-          value={innerMaxStorage}
-          onChange={setMaxStorage}
-          onBlur={onBlurMaxStorage}
-          onKeyDown={onKeyDownMaxStorage}
-          inputMode="numeric"
-          required
-          disabled={isComponentDisabled()}
-        />
-      </div>
-    );
-  };
-
-  const getDiskUsageBar = () => {
-    const usage = Math.round(appState.diskStatus.usage / 1024 ** 3);
-    const max = Math.round(appState.diskStatus.limit / 1024 ** 3);
-    let perc = max === 0 ? 100 : (100 * usage) / max;
-    if (perc > 100) perc = 100;
-    const text = max === 0 ? `${usage}GB / ∞` : `${usage}GB / ${max}GB`;
-
-    return (
-      <div className="flex-col">
-        <Label className="flex items-center">
-          {getLocalePhrase(language, Phrase.DiskUsageDescription)}
-        </Label>
-
-        <div className="flex flex-row items-center justify-start w-80 gap-x-2 py-2">
-          <HardDrive size={24} className="text-foreground-lighter" />
-          <Progress value={perc} className="h-3" />
-          <span className="text-[11px] text-foreground font-semibold whitespace-nowrap">
-            {text}
-          </span>
+            {getLocalePhrase(language, Phrase.MaxDiskStorageLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.maxStorage.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsMaxStorageHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            id="maxDiskStorage"
+            name="maxDiskStorage"
+            title={String(innerMaxStorage)}
+            value={innerMaxStorage}
+            onChange={setMaxStorage}
+            onBlur={onBlurMaxStorage}
+            onKeyDown={onKeyDownMaxStorage}
+            inputMode="numeric"
+            required
+            disabled={isComponentDisabled()}
+            className="settings-input settings-input-num"
+          />
         </div>
       </div>
     );
@@ -349,20 +391,25 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col">
-        <Label htmlFor="storageLimit" className="flex items-center">
-          {getLocalePhrase(language, Phrase.StorageLimitLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.storageLimit.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="storageLimit"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.StorageLimitLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.storageLimit.description,
+              )}
+            />
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(language, Phrase.SettingsStorageLimitHelp)}
+          </p>
+        </div>
+        <div className="settings-ctl">
           <Switch
             checked={Boolean(config.storageLimit)}
             id="storageLimit"
@@ -375,20 +422,13 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-y-6">
+    <div className="settings-form">
       {getDisabledText()}
       {getStoragePathField()}
-
-      <div className="flex flex-row items-center gap-x-10">
-        {getStorageLimitSwitch()}
-        {getMaxStorageField()}
-        {getDiskUsageBar()}
-      </div>
-
-      <div className="flex flex-row items-center gap-x-10">
-        {getBufferSwitch()}
-        {getBufferPathField()}
-      </div>
+      {getStorageLimitSwitch()}
+      {getMaxStorageField()}
+      {getBufferSwitch()}
+      {getBufferPathField()}
     </div>
   );
 };

@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { configSchema, ConfigurationSchema } from 'config/configSchema';
-import { Info } from 'lucide-react';
 import { Dispatch, SetStateAction } from 'react';
 import { getLocalePhrase, Language } from 'localisation/translations';
 import { AppState } from 'main/types';
@@ -13,9 +12,9 @@ import {
 } from './components/Select/Select';
 import { setConfigValues } from './useSettings';
 import Label from './components/Label/Label';
-import { Tooltip } from './components/Tooltip/Tooltip';
 import Switch from './components/Switch/Switch';
 import { Phrase } from 'localisation/phrases';
+import SettingsInfo from './SettingsInfo';
 
 interface IProps {
   config: ConfigurationSchema;
@@ -46,6 +45,7 @@ const WindowsSettings = (props: IProps) => {
   ) => (
     <Switch
       checked={Boolean(config[preference])}
+      id={preference}
       name={preference}
       onCheckedChange={changeFn}
     />
@@ -57,13 +57,22 @@ const WindowsSettings = (props: IProps) => {
     changeFn: (checked: boolean) => void,
   ) => {
     return (
-      <div className="flex flex-col">
-        <Label htmlFor="separateBufferPath">
-          {getLocalePhrase(appState.language, label)}
-        </Label>
-        <div className="flex h-10 items-center">
-          {getSwitch(preference, changeFn)}
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor={preference}
+            className="settings-label flex items-center"
+          >
+            {getLocalePhrase(appState.language, label)}
+          </Label>
+          <p className="settings-help">
+            {getLocalePhrase(
+              appState.language,
+              Phrase.SettingsHideEmptyCategoriesHelp,
+            )}
+          </p>
         </div>
+        <div className="settings-ctl">{getSwitch(preference, changeFn)}</div>
       </div>
     );
   };
@@ -103,33 +112,43 @@ const WindowsSettings = (props: IProps) => {
 
   const getLangaugeSelect = () => {
     return (
-      <div className="flex flex-row items-center gap-x-10">
-        <div className="flex flex-col w-60">
-          <Label className="flex items-center">
-            {getLocalePhrase(appState.language, Phrase.LanguageLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                appState.language,
-                configSchema.language.description,
-              )}
-              side="right"
+      <div className="settings-form">
+        <div className="settings-frow">
+          <div className="settings-copy">
+            <Label
+              htmlFor="language"
+              className="settings-label flex items-center"
             >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <Select value={String(config.language)} onValueChange={setLanguage}>
-            <SelectTrigger className="w-full">
-              <SelectValue
-                placeholder={getLocalePhrase(
+              {getLocalePhrase(appState.language, Phrase.LanguageLabel)}
+              <SettingsInfo
+                content={getLocalePhrase(
                   appState.language,
-                  Phrase.SelectLanguage,
+                  configSchema.language.description,
                 )}
               />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.values(Language).map(mapLanguageToSelectItem)}
-            </SelectContent>
-          </Select>
+            </Label>
+            <p className="settings-help">
+              {getLocalePhrase(appState.language, Phrase.SettingsLanguageHelp)}
+            </p>
+          </div>
+          <div className="settings-ctl settings-ctl-select">
+            <Select value={String(config.language)} onValueChange={setLanguage}>
+              <SelectTrigger
+                id="language"
+                className="settings-select-trigger w-full"
+              >
+                <SelectValue
+                  placeholder={getLocalePhrase(
+                    appState.language,
+                    Phrase.SelectLanguage,
+                  )}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.values(Language).map(mapLanguageToSelectItem)}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         {getSwitchForm(
           'hideEmptyCategories',
@@ -140,9 +159,7 @@ const WindowsSettings = (props: IProps) => {
     );
   };
 
-  return (
-    <div className="flex flex-row flex-wrap gap-x-8">{getLangaugeSelect()}</div>
-  );
+  return <div className="settings-form-wrap">{getLangaugeSelect()}</div>;
 };
 
 export default WindowsSettings;
