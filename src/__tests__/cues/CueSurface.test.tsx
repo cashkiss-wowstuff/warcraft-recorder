@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import CueRail from 'renderer/CueRail';
 import CueTakeover from 'renderer/CueTakeover';
+import type { CueRecap } from 'main/cues/types';
 import { makeCard } from 'testFixtures/cueFixtures';
 
 const ipc = {
@@ -28,29 +29,86 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+function recapWith(overrides: Partial<CueRecap>): CueRecap {
+  return { ...makeCard().recap!, ...overrides };
+}
+
 const first = makeCard({
   id: 'death-1',
   timestamp: 5.7,
-  findingLabel: 'Missed cover',
-  primary: 'Press Shield Wall before Extinguish lands.',
-  availableDefensives: [{ id: 1001, name: 'Shield Wall', cooldownSec: 240 }],
+  finding: 'recap',
+  findingLabel: 'Death recap',
+  primary: 'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
+  recap: recapWith({
+    defensiveStates: [
+      {
+        abilityId: 1001,
+        abilityName: 'Shield Wall',
+        state: 'active',
+        certainty: 'observed',
+        basis: 'aura',
+        text: 'Shield Wall: observed active (aura).',
+      },
+    ],
+  }),
 });
 
 const second = makeCard({
   id: 'death-2',
   timestamp: 14,
-  findingLabel: 'Cooldown spent too early',
-  primary: 'Hold Shield Wall for Extinguish.',
+  finding: 'timingCue',
+  findingLabel: 'Timing cue',
+  primary:
+    'Extinguish killed you at 0:14 · 100 damage · HP 40% → 0%. Next pull: use Shield Wall about 3s later.',
   repeat: true,
-  repeatCallout: 'Same killing blow as the last pull.',
-  availableDefensives: [
-    { id: 1001, name: 'Shield Wall', cooldownSec: 240 },
-    { id: 1002, name: 'Last Stand', cooldownSec: 180 },
-  ],
+  repeatCallout: 'Same killing blow as the last pull: Extinguish at ~0:14.',
+  recap: recapWith({
+    defensiveStates: [
+      {
+        abilityId: 1001,
+        abilityName: 'Shield Wall',
+        state: 'active',
+        certainty: 'observed',
+        basis: 'aura',
+        text: 'Shield Wall: observed active (aura).',
+      },
+      {
+        abilityId: 1002,
+        abilityName: 'Last Stand',
+        state: 'ready',
+        certainty: 'estimated',
+        basis: 'observed-casts',
+        text: 'Last Stand: estimated ready (based on logged casts; pre-window history is not logged).',
+      },
+    ],
+    nextAction: {
+      kind: 'delayDefensive',
+      abilityId: 1001,
+      abilityName: 'Shield Wall',
+      shiftSec: 3,
+      shortText: 'Shield Wall +3s',
+      text: 'Shield Wall expired before Extinguish. Consider pressing Shield Wall about 3s later.',
+      evidence: {
+        abilityId: 1001,
+        abilityName: 'Shield Wall',
+        castAt: 6,
+        coverageEndAt: 14,
+        gapSec: 1.2,
+        coverageBasis: 'cast-duration',
+        earlierPullStart: 0,
+        occurrenceStartAt: 7,
+        occurrenceEndAt: 7,
+        occurrenceDamage: 100,
+        occurrenceHpBeforePct: 40,
+        samePhase: true,
+        sameSpec: true,
+      },
+    },
+  }),
 });
 
 describe('CueRail', () => {
-  it('shows the newest cue in the pinned rail with the available bucket and working Details, navigation, jump, and dismiss', async () => {
+  it('shows the newest cue in the pinned rail with observed defensive states and working Details, navigation, jump, and dismiss', async () => {
     const onJump = jest.fn();
     const onDismiss = jest.fn();
     const { container } = render(
@@ -64,14 +122,18 @@ describe('CueRail', () => {
     );
 
     expect(container.querySelector('[data-cue-rail]')).not.toBeNull();
-    expect(screen.getByText('Cooldown spent too early')).toBeInTheDocument();
+    expect(screen.getByText('Timing cue')).toBeInTheDocument();
     expect(screen.getByText('Repeat')).toBeInTheDocument();
     expect(screen.getByText("Kith'ix · 0:14")).toBeInTheDocument();
     expect(
-      screen.getByText('Hold Shield Wall for Extinguish.'),
+      screen.getByText(
+        'Extinguish killed you at 0:14 · 100 damage · HP 40% → 0%. Next pull: use Shield Wall about 3s later.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('Shield Wall')).toBeInTheDocument();
     expect(screen.getByText('Last Stand')).toBeInTheDocument();
+    expect(screen.getByText('active · observed')).toBeInTheDocument();
+    expect(screen.getByText('ready · est.')).toBeInTheDocument();
     expect(screen.getByText('2/2')).toBeInTheDocument();
 
     await waitFor(() =>
@@ -82,14 +144,19 @@ describe('CueRail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous cue' }));
     expect(screen.getByText('1/2')).toBeInTheDocument();
-    expect(screen.getByText('Missed cover')).toBeInTheDocument();
+    expect(screen.getByText('Death recap')).toBeInTheDocument();
     expect(
-      screen.getByText('Press Shield Wall before Extinguish lands.'),
+      screen.getByText(
+        'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next cue' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText('Available at death')).toBeInTheDocument();
+    expect(screen.getByText('Defensives at death')).toBeInTheDocument();
+    expect(
+      screen.getByText('Shield Wall: observed active (aura).'),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'This was not helpful' }),
     ).not.toBeInTheDocument();
@@ -141,15 +208,23 @@ describe('CueTakeover', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByText("Next pull cue · Kith'ix")).toBeInTheDocument();
     expect(
-      screen.getByText('Hold Shield Wall for Extinguish.'),
+      screen.getByText(
+        'Extinguish killed you at 0:14 · 100 damage · HP 40% → 0%. Next pull: use Shield Wall about 3s later.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(screen.getByText('Next pull · timing cue')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous cue' }));
     expect(screen.getByText('1/2')).toBeInTheDocument();
     expect(
-      screen.getByText('Press Shield Wall before Extinguish lands.'),
+      screen.getByText(
+        'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
+      ),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Next pull · timing cue'),
+    ).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(

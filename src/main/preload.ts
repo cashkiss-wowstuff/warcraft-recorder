@@ -27,14 +27,8 @@ import type {
 import type { DiscordUploadResult } from './discord/types';
 import type {
   CharacterProfile,
-  CueFeedbackResult,
   CueSelfTestResult,
-  CueSettings,
-  DamageSequenceKey,
-  FindingKey,
   LatestPullResponse,
-  PlanScope,
-  StoredPlan,
 } from './cues/types';
 import type { CopyFileToClipboardResult } from './fileClipboard';
 
@@ -81,16 +75,9 @@ export type Channels =
   | 'cueUpdated'
   | 'cueGenerated'
   | 'cues:latest'
-  | 'cues:getPlan'
-  | 'cues:savePlan'
-  | 'cues:getSettings'
-  | 'cues:setPrecedence'
-  | 'cues:setDamageSequence'
-  | 'cues:resetSettings'
   | 'cues:getProfile'
   | 'cues:saveProfile'
   | 'cues:selfTest'
-  | 'cues:feedback'
   | 'copyFileToClipboard'
   | 'writeClipboard'
   | 'getShareableLink'
@@ -384,49 +371,6 @@ contextBridge.exposeInMainWorld('electron', {
 
     runCueSelfTest(): Promise<CueSelfTestResult> {
       return ipcRenderer.invoke('cues:selfTest');
-    },
-
-    submitCueFeedback(
-      pullKey: string,
-      cardId: string,
-    ): Promise<CueFeedbackResult> {
-      return ipcRenderer.invoke('cues:feedback', pullKey, cardId);
-    },
-
-    getCuePlan(scope: PlanScope): Promise<StoredPlan> {
-      return ipcRenderer.invoke('cues:getPlan', scope);
-    },
-
-    saveCuePlan(
-      scope: PlanScope,
-      nsrtText: string,
-      priorityText: string,
-    ): Promise<{ ok: boolean; errors: string[]; plan?: StoredPlan }> {
-      return ipcRenderer.invoke('cues:savePlan', scope, nsrtText, priorityText);
-    },
-
-    getCueSettings(): Promise<{ settings: CueSettings; warning?: string }> {
-      return ipcRenderer.invoke('cues:getSettings');
-    },
-
-    setCuePrecedence(
-      precedence: FindingKey[],
-    ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }> {
-      return ipcRenderer.invoke('cues:setPrecedence', precedence);
-    },
-
-    setCueDamageSequence(
-      damageSequence: DamageSequenceKey[],
-    ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }> {
-      return ipcRenderer.invoke('cues:setDamageSequence', damageSequence);
-    },
-
-    resetCueSettings(): Promise<{
-      ok: boolean;
-      settings?: CueSettings;
-      errors?: string[];
-    }> {
-      return ipcRenderer.invoke('cues:resetSettings');
     },
 
     getCueProfile(playerGuid: string): Promise<CharacterProfile | undefined> {

@@ -1,18 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  CueStore,
-  pullKeyFor,
-  samePullIdentity,
-  scopeKey,
-} from 'main/cues/cueStore';
-import {
-  DEFAULT_DAMAGE_SEQUENCE,
-  DEFAULT_PRECEDENCE,
-  DEFAULT_SETTINGS,
-} from 'main/cues/precedence';
-import { FINDING_KEYS } from 'main/cues/types';
+import { CueStore, pullKeyFor, samePullIdentity } from 'main/cues/cueStore';
 import { VideoCategory } from 'types/VideoCategory';
 import {
   OWN,
@@ -187,37 +176,9 @@ describe('CueStore persistence and lookup', () => {
     }
   });
 
-  it('persists plans by scope, race profiles normalized, and fails closed on bad input', () => {
+  it('persists race profiles normalized and fails closed on bad input', () => {
     const { dir, store } = tempStore();
     try {
-      const scope = { playerGuid: OWN, encounterId: 3421, difficultyId: 16 };
-      expect(store.planPath(scope)).toContain(scopeKey(scope));
-      expect(store.getPlan(scope)).toBeUndefined();
-      const savedPlan = store.savePlan(
-        scope,
-        'time:2;tag:Norm;spellID:45438',
-        '900001',
-      );
-      expect(store.getPlan(scope)).toEqual(savedPlan);
-      expect(store.getPlan({ ...scope, difficultyId: 17 })).toBeUndefined();
-      expect(() =>
-        store.savePlan(
-          { playerGuid: '', encounterId: 1, difficultyId: 0 },
-          '',
-          '',
-        ),
-      ).toThrow('Invalid plan scope');
-      expect(() =>
-        store.savePlan(
-          { playerGuid: OWN, encounterId: 0, difficultyId: 0 },
-          '',
-          '',
-        ),
-      ).toThrow('Invalid plan scope');
-      expect(
-        store.getPlan({ playerGuid: OWN, encounterId: 1, difficultyId: -1 }),
-      ).toBeUndefined();
-
       expect(store.getProfile(OWN)).toBeUndefined();
       const profile = store.saveProfile(OWN, ' dark  iron-dwarf ', 'Norm');
       expect(profile).toMatchObject({
@@ -242,130 +203,33 @@ describe('CueStore persistence and lookup', () => {
     }
   });
 
-  it('records cue feedback by scope and killing blow and deduplicates entries', () => {
+  it('does not touch saved plan, settings, or feedback files', () => {
     const { dir, store } = tempStore();
     try {
-      const id = identity();
-      const entry = store.recordFeedback(
-        id,
-        1304424,
-        ' Extinguish ',
-        'missedCover',
-      );
-      expect(entry).toMatchObject({
-        playerGuid: OWN,
-        encounterId: 3421,
-        difficultyId: 16,
-        killingBlowId: 1304424,
-        killingBlowName: 'Extinguish',
-        finding: 'missedCover',
+      const plansDir = path.join(dir, 'plans');
+      fs.mkdirSync(plansDir, { recursive: true });
+      const planFile = path.join(plansDir, 'legacy-plan.json');
+      const contents = JSON.stringify({
+        version: 1,
+        scope: { playerGuid: OWN, encounterId: 3421, difficultyId: 16 },
+        nsrtText: 'time:2;tag:Norm;spellID:45438',
+        priorityText: '900001',
+        updatedAt: 123,
       });
-      expect(store.getFeedbackForScope(id)).toEqual([
-        {
-          playerGuid: OWN,
-          encounterId: 3421,
-          difficultyId: 16,
-          killingBlowId: 1304424,
-          killingBlowName: 'Extinguish',
-          finding: 'missedCover',
-        },
-      ]);
-      const duplicate = store.recordFeedback(
-        id,
-        1304424,
-        'extinguish',
-        'missedCover',
+      fs.writeFileSync(planFile, contents, 'utf8');
+      fs.writeFileSync(path.join(dir, 'settings.json'), '{not json', 'utf8');
+      fs.writeFileSync(path.join(dir, 'feedback.json'), '[]', 'utf8');
+
+      store.writePull(recordAt(10));
+      store.pruneOnStartup();
+
+      expect(fs.readFileSync(planFile, 'utf8')).toBe(contents);
+      expect(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).toBe(
+        '{not json',
       );
-      expect(duplicate.createdAt).toBe(entry.createdAt);
-      expect(store.readFeedback()).toHaveLength(1);
-
-      expect(
-        store.getFeedbackForScope(identity({ encounterId: 9999 })),
-      ).toEqual([]);
-      store.recordFeedback(id, 1304424, 'Extinguish', 'damageSequence');
-      expect(store.readFeedback()).toHaveLength(2);
-
-      fs.writeFileSync(store.feedbackPath, '{oops', 'utf8');
-      expect(store.readFeedback()).toEqual([]);
-      expect(() =>
-        store.recordFeedback(identity({ playerGuid: '' }), 0, '', 'watch'),
-      ).toThrow('Character GUID is required');
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('validates settings on read and write and resets to canonical defaults', () => {
-    const { dir, store } = tempStore();
-    try {
-      expect(store.readSettings()).toEqual({ settings: DEFAULT_SETTINGS });
-      expect(store.getSettings()).toEqual(DEFAULT_SETTINGS);
-
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(store.settingsPath, '{oops', 'utf8');
-      expect(store.readSettings()).toEqual({
-        settings: DEFAULT_SETTINGS,
-      });
-
-      fs.writeFileSync(
-        store.settingsPath,
-        JSON.stringify({
-          version: 9,
-          precedence: DEFAULT_PRECEDENCE,
-          damageSequence: DEFAULT_DAMAGE_SEQUENCE,
-        }),
-        'utf8',
+      expect(fs.readFileSync(path.join(dir, 'feedback.json'), 'utf8')).toBe(
+        '[]',
       );
-      expect(store.readSettings()).toEqual({
-        settings: DEFAULT_SETTINGS,
-        warning: 'Stored settings were invalid; defaults restored.',
-      });
-
-      const custom = {
-        precedence: [...FINDING_KEYS].reverse(),
-        damageSequence: [...DEFAULT_DAMAGE_SEQUENCE].reverse(),
-      };
-      store.saveSettings(custom);
-      expect(store.readSettings()).toEqual({ settings: custom });
-
-      // Valid version file with a malformed permutation gets field-level warning.
-      fs.writeFileSync(
-        store.settingsPath,
-        JSON.stringify({
-          version: 1,
-          precedence: ['missedCover'],
-          damageSequence: custom.damageSequence,
-          updatedAt: 0,
-        }),
-        'utf8',
-      );
-      expect(store.readSettings()).toEqual({
-        settings: {
-          precedence: DEFAULT_PRECEDENCE,
-          damageSequence: custom.damageSequence,
-        },
-        warning: 'Finding precedence was invalid; defaults restored.',
-      });
-
-      expect(() =>
-        store.saveSettings({
-          precedence: ['missedCover'],
-          damageSequence: DEFAULT_DAMAGE_SEQUENCE,
-        }),
-      ).toThrow(
-        'Finding precedence and damage-sequence order must be complete permutations',
-      );
-      expect(() =>
-        store.saveSettings({
-          precedence: DEFAULT_PRECEDENCE,
-          damageSequence: ['setupHit'],
-        }),
-      ).toThrow(
-        'Finding precedence and damage-sequence order must be complete permutations',
-      );
-      store.saveSettings(custom);
-      store.resetSettings();
-      expect(store.getSettings()).toEqual(DEFAULT_SETTINGS);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -20,7 +20,7 @@ const injectedParser: TimelineParser = async (request) => {
 };
 
 describe('cue self-test', () => {
-  it('captures a generated test log through the real path and returns the expected missed-cover cue', async () => {
+  it('captures a generated test log through the real path and returns a death recap card', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-self-test-'));
     try {
       const result = await runCueSelfTest({
@@ -33,12 +33,16 @@ describe('cue self-test', () => {
       expect(result.cards).toHaveLength(1);
       const [card] = result.cards;
       expect(card.isOwn).toBe(true);
-      expect(card.finding).toBe('missedCover');
-      expect(card.findingLabel).toBe('Missed cover');
+      expect(card.finding).toBe('recap');
+      expect(card.findingLabel).toBe('Death recap');
       expect(card.repeat).toBe(false);
-      expect(card.defaultButton?.name).toBeTruthy();
-      expect(card.backupButton?.name).toBeTruthy();
-      expect(card.primary).not.toMatch(/Plan gap/);
+      expect(card.recap?.lethal.observed).toBe(true);
+      expect(card.recap?.lethal.abilityName).toBe('Test Hit');
+      expect(card.recap?.lethal.amount).toBe(60);
+      expect(card.recap?.nextAction).toBeUndefined();
+      expect(card.finding).not.toBe('timingCue');
+      expect(card.primary).toContain('Test Hit killed you');
+      expect(card.primary).not.toMatch(/Plan gap|first pull/i);
       expect(fs.readdirSync(tmpRoot)).toHaveLength(0);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });

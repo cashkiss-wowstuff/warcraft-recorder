@@ -65,6 +65,7 @@ export function spellDamage(
   overkill = 0,
   dest = OWN,
   ms = 0,
+  base = START,
 ): string {
   const parts = new Array(36).fill('');
   parts[0] = 'SPELL_DAMAGE';
@@ -79,7 +80,7 @@ export function spellDamage(
   parts[15] = String(maxHp);
   parts[31] = String(amount);
   parts[33] = String(overkill);
-  return line(sec, parts.join(','), ms);
+  return line(sec, parts.join(','), ms, base);
 }
 
 export function auraLine(
@@ -92,6 +93,7 @@ export function auraLine(
   auraType = 'DEBUFF',
   ms = 0,
   sourceName = sourceGuid === OWN ? 'Norm' : 'Boss',
+  base = START,
 ): string {
   const parts = new Array(15).fill('');
   parts[0] = event;
@@ -102,7 +104,7 @@ export function auraLine(
   parts[9] = String(spellId);
   parts[10] = abilityName;
   parts[12] = auraType;
-  return line(sec, parts.join(','), ms);
+  return line(sec, parts.join(','), ms, base);
 }
 
 export function healLine(
@@ -116,6 +118,7 @@ export function healLine(
   hpAfter: number,
   maxHp = 100,
   ms = 0,
+  base = START,
 ): string {
   const parts = new Array(20).fill('');
   parts[0] = 'SPELL_HEAL';
@@ -129,7 +132,7 @@ export function healLine(
   parts[15] = String(maxHp);
   parts[16] = String(amount);
   parts[17] = String(overheal);
-  return line(sec, parts.join(','), ms);
+  return line(sec, parts.join(','), ms, base);
 }
 
 export function absorbLine(
@@ -185,6 +188,7 @@ export function castLine(
   abilityName: string,
   event = 'SPELL_CAST_SUCCESS',
   ms = 0,
+  base = START,
 ): string {
   const parts = new Array(12).fill('');
   parts[0] = event;
@@ -192,7 +196,7 @@ export function castLine(
   parts[2] = srcGuid === OWN ? 'Norm' : 'Boss';
   parts[9] = String(abilityId);
   parts[10] = abilityName;
-  return line(sec, parts.join(','), ms);
+  return line(sec, parts.join(','), ms, base);
 }
 
 export function diedLine(
@@ -201,13 +205,14 @@ export function diedLine(
   name: string,
   arg9 = '0',
   ms = 50,
+  base = START,
 ): string {
   const parts = new Array(11).fill('');
   parts[0] = 'UNIT_DIED';
   parts[5] = guid;
   parts[6] = name;
   parts[9] = arg9;
-  return line(sec, parts.join(','), ms);
+  return line(sec, parts.join(','), ms, base);
 }
 
 export function timelineFromLines(
@@ -294,6 +299,34 @@ export function makeRecord(
   };
 }
 
+function defaultRecap(): NonNullable<CueCard['recap']> {
+  return {
+    lethal: {
+      abilityId: SPELL_BIG_HIT,
+      abilityName: 'Big Hit',
+      timestamp: START + 5_600,
+      at: 5.6,
+      sourceName: 'Boss',
+      amount: 60,
+      overkill: 20,
+      hpBeforePct: 40,
+      hpAfterPct: 0,
+      observed: true,
+      text: 'Big Hit killed you at 0:06 · 60 damage, 20 overkill · HP 40% → 0%.',
+    },
+    leadUp: [],
+    incoming: {
+      windowSec: 6,
+      hitCount: 2,
+      totalAmount: 120,
+      abilities: ['Big Hit'],
+      text: 'Incoming in the 6s before death: 2 hits, 120 damage — Big Hit ×2.',
+    },
+    defensiveStates: [],
+    notes: [],
+  };
+}
+
 export function makeCard(overrides: Partial<CueCard> = {}): CueCard {
   const guid = overrides.guid ?? OWN;
   const timestamp = overrides.timestamp ?? 5.7;
@@ -304,20 +337,16 @@ export function makeCard(overrides: Partial<CueCard> = {}): CueCard {
     timestamp,
     guid,
     isOwn: true,
-    primary: 'If Big Hit hits again, press Ice Block for every hit.',
-    finding: 'missedCover',
-    findingLabel: 'Missed cover',
+    primary:
+      'Big Hit killed you at 0:06 · 60 damage, 20 overkill · HP 40% → 0%.',
+    finding: 'recap',
+    findingLabel: 'Death recap',
     repeat: false,
+    killingBlowId: SPELL_BIG_HIT,
+    killingBlowName: 'Big Hit',
+    recap: defaultRecap(),
     fallback: false,
     watch: false,
-    availableDefensives:
-      overrides.availableDefensives ??
-      (overrides.defaultButton
-        ? [
-            overrides.defaultButton,
-            ...(overrides.backupButton ? [overrides.backupButton] : []),
-          ]
-        : []),
     ...overrides,
   };
 }

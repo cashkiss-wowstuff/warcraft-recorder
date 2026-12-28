@@ -1,8 +1,9 @@
 /**
- * Coordinates log-first cue capture, evaluation, local plan inputs, profile
+ * Coordinates log-first cue capture, recap evaluation, character profile
  * settings, and video attachment. The service never lets a worker or file
  * failure create a confident diagnosis; unavailable evidence is stored and
- * surfaced through conservative fallback cards.
+ * surfaced through conservative fallback cards. Saved encounter plans are
+ * never read here and have no effect on cards.
  */
 
 import path from 'node:path';
@@ -14,28 +15,18 @@ import { CueStore, pullKeyFor } from './cueStore';
 import { evaluatePull, unavailableFallbackCards } from './evaluatePull';
 import { formatCueTime } from './formatCue';
 import { getPullWindow } from './logWindow';
-import { parsePlanInputs } from './planInputs';
-import { resolveSettings } from './precedence';
-import { ownKillingBlows } from './repeat';
 import { buildSurvivalKit } from './survivalKit';
 import { identityFromVideoMetadata } from './videoAttach';
 import type {
   CharacterProfile,
   CueCard,
-  CueFeedbackResult,
   CueParseRequest,
   CueParseResponse,
-  CueSettings,
-  DamageSequenceKey,
-  FindingKey,
   KnownOwnDeath,
   LatestPullResponse,
   LogStatus,
-  PlanInputs,
-  PlanScope,
   PullIdentity,
   PullRecord,
-  StoredPlan,
   Timeline,
 } from './types';
 
@@ -72,14 +63,6 @@ export type CueServiceOptions = {
 };
 
 const WORKER_TIMEOUT_MS = 30_000;
-
-function baseCharacterName(name: string | undefined): string | undefined {
-  if (!name) {
-    return undefined;
-  }
-  const dash = name.indexOf('-');
-  return dash > 0 ? name.slice(0, dash) : name;
-}
 
 function emptyTimeline(
   identity: PullIdentity,
@@ -150,7 +133,7 @@ export function parseTimelineInWorker(
       }
     });
     worker.once('error', (err: Error) => finish(err));
-    worker.once('exit', (code) => {
+    worker.once('exit', (code: number) => {
       if (code !== 0) {
         finish(new Error(`Combat log worker exited with code ${code}`));
       }
@@ -365,110 +348,32 @@ export class CueService {
     }
   }
 
-  private characterTag(identity: PullIdentity, timeline?: Timeline): string {
-    return (
-      baseCharacterName(
-        identity.characterName ?? identity.playerName ?? timeline?.ownName,
-      ) ?? ''
-    );
-  }
-
-  private planForRecord(record: PullRecord): {
-    plan: PlanInputs;
-    warnings: string[];
-  } {
-    const stored = this.store.getPlan(record.identity);
-    const parsed = parsePlanInputs(
-      stored?.nsrtText ?? '',
-      stored?.priorityText ?? '',
-      this.characterTag(record.identity, record.timeline),
-    );
-    const warnings: string[] = [];
-    if (!parsed.valid) {
-      warnings.push(...parsed.errors);
-    }
-    if (!parsed.valid) {
-      return {
-        plan: { nsrtText: '', priorityText: '', reminders: [], priority: [] },
-        warnings,
-      };
-    }
-    return {
-      plan: {
-        nsrtText: parsed.nsrtText,
-        priorityText: parsed.priorityText,
-        reminders: parsed.reminders,
-        priority: parsed.priority,
-      },
-      warnings,
-    };
-  }
-
-  getCardsForRecord(record: PullRecord): {
-    cards: CueCard[];
-    warnings: string[];
-  } {
+  getCardsForRecord(record: PullRecord): CueCard[] {
     if (record.logStatus === 'unavailable') {
-      return {
-        cards: unavailableFallbackCards(record.knownOwnDeaths),
-        warnings: [],
-      };
+      return unavailableFallbackCards(record.knownOwnDeaths);
     }
 
-    const warnings: string[] = [];
-    const settingsResult = this.store.readSettings();
-    if (settingsResult.warning) {
-      warnings.push(settingsResult.warning);
-    }
     const profile = this.store.getProfile(record.identity.playerGuid);
     const kit = buildSurvivalKit({
       timeline: record.timeline,
       race: profile?.race,
     });
-    const planResult = this.planForRecord(record);
-    warnings.push(...planResult.warnings);
-    const previous = this.store.findPreviousPull(record.identity);
-    const previousContext = previous?.timeline
-      ? { ownKillingBlows: ownKillingBlows(previous.timeline) }
-      : undefined;
-
-    const cards = evaluatePull({
+    const previousPulls = this.store
+      .readAllPulls()
+      .filter(
+        (pull) =>
+          pull.pullKey !== record.pullKey &&
+          pull.identity.playerGuid === record.identity.playerGuid &&
+          pull.identity.encounterId === record.identity.encounterId &&
+          pull.identity.difficultyId === record.identity.difficultyId &&
+          pull.identity.start < record.identity.start,
+      )
+      .sort((a, b) => b.identity.start - a.identity.start);
+    return evaluatePull({
       timeline: record.timeline,
       kit,
-      plan: planResult.plan,
-      settings: settingsResult.settings,
-      previous: previousContext,
-      rejectedPatterns: this.store.getFeedbackForScope(record.identity),
+      previousPulls,
     });
-    return { cards, warnings };
-  }
-
-  /** Remember a cue pattern the player says was way off, then re-evaluate. */
-  recordCueFeedback(pullKey: string, cardId: string): CueFeedbackResult {
-    const record = this.store.readPull(pullKey);
-    if (!record) {
-      return { ok: false, error: 'Pull record not found.' };
-    }
-    const cards = this.getCardsForRecord(record).cards;
-    const card = cards.find((item) => item.id === cardId);
-    if (!card) {
-      return { ok: false, error: 'Cue card not found.' };
-    }
-    try {
-      this.store.recordFeedback(
-        record.identity,
-        card.killingBlowId ?? 0,
-        card.killingBlowName ?? '',
-        card.finding,
-      );
-      this.notifyChanged();
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
   }
 
   async getLatestPull(): Promise<LatestPullResponse> {
@@ -476,115 +381,10 @@ export class CueService {
     if (!record) {
       return { cards: [] };
     }
-    const derived = this.getCardsForRecord(record);
     return {
       record,
-      cards: derived.cards,
+      cards: this.getCardsForRecord(record),
       videoName: record.videoName,
-      warning:
-        derived.warnings.length > 0 ? derived.warnings.join(' ') : undefined,
-    };
-  }
-
-  getPlan(scope: PlanScope): StoredPlan {
-    const stored = this.store.getPlan(scope);
-    if (stored) {
-      return stored;
-    }
-    return {
-      ...scope,
-      version: 1,
-      nsrtText: '',
-      priorityText: '',
-      updatedAt: 0,
-    };
-  }
-
-  savePlan(
-    scope: PlanScope,
-    nsrtText: string,
-    priorityText: string,
-  ): { ok: boolean; errors: string[]; plan?: StoredPlan } {
-    const parsed = parsePlanInputs(
-      String(nsrtText ?? ''),
-      String(priorityText ?? ''),
-    );
-    if (!parsed.valid) {
-      return { ok: false, errors: parsed.errors };
-    }
-    const plan = this.store.savePlan(
-      scope,
-      parsed.nsrtText,
-      parsed.priorityText,
-    );
-    this.notifyChanged();
-    return { ok: true, errors: [], plan };
-  }
-
-  getSettings(): { settings: CueSettings; warning?: string } {
-    return this.store.readSettings();
-  }
-
-  setPrecedence(precedence: FindingKey[]): {
-    ok: boolean;
-    settings?: CueSettings;
-    errors?: string[];
-  } {
-    const current = this.store.readSettings().settings;
-    try {
-      const saved = this.store.saveSettings({
-        precedence,
-        damageSequence: current.damageSequence,
-      });
-      this.notifyChanged();
-      return {
-        ok: true,
-        settings: {
-          precedence: saved.precedence,
-          damageSequence: saved.damageSequence,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errors: [err instanceof Error ? err.message : String(err)],
-      };
-    }
-  }
-
-  setDamageSequence(damageSequence: DamageSequenceKey[]): {
-    ok: boolean;
-    settings?: CueSettings;
-    errors?: string[];
-  } {
-    const current = this.store.readSettings().settings;
-    try {
-      const saved = this.store.saveSettings({
-        precedence: current.precedence,
-        damageSequence,
-      });
-      this.notifyChanged();
-      return {
-        ok: true,
-        settings: {
-          precedence: saved.precedence,
-          damageSequence: saved.damageSequence,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errors: [err instanceof Error ? err.message : String(err)],
-      };
-    }
-  }
-
-  resetSettings(): CueSettings {
-    const saved = this.store.resetSettings();
-    this.notifyChanged();
-    return {
-      precedence: saved.precedence,
-      damageSequence: saved.damageSequence,
     };
   }
 
@@ -624,7 +424,7 @@ export class CueService {
 
   private notifyGenerated(record: PullRecord): void {
     try {
-      const { cards } = this.getCardsForRecord(record);
+      const cards = this.getCardsForRecord(record);
       if (cards.length > 0) {
         this.pushFn?.('cueGenerated', { pullKey: record.pullKey });
       }
@@ -638,11 +438,6 @@ export function createDefaultCueService(
   options: CueServiceOptions,
 ): CueService {
   return new CueService(options);
-}
-
-/** Parse settings defensively for tests/UI callers without touching the store. */
-export function resolveStoredSettings(settings: CueSettings): CueSettings {
-  return resolveSettings(settings).settings;
 }
 
 let activeCueService: CueService | undefined;

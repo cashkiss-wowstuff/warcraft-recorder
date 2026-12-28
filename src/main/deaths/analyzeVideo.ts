@@ -33,7 +33,7 @@ export async function analyzeVideoForPull(
   const record = cueService?.findRecordForVideo(video);
   if (cueService && record) {
     const derived = cueService.getCardsForRecord(record);
-    return buildAnnotationsFromRecord(record, derived.cards);
+    return buildAnnotationsFromRecord(record, derived);
   }
 
   const cached = readDeathCache(video);

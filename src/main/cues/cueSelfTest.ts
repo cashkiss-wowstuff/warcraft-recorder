@@ -170,10 +170,16 @@ export async function runCueSelfTest(
 
     const latest = await service.getLatestPull();
     const card = latest.cards[0];
-    if (latest.cards.length !== 1 || card.finding !== 'missedCover') {
+    if (
+      latest.cards.length !== 1 ||
+      card.finding !== 'recap' ||
+      !card.recap ||
+      card.recap.lethal.observed !== true ||
+      card.recap.nextAction
+    ) {
       return {
         ok: false,
-        message: `Test log was captured but the expected missed-cover cue was not produced (got ${
+        message: `Test log was captured but the expected death-recap card was not produced (got ${
           card ? card.finding : 'no cards'
         }).`,
         cards: latest.cards,
@@ -183,7 +189,7 @@ export async function runCueSelfTest(
     return {
       ok: true,
       message:
-        'Test log captured. Passed: expected missed-cover cue and button recommendation produced.',
+        'Test log captured. Passed: death recap card produced from the recorded lethal hit.',
       cards: latest.cards,
     };
   } catch (err) {

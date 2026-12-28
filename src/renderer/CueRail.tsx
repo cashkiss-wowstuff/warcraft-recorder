@@ -81,7 +81,7 @@ const CueRail = ({
             {card.primary}
           </span>
           <CueDefensiveBucket
-            abilities={card.availableDefensives ?? []}
+            states={card.recap?.defensiveStates ?? []}
             spellInfos={spellInfos}
             variant="rail"
           />

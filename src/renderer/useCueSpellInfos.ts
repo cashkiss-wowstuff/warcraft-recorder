@@ -10,13 +10,15 @@ export default function useCueSpellInfos(
 ): Record<string, SpellInfo> {
   const key = [
     ...new Set(
-      (cards ?? []).flatMap((card) =>
-        (card.availableDefensives ?? [])
-          .map((ability) => ability.id)
-          .filter((id) => id > 0),
-      ),
+      (cards ?? []).flatMap((card) => [
+        ...(card.recap?.defensiveStates ?? []).map((state) => state.abilityId),
+        ...(card.recap?.nextAction ? [card.recap.nextAction.abilityId] : []),
+      ]),
     ),
-  ].join(',');
+  ]
+    .filter((id) => id > 0)
+    .sort((a, b) => a - b)
+    .join(',');
   const [result, setResult] = useState<{
     key: string;
     spells: Record<string, SpellInfo>;

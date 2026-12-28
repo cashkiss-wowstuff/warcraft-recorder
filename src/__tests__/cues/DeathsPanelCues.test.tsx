@@ -250,8 +250,7 @@ describe('DeathsPanel shared cue cards', () => {
       findingLabel: 'Watch for',
       fallback: true,
       watch: true,
-      defaultButton: undefined,
-      backupButton: undefined,
+      recap: undefined,
     });
     ipc.getDeaths.mockResolvedValue(
       makeAnnotations({

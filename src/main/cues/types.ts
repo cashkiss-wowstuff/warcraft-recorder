@@ -5,25 +5,6 @@
 
 import type { VideoCategory } from '../../types/VideoCategory';
 
-export const FINDING_KEYS = [
-  'missedCover',
-  'cooldownSpentTooEarly',
-  'insufficientCover',
-  'repeatTiming',
-  'damageSequence',
-] as const;
-
-export type FindingKey = (typeof FINDING_KEYS)[number];
-
-export const DAMAGE_SEQUENCE_KEYS = [
-  'setupHit',
-  'lowHp',
-  'debuff',
-  'castLock',
-] as const;
-
-export type DamageSequenceKey = (typeof DAMAGE_SEQUENCE_KEYS)[number];
-
 export type SurvivalSource =
   | 'spec'
   | 'racial'
@@ -216,31 +197,10 @@ export type Timeline = {
   error?: string;
 };
 
-export type PlanReminder = {
-  timeSec: number;
-  phase?: number;
-  tag: string;
-  spellId?: number;
-  raw: string;
-};
+/** How a fact on the recap was obtained from the log or its catalog. */
+export type CueCertainty = 'observed' | 'estimated' | 'unknown';
 
-export type PriorityEntry = {
-  raw: string;
-  kind: 'id' | 'name';
-  value: string | number;
-};
-
-export type PlanInputs = {
-  nsrtText: string;
-  priorityText: string;
-  reminders: PlanReminder[];
-  priority: PriorityEntry[];
-};
-
-export type CueSettings = {
-  precedence: FindingKey[];
-  damageSequence: DamageSequenceKey[];
-};
+export type CueCardFinding = 'recap' | 'timingCue' | 'watch';
 
 export type CueSelfTestResult = {
   ok: boolean;
@@ -248,10 +208,104 @@ export type CueSelfTestResult = {
   cards: CueCard[];
 };
 
-export type CueButton = {
-  id: number;
-  name: string;
-  cooldownSec: number;
+export type CueRecapLethal = {
+  abilityId?: number;
+  abilityName: string;
+  timestamp: number;
+  at: number;
+  sourceName?: string;
+  amount?: number;
+  overkill?: number;
+  hpBefore?: number;
+  hpAfter?: number;
+  maxHp?: number;
+  hpBeforePct?: number;
+  hpAfterPct?: number;
+  /** False when the death had no matched damaging hit. */
+  observed: boolean;
+  text: string;
+};
+
+export type CueRecapLeadUpKind =
+  | 'damage'
+  | 'heal'
+  | 'defensive-cast'
+  | 'defensive-aura'
+  | 'debuff';
+
+export type CueRecapLeadUp = {
+  kind: CueRecapLeadUpKind;
+  at: number;
+  beforeLethalSec: number;
+  abilityId?: number;
+  abilityName: string;
+  sourceName?: string;
+  amount?: number;
+  hpBeforePct?: number;
+  hpAfterPct?: number;
+  certainty: CueCertainty;
+  text: string;
+};
+
+export type CueRecapIncoming = {
+  windowSec: number;
+  hitCount: number;
+  totalAmount: number;
+  abilities: string[];
+  text: string;
+};
+
+export type CueDefensiveState = {
+  abilityId: number;
+  abilityName: string;
+  state: 'active' | 'ready' | 'cooldown' | 'unknown';
+  certainty: CueCertainty;
+  basis: 'aura' | 'cast' | 'observed-casts' | 'none';
+  remainingSec?: number;
+  text: string;
+};
+
+export type CueTimingEvidence = {
+  abilityId: number;
+  abilityName: string;
+  /** Current pull: observed cast and the end of its observed/estimated coverage. */
+  castAt: number;
+  coverageEndAt: number;
+  gapSec: number;
+  coverageBasis: 'aura-removed' | 'cast-duration';
+  /** Earlier retained pull that shows the same defensive covering the same hit. */
+  earlierPullKey?: string;
+  earlierPullStart: number;
+  occurrenceStartAt: number;
+  occurrenceEndAt: number;
+  occurrenceDamage: number;
+  occurrenceHpBeforePct?: number;
+  samePhase: boolean;
+  sameSpec: boolean;
+};
+
+export type CueNextAction = {
+  kind: 'delayDefensive';
+  abilityId: number;
+  abilityName: string;
+  shiftSec: number;
+  /** Short suggestion used in the card summary. */
+  shortText: string;
+  /** Full suggestion shown under the recap facts. */
+  text: string;
+  evidence: CueTimingEvidence;
+};
+
+export type CueRecap = {
+  lethal: CueRecapLethal;
+  /** Chronological observed lead-up facts, at most a few. */
+  leadUp: CueRecapLeadUp[];
+  incoming: CueRecapIncoming;
+  /** Personal defensive states with explicit certainty; all kit abilities. */
+  defensiveStates: CueDefensiveState[];
+  /** Missing catalog/history notes; never a substitute recommendation. */
+  notes: string[];
+  nextAction?: CueNextAction;
 };
 
 export type CueCard = {
@@ -261,44 +315,18 @@ export type CueCard = {
   timestamp: number;
   guid: string;
   isOwn: true;
+  /** One-line recap summary, with the timing suggestion when one is supported. */
   primary: string;
-  finding: FindingKey | 'watch';
+  finding: CueCardFinding;
   findingLabel: string;
   repeat: boolean;
   repeatCallout?: string;
-  planGap?: string;
   killingBlowId?: number;
   killingBlowName?: string;
-  /** Every validated personal defensive that was ready at the death. */
-  availableDefensives: CueButton[];
-  defaultButton?: CueButton;
-  backupButton?: CueButton;
+  /** Absent on watch cards built when the combat log is unavailable. */
+  recap?: CueRecap;
   fallback: boolean;
   watch: boolean;
-};
-
-export type CueFeedbackPattern = {
-  playerGuid: string;
-  encounterId: number;
-  difficultyId: number;
-  killingBlowId: number;
-  killingBlowName: string;
-  finding: FindingKey | 'watch';
-};
-
-export type CueFeedbackEntry = CueFeedbackPattern & {
-  createdAt: number;
-};
-
-export type CueFeedbackFile = {
-  version: 1;
-  entries: CueFeedbackEntry[];
-  updatedAt: number;
-};
-
-export type CueFeedbackResult = {
-  ok: boolean;
-  error?: string;
 };
 
 export type LogStatus = 'complete' | 'unavailable';
@@ -341,29 +369,11 @@ export type LatestPullResponse = {
   warning?: string;
 };
 
-export type PlanScope = {
-  playerGuid: string;
-  encounterId: number;
-  difficultyId: number;
-};
-
-export type StoredPlan = PlanScope & {
-  version: 1;
-  nsrtText: string;
-  priorityText: string;
-  updatedAt: number;
-};
-
 export type CharacterProfile = {
   version: 1;
   playerGuid: string;
   characterName?: string;
   race: string;
-  updatedAt: number;
-};
-
-export type CueStoreSettingsFile = CueSettings & {
-  version: 1;
   updatedAt: number;
 };
 

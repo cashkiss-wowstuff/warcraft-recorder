@@ -1,546 +1,756 @@
 import { evaluatePull, unavailableFallbackCards } from 'main/cues/evaluatePull';
-import { makeCatalogAbility } from 'main/cues/kitCatalog';
-import { parsePlanInputs, parsePriorityInput } from 'main/cues/planInputs';
 import { buildSurvivalKit } from 'main/cues/survivalKit';
-import { ownKillingBlows } from 'main/cues/repeat';
+import { timelineFromLines } from 'testFixtures/cueFixtures';
 import {
-  FINDING_KEYS,
-  type DeathEvent,
-  type PlanInputs,
-  type SurvivalKit,
-  type Timeline,
-} from 'main/cues/types';
-import {
+  ALLY,
   BOSS,
   OWN,
+  SPELL_BARRIER,
   SPELL_BIG_HIT,
   SPELL_ICE_BLOCK,
+  SPELL_OTHER_HIT,
   START,
+  auraLine,
   castLine,
   diedLine,
-  makeManualDeath,
-  makeTimeline,
-  manualCast,
-  manualHit,
-  parseLogTimestamp,
+  healLine,
+  identity,
+  makeRecord,
   spellDamage,
-  syntheticTimeline,
-  timelineFromLines,
 } from 'testFixtures/cueFixtures';
+import type {
+  CueCard,
+  CueDefensiveState,
+  PullIdentity,
+  PullRecord,
+  Timeline,
+} from 'main/cues/types';
 
-const EMPTY_COMPLETE_KIT: SurvivalKit = {
-  specId: 62,
-  race: 'Dwarf',
-  complete: true,
-  abilities: [],
-};
+const EARLIER_START = START - 5 * 60_000;
+const OTHER_BOSS = 'Creature-1-88888888';
 
-function planFrom(nsrtText: string, priorityText: string): PlanInputs {
-  const parsed = parsePlanInputs(nsrtText, priorityText, 'Norm');
-  return {
-    nsrtText: parsed.nsrtText,
-    priorityText: parsed.priorityText,
-    reminders: parsed.reminders,
-    priority: parsed.priority,
-  };
+function stateFor(card: CueCard, abilityName: string): CueDefensiveState {
+  const state = card.recap?.defensiveStates.find(
+    (entry) => entry.abilityName === abilityName,
+  );
+  if (!state) {
+    throw new Error(`missing defensive state for ${abilityName}`);
+  }
+  return state;
 }
 
-function deathAt(sec: number, overrides: Partial<DeathEvent> = {}): DeathEvent {
-  const ts = START + Math.round(sec * 1000);
-  const base = makeManualDeath({ ts, at: sec });
-  return {
-    ...base,
-    ts,
-    at: sec,
-    ...overrides,
-    killingBlow: {
-      ...base.killingBlow!,
-      ts,
-      at: sec,
-    },
-    ...(overrides.killingBlow ? { killingBlow: overrides.killingBlow } : {}),
-  };
-}
-
-function timelineWithDeath(
-  death: DeathEvent,
-  overrides: Partial<Timeline> = {},
+function currentTimeline(
+  lines: string[],
+  idOverrides: Partial<PullIdentity> = {},
 ): Timeline {
-  return makeTimeline({
-    deaths: [death],
-    damage: [
-      manualHit({
-        ts: death.killingBlow!.ts,
-        at: death.killingBlow!.at,
-        amount: death.killingBlow!.amount,
-        overkill: death.killingBlow!.overkill,
-        hpAfter: death.killingBlow!.hpAfter,
-        hpBefore: death.hpBefore,
-        maxHp: death.killingBlow!.maxHp,
-      }),
-    ],
-    ...overrides,
+  const id = identity({ start: START, ...idOverrides });
+  return timelineFromLines(lines, {
+    id,
+    specId: id.specId,
+    startMs: START - 10_000,
+    endMs: START + 60_000,
   });
 }
 
-describe('evaluatePull confident findings', () => {
-  it('returns no cards for a pull without an own death', () => {
-    const timeline = makeTimeline();
+function currentLines(options: { castAt?: number } = {}): string[] {
+  const castAt = options.castAt ?? 8;
+  return [
+    castLine(castAt, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+    spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
+    castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+    spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+    diedLine(17.2, OWN, 'Norm', '0', 50),
+  ];
+}
+
+function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
+  const lines = [
+    castLine(
+      5,
+      OWN,
+      SPELL_ICE_BLOCK,
+      'Ice Block',
+      'SPELL_CAST_SUCCESS',
+      0,
+      EARLIER_START,
+    ),
+    auraLine(
+      5,
+      'SPELL_AURA_APPLIED',
+      OWN,
+      SPELL_ICE_BLOCK,
+      'Ice Block',
+      OWN,
+      'BUFF',
+      0,
+      'Norm',
+      EARLIER_START,
+    ),
+  ];
+  if (overrides.blockRemovedAt !== undefined) {
+    lines.push(
+      auraLine(
+        overrides.blockRemovedAt,
+        'SPELL_AURA_REMOVED',
+        OWN,
+        SPELL_ICE_BLOCK,
+        'Ice Block',
+        OWN,
+        'BUFF',
+        0,
+        'Norm',
+        EARLIER_START,
+      ),
+    );
+  }
+  lines.push(
+    spellDamage(
+      7,
+      BOSS,
+      SPELL_OTHER_HIT,
+      'Melee',
+      20,
+      80,
+      100,
+      0,
+      OWN,
+      0,
+      EARLIER_START,
+    ),
+    castLine(
+      9.8,
+      BOSS,
+      SPELL_BIG_HIT,
+      'Big Hit',
+      'SPELL_CAST_SUCCESS',
+      0,
+      EARLIER_START,
+    ),
+    spellDamage(
+      10.1,
+      BOSS,
+      SPELL_BIG_HIT,
+      'Big Hit',
+      60,
+      20,
+      100,
+      0,
+      OWN,
+      0,
+      EARLIER_START,
+    ),
+  );
+  return lines;
+}
+
+function makeEarlierRecord(
+  lines: string[] = earlierLines(),
+  identityOverrides: Partial<PullIdentity> = {},
+  recordOverrides: Partial<PullRecord> = {},
+): PullRecord {
+  const id = identity({ start: EARLIER_START, ...identityOverrides });
+  const timeline = timelineFromLines(lines, {
+    id,
+    specId: id.specId,
+    startMs: id.start - 10_000,
+    endMs: id.start + 60_000,
+  });
+  return makeRecord(timeline, { identity: id, ...recordOverrides });
+}
+
+function evaluateCurrent(
+  lines: string[] = currentLines(),
+  options: {
+    race?: string;
+    previousPulls?: PullRecord[];
+    idOverrides?: Partial<PullIdentity>;
+  } = {},
+): { timeline: Timeline; cards: CueCard[] } {
+  const timeline = currentTimeline(lines, options.idOverrides);
+  const kit = buildSurvivalKit({
+    timeline,
+    race: options.race === undefined ? 'Dwarf' : options.race,
+  });
+  return {
+    timeline,
+    cards: evaluatePull({
+      timeline,
+      kit,
+      previousPulls: options.previousPulls ?? [],
+    }),
+  };
+}
+
+describe('evaluatePull death recap', () => {
+  it('always produces a first-pull recap with chronological observations and observed/estimated/unknown defensive states', () => {
+    const lines = [
+      castLine(8, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+      castLine(13.5, OWN, SPELL_BARRIER, 'Prismatic Barrier'),
+      auraLine(
+        13.5,
+        'SPELL_AURA_APPLIED',
+        OWN,
+        SPELL_BARRIER,
+        'Prismatic Barrier',
+        OWN,
+        'BUFF',
+      ),
+      castLine(12.8, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+      spellDamage(13, BOSS, SPELL_BIG_HIT, 'Big Hit', 30, 70, 100),
+      healLine(15.5, ALLY, OWN, 8001, 'Flash Heal', 20, 0, 90, 100),
+      spellDamage(16, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 50, 100),
+      castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+      spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 10),
+      diedLine(17.2, OWN, 'Norm', '0', 50),
+    ];
+
+    const { cards } = evaluateCurrent(lines);
+    expect(cards).toHaveLength(1);
+    const card = cards[0];
+    const recap = card.recap!;
+    expect(card.finding).toBe('recap');
+    expect(card.findingLabel).toBe('Death recap');
+    expect(card.primary).toBe(recap.lethal.text);
+    expect(recap.nextAction).toBeUndefined();
+    expect(card.primary).toContain('Big Hit killed you at 0:17');
+    expect(card.primary).toContain('60 damage, 10 overkill');
+    expect(card.primary).toContain('HP 50% → 0%');
+
+    expect(recap.lethal).toMatchObject({
+      abilityId: SPELL_BIG_HIT,
+      abilityName: 'Big Hit',
+      sourceName: 'Boss',
+      amount: 60,
+      overkill: 10,
+      hpBeforePct: 50,
+      hpAfterPct: 0,
+      observed: true,
+    });
+
+    // Chronological lead-up, never including the lethal tick itself.
+    expect(recap.leadUp.map((item) => item.at)).toEqual([8, 13.5, 15.5, 16]);
+    expect(recap.leadUp.map((item) => item.kind)).toEqual([
+      'defensive-cast',
+      'defensive-cast',
+      'heal',
+      'damage',
+    ]);
+    expect(recap.leadUp.map((item) => item.text)).toEqual([
+      'Pressed Ice Block.',
+      'Pressed Prismatic Barrier.',
+      'Flash Heal healed 20 (HP 90%).',
+      'Shadow Bolt hit for 40 (HP 90% → 50%).',
+    ]);
+    // The applied aura that belongs to the cast is one observed action.
+    expect(
+      recap.leadUp.filter(
+        (item) =>
+          item.kind === 'defensive-aura' && item.abilityId === SPELL_BARRIER,
+      ),
+    ).toHaveLength(0);
+
+    expect(recap.incoming.hitCount).toBe(3);
+    expect(recap.incoming.totalAmount).toBe(130);
+    expect(recap.incoming.abilities).toEqual(['Big Hit', 'Shadow Bolt']);
+    expect(recap.incoming.text).toBe(
+      'Incoming in the 6s before death: 3 hits, 130 damage — Big Hit ×2, Shadow Bolt.',
+    );
+
+    const iceBlock = stateFor(card, 'Ice Block');
+    expect(iceBlock).toMatchObject({
+      state: 'cooldown',
+      certainty: 'estimated',
+      basis: 'observed-casts',
+      remainingSec: 231,
+    });
+    expect(iceBlock.text).toContain('estimated cooldown (~231s left)');
+
+    const barrier = stateFor(card, 'Prismatic Barrier');
+    expect(barrier).toMatchObject({
+      state: 'active',
+      certainty: 'observed',
+      basis: 'aura',
+    });
+    expect(barrier.text).toBe('Prismatic Barrier: observed active (aura).');
+
+    for (const name of [
+      'Alter Time',
+      'Mirror Image',
+      'Stoneform',
+      'Healthstone',
+    ]) {
+      const state = stateFor(card, name);
+      expect(state.state).toBe('unknown');
+      expect(state.certainty).toBe('unknown');
+      expect(state.basis).toBe('none');
+      expect(state.text).toContain('no cast or aura logged in the window');
+    }
+    expect(recap.notes).toEqual([]);
+  });
+
+  it('summarizes stacked damage from multiple sources without inventing causality', () => {
+    const lines = [
+      castLine(9.8, BOSS, 900003, 'Crushing Blow'),
+      spellDamage(10, BOSS, 900003, 'Crushing Blow', 40, 60, 100),
+      spellDamage(
+        10,
+        OTHER_BOSS,
+        900004,
+        'Raid Pulse',
+        15,
+        45,
+        100,
+        0,
+        OWN,
+        100,
+      ),
+      spellDamage(10.5, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 15),
+      diedLine(10.5, OWN, 'Norm', '0', 60),
+    ];
+    const { cards } = evaluateCurrent(lines);
+    expect(cards).toHaveLength(1);
+    const card = cards[0];
+    const recap = card.recap!;
+    expect(card.finding).toBe('recap');
+    expect(recap.nextAction).toBeUndefined();
+    expect(recap.incoming.hitCount).toBe(3);
+    expect(recap.incoming.totalAmount).toBe(115);
+    expect(recap.incoming.abilities).toEqual([
+      'Big Hit',
+      'Crushing Blow',
+      'Raid Pulse',
+    ]);
+    expect(recap.incoming.text).toBe(
+      'Incoming in the 6s before death: 3 hits, 115 damage — Big Hit, Crushing Blow, Raid Pulse.',
+    );
+    expect(recap.leadUp.map((item) => item.text)).toEqual([
+      'Crushing Blow hit for 40 (HP 60%).',
+      'Raid Pulse hit for 15 (HP 60% → 45%).',
+    ]);
+    // The card reports observations only; it never claims survival or cause.
+    const text = JSON.stringify(card);
+    expect(text).not.toMatch(
+      /would have|survived|prevented|guaranteed|caused by|led to/i,
+    );
+  });
+
+  it('treats an estimated active cast as estimated when no ending aura was logged', () => {
+    const lines = [
+      castLine(16, OWN, SPELL_BARRIER, 'Prismatic Barrier'),
+      spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
+      spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+      diedLine(17.2, OWN, 'Norm', '0', 50),
+    ];
+    const { cards } = evaluateCurrent(lines);
+    const state = stateFor(cards[0], 'Prismatic Barrier');
+    expect(state).toMatchObject({
+      state: 'active',
+      certainty: 'estimated',
+      basis: 'cast',
+    });
+    expect(state.text).toBe(
+      'Prismatic Barrier: estimated active (logged cast 1.2s ago; no ending aura event).',
+    );
+  });
+
+  it('never treats full starting charges or missing log history as known readiness', () => {
+    const timeline = timelineFromLines(
+      [
+        spellDamage(4, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 40, 100),
+        spellDamage(4.6, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 20),
+        diedLine(4.6, OWN, 'Norm', '0', 50),
+      ],
+      { id: identity({ specId: 63 }), specId: 63 },
+    );
+    const kit = buildSurvivalKit({ timeline, race: 'Human' });
+    expect(kit.complete).toBe(true);
+    expect(
+      kit.abilities.find((ability) => ability.id === 235313),
+    ).toMatchObject({ name: 'Blazing Barrier', charges: 2 });
+
+    const [card] = evaluatePull({ timeline, kit });
+    const blazingBarrier = stateFor(card, 'Blazing Barrier');
+    expect(blazingBarrier.state).toBe('unknown');
+    expect(blazingBarrier.certainty).toBe('unknown');
+    expect(blazingBarrier.basis).toBe('none');
+    for (const state of card.recap!.defensiveStates) {
+      expect(['ready', 'active', 'cooldown']).not.toContain(state.state);
+    }
+  });
+
+  it('keeps an aura-ended-without-cast defensive unknown and notes an incomplete kit', () => {
+    const lines = [
+      auraLine(
+        1,
+        'SPELL_AURA_APPLIED',
+        OWN,
+        SPELL_ICE_BLOCK,
+        'Ice Block',
+        OWN,
+        'BUFF',
+      ),
+      auraLine(
+        3,
+        'SPELL_AURA_REMOVED',
+        OWN,
+        SPELL_ICE_BLOCK,
+        'Ice Block',
+        OWN,
+        'BUFF',
+      ),
+      spellDamage(5, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100),
+      diedLine(5, OWN, 'Norm', '0', 50),
+    ];
+    const timeline = currentTimeline(lines);
+    // No race profile supplied: the kit is incomplete, but the recap still works.
+    const kit = buildSurvivalKit({ timeline });
+    expect(kit.complete).toBe(false);
+    const [card] = evaluatePull({ timeline, kit });
+    expect(card.finding).toBe('recap');
+    const iceBlock = stateFor(card, 'Ice Block');
+    expect(iceBlock).toMatchObject({
+      state: 'unknown',
+      certainty: 'unknown',
+      basis: 'none',
+    });
+    expect(iceBlock.text).toContain(
+      'aura ended, but its cast is not in the log window',
+    );
+    expect(card.recap!.notes).toContain(
+      'Defensive list incomplete: character race is not set.',
+    );
+    expect(
+      card.recap!.defensiveStates.some((s) => s.abilityName === 'Stoneform'),
+    ).toBe(false);
+  });
+
+  it('returns no cards when the pull has no own death', () => {
+    const timeline = timelineFromLines([], {
+      id: identity(),
+      specId: 62,
+    });
+    const kit = buildSurvivalKit({ timeline, race: 'Dwarf' });
+    expect(evaluatePull({ timeline, kit })).toEqual([]);
+  });
+});
+
+describe('evaluatePull optional timing cue', () => {
+  it('suggests one concrete later press when the same defensive expired before the lethal hit and an earlier comparable pull covered it', () => {
+    const earlier = makeEarlierRecord();
+    const { cards, timeline } = evaluateCurrent(currentLines(), {
+      previousPulls: [earlier],
+    });
+    expect(cards).toHaveLength(1);
+    const card = cards[0];
+    const action = card.recap!.nextAction!;
+    expect(card.finding).toBe('timingCue');
+    expect(card.findingLabel).toBe('Timing cue');
+    expect(card.recap!.lethal.abilityName).toBe('Big Hit');
+    expect(action).toMatchObject({
+      kind: 'delayDefensive',
+      abilityId: SPELL_ICE_BLOCK,
+      abilityName: 'Ice Block',
+      shiftSec: 2,
+      shortText: 'Ice Block +2s',
+    });
+    expect(action.text).toBe(
+      'Ice Block expired (cast duration; no ending aura logged) at ~0:16, 1.2s before Big Hit (0:17) at HP 60%. ' +
+        'An earlier pull at ~0:10 covered the same mechanic with Ice Block active (60 damage at HP 80%). ' +
+        'Consider pressing Ice Block about 2s later (around 0:10).',
+    );
+    expect(action.evidence).toEqual({
+      abilityId: SPELL_ICE_BLOCK,
+      abilityName: 'Ice Block',
+      castAt: 8,
+      coverageEndAt: 16,
+      gapSec: 1.2,
+      coverageBasis: 'cast-duration',
+      earlierPullKey: earlier.pullKey,
+      earlierPullStart: EARLIER_START,
+      occurrenceStartAt: 10.1,
+      occurrenceEndAt: 10.1,
+      occurrenceDamage: 60,
+      occurrenceHpBeforePct: 80,
+      samePhase: true,
+      sameSpec: true,
+    });
+    expect(card.primary).toBe(
+      `${card.recap!.lethal.text} Next pull: use Ice Block about 2s later.`,
+    );
+    expect(JSON.stringify({ primary: card.primary, action })).not.toMatch(
+      /would have|survived|prevented|guaranteed/i,
+    );
+    // The recap remains alongside the action, not replaced by it.
+    const iceBlock = stateFor(card, 'Ice Block');
+    expect(iceBlock.state).toBe('cooldown');
+    expect(stateFor(card, 'Stoneform').state).toBe('unknown');
+    // The current pull is not compared with itself.
     expect(
       evaluatePull({
         timeline,
         kit: buildSurvivalKit({ timeline, race: 'Dwarf' }),
-      }),
-    ).toEqual([]);
+        previousPulls: [makeRecord(timeline)],
+      })[0].recap!.nextAction,
+    ).toBeUndefined();
   });
 
-  it('emits one missed-cover card with default/backup names and no invented percentages', () => {
-    const timeline = syntheticTimeline();
-    const kit = buildSurvivalKit({ timeline, race: 'Dwarf' });
-    const cards = evaluatePull({ timeline, kit });
-    expect(cards).toHaveLength(1);
-    const card = cards[0];
-    expect(card.finding).toBe('missedCover');
-    expect(card.findingLabel).toBe('Missed cover');
-    expect(card.primary).toContain('If Big Hit hits again, press ');
-    expect(card.primary).toContain('for every hit.');
-    expect(card.primary).not.toMatch(/\d+%/);
-    expect(card.defaultButton?.name).toBeTruthy();
-    expect(card.backupButton?.name).toBeTruthy();
-    expect(card.defaultButton?.name).not.toBe(card.backupButton?.name);
-    expect(card.repeat).toBe(false);
-    expect(card.fallback).toBe(false);
-    expect(card.watch).toBe(false);
-    expect(card.planGap).toBeUndefined();
-    expect(card.timestamp).toBe(5.6);
-    expect(card.deathKey).toBe(`${OWN}-${START + 5_700}`);
+  it('uses an observed aura removal as the coverage end when one was logged', () => {
+    const currentWithRemoval = [
+      castLine(8, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+      auraLine(
+        8,
+        'SPELL_AURA_APPLIED',
+        OWN,
+        SPELL_ICE_BLOCK,
+        'Ice Block',
+        OWN,
+        'BUFF',
+      ),
+      auraLine(
+        16.2,
+        'SPELL_AURA_REMOVED',
+        OWN,
+        SPELL_ICE_BLOCK,
+        'Ice Block',
+        OWN,
+        'BUFF',
+      ),
+      spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
+      castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+      spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+      diedLine(17.2, OWN, 'Norm', '0', 50),
+    ];
+    const [card] = evaluateCurrent(currentWithRemoval, {
+      previousPulls: [makeEarlierRecord()],
+    }).cards;
+    const action = card.recap!.nextAction!;
+    expect(action.evidence.coverageBasis).toBe('aura-removed');
+    expect(action.evidence.coverageEndAt).toBe(16.2);
+    expect(action.shiftSec).toBe(2);
+    expect(action.text).toContain('Ice Block ended (aura removed) at ~0:16');
   });
 
-  it('orders cards by own death order when the timeline lists deaths out of order', () => {
-    const early = deathAt(5, { hpBefore: 80 });
-    const late = deathAt(12, { hpBefore: 80 });
-    const timeline = makeTimeline({ deaths: [late, early] });
-    const cards = evaluatePull({ timeline, kit: EMPTY_COMPLETE_KIT });
-    expect(cards.map((c) => c.timestamp)).toEqual([5, 12]);
-    expect(cards.map((c) => c.deathKey)).toEqual([
-      `${OWN}-${START + 5_000}`,
-      `${OWN}-${START + 12_000}`,
-    ]);
-  });
-
-  it('respects finding precedence when both missed cover and early cooldown exist', () => {
-    const timeline = timelineFromLines([
-      castLine(1, OWN, 990101, 'Early Wall'),
-      castLine(4, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(5, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100, 20),
-      diedLine(5, OWN, 'Norm', '0', 50),
-    ]);
-    const kit: SurvivalKit = {
-      specId: 62,
-      race: 'Dwarf',
-      complete: true,
-      abilities: [
-        makeCatalogAbility(
-          { id: 990101, name: 'Early Wall', cooldownSec: 60, durationSec: 1 },
-          'spec',
-        ),
-        makeCatalogAbility(
-          { id: 990102, name: 'Late Wall', cooldownSec: 90, durationSec: 8 },
-          'spec',
-        ),
-      ],
-    };
-    const defaultCard = evaluatePull({ timeline, kit })[0];
-    expect(defaultCard.finding).toBe('missedCover');
-    expect(defaultCard.primary).toBe(
-      'If Big Hit hits again, press Late Wall for every hit.',
-    );
-    expect(defaultCard.defaultButton).toMatchObject({
-      id: 990102,
-      name: 'Late Wall',
-    });
-    expect(defaultCard.backupButton).toBeUndefined();
-
-    const reordered = evaluatePull({
-      timeline,
-      kit,
-      settings: {
-        precedence: [
-          'cooldownSpentTooEarly',
-          ...FINDING_KEYS.filter((k) => k !== 'cooldownSpentTooEarly'),
-        ],
-        damageSequence: ['setupHit', 'lowHp', 'debuff', 'castLock'],
-      },
-    })[0];
-    expect(reordered.finding).toBe('cooldownSpentTooEarly');
-    expect(reordered.findingLabel).toBe('Cooldown spent too early');
-    expect(reordered.primary).toBe(
-      'If Big Hit is coming, hold Early Wall for it instead of spending it early.',
-    );
-    expect(reordered.defaultButton?.name).toBe('Late Wall');
-  });
-
-  it('adds plan gaps as a secondary note on a confident finding', () => {
-    const timeline = syntheticTimeline();
-    const kit = buildSurvivalKit({ timeline, race: 'Dwarf' });
-    const plan = planFrom('time:2;tag:Norm;spellID:45438;ph:1', '');
-    const card = evaluatePull({ timeline, kit, plan })[0];
-    expect(card.finding).toBe('missedCover');
-    expect(card.primary).toMatch(/^If Big Hit hits again, press /);
-    expect(card.planGap).toBe(
-      'Plan gap: the plan spends Ice Block earlier, leaving Big Hit uncovered.',
-    );
-  });
-
-  it('shows No cover for [event] with the plan-gap line when only the plan is at fault', () => {
-    const timeline = timelineFromLines([
-      castLine(4, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      castLine(4, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
-      castLine(4.2, BOSS, 900002, 'Echo Hit'),
-      spellDamage(4.8, BOSS, 900002, 'Echo Hit', 10, 90, 100),
-      spellDamage(5, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100, 20),
-      diedLine(5, OWN, 'Norm', '0', 100),
-    ]);
-    const kit = buildSurvivalKit({ timeline, race: 'Dwarf' });
-    const priority = parsePriorityInput('big hit\necho hit').entries;
-    const plan: PlanInputs = {
-      nsrtText: '',
-      priorityText: 'big hit\necho hit',
-      reminders: [],
-      priority,
-    };
-    const card = evaluatePull({ timeline, kit, plan })[0];
-    expect(card.finding).toBe('missedCover');
-    expect(card.primary).toBe('No cover for Big Hit');
-    expect(card.planGap).toBe(
-      'Plan gap: Big Hit and Echo Hit collide for the same response.',
-    );
-    expect(card.defaultButton).toBeUndefined();
-    expect(card.backupButton).toBeUndefined();
-    expect(card.fallback).toBe(false);
-    expect(card.watch).toBe(false);
-  });
-});
-
-describe('evaluatePull damage-sequence fallbacks', () => {
-  const death = deathAt(10, { hpBefore: 30 });
-  const setupHit = manualHit({
-    ts: START + 8_000,
-    at: 8,
-    abilityId: 900003,
-    abilityName: 'Open Hit',
-    amount: 40,
-    overkill: 0,
-    hpAfter: 60,
-    hpBefore: 100,
-  });
-  const allCandidatesTimeline = makeTimeline({
-    deaths: [death],
-    damage: [
-      setupHit,
-      manualHit({
-        ts: START + 10_000,
-        at: 10,
-        amount: 100,
-        overkill: 70,
-        hpAfter: 0,
-        hpBefore: 30,
-      }),
-    ],
-    auras: [
+  it('does not attach a cue for ambiguous or mismatched evidence', () => {
+    const mismatchCases: Array<{
+      name: string;
+      previousPulls: () => PullRecord[];
+      current?: string[];
+    }> = [
       {
-        ts: START + 9_000,
-        at: 9,
-        spellId: 777,
-        abilityName: 'Doom',
-        auraType: 'DEBUFF',
-        applied: true,
-        sourceGuid: BOSS,
-        sourceName: 'Boss',
-        targetGuid: OWN,
-        targetName: 'Norm',
-      },
-    ],
-    casts: [
-      manualCast({
-        ts: START + 8_500,
-        at: 8.5,
-        abilityId: 116,
-        abilityName: 'Frostbolt',
-        kind: 'start',
-      }),
-    ],
-  });
-
-  it('uses default fallback order setupHit → lowHp → debuff → castLock', () => {
-    const card = evaluatePull({
-      timeline: allCandidatesTimeline,
-      kit: EMPTY_COMPLETE_KIT,
-    })[0];
-    expect(card.finding).toBe('damageSequence');
-    expect(card.findingLabel).toBe('Damage sequence');
-    expect(card.primary).toBe(
-      'If Open Hit lands first again, cover or recover before Big Hit finishes it about 2s later.',
-    );
-    expect(card.fallback).toBe(true);
-    expect(card.watch).toBe(false);
-    expect(card.defaultButton).toBeUndefined();
-  });
-
-  it('uses the configured damage-sequence order', () => {
-    const card = evaluatePull({
-      timeline: allCandidatesTimeline,
-      kit: EMPTY_COMPLETE_KIT,
-      settings: {
-        precedence: [...FINDING_KEYS],
-        damageSequence: ['castLock', 'debuff', 'lowHp', 'setupHit'],
-      },
-    })[0];
-    expect(card.primary).toBe(
-      'If you are casting Frostbolt when Big Hit lands, move or cancel sooner.',
-    );
-  });
-
-  it('selects lowHp, debuff, and castLock when they are the only available fallback', () => {
-    const lowHpCard = evaluatePull({
-      timeline: timelineWithDeath(deathAt(10, { hpBefore: 30 })),
-      kit: EMPTY_COMPLETE_KIT,
-    })[0];
-    expect(lowHpCard.primary).toBe(
-      'If you are low again before Big Hit, recover before it lands.',
-    );
-
-    const debuffTimeline = makeTimeline({
-      deaths: [deathAt(10, { hpBefore: 80 })],
-      damage: [
-        manualHit({
-          ts: START + 10_000,
-          at: 10,
-          amount: 100,
-          overkill: 20,
-          hpAfter: 0,
-          hpBefore: 80,
-        }),
-      ],
-      auras: [
-        {
-          ts: START + 9_000,
-          at: 9,
-          spellId: 777,
-          abilityName: 'Doom',
-          auraType: 'DEBUFF',
-          applied: true,
-          sourceGuid: BOSS,
-          sourceName: 'Boss',
-          targetGuid: OWN,
-          targetName: 'Norm',
-        },
-      ],
-    });
-    expect(
-      evaluatePull({ timeline: debuffTimeline, kit: EMPTY_COMPLETE_KIT })[0]
-        .primary,
-    ).toBe(
-      'If Doom is still on you when Big Hit hits, clear or avoid it first.',
-    );
-
-    const castTimeline = makeTimeline({
-      deaths: [deathAt(10, { hpBefore: 80 })],
-      damage: [
-        manualHit({
-          ts: START + 10_000,
-          at: 10,
-          amount: 100,
-          overkill: 20,
-          hpAfter: 0,
-          hpBefore: 80,
-        }),
-      ],
-      casts: [
-        manualCast({
-          ts: START + 8_500,
-          at: 8.5,
-          abilityId: 116,
-          abilityName: 'Frostbolt',
-          kind: 'start',
-        }),
-      ],
-    });
-    expect(
-      evaluatePull({ timeline: castTimeline, kit: EMPTY_COMPLETE_KIT })[0]
-        .primary,
-    ).toBe(
-      'If you are casting Frostbolt when Big Hit lands, move or cancel sooner.',
-    );
-  });
-
-  it('falls back to a timed watch card when no damage-sequence detail exists', () => {
-    const card = evaluatePull({
-      timeline: timelineWithDeath(deathAt(10, { hpBefore: 80 })),
-      kit: EMPTY_COMPLETE_KIT,
-    })[0];
-    expect(card).toMatchObject({
-      finding: 'watch',
-      findingLabel: 'Watch for',
-      primary: 'Watch Big Hit at ~0:10 — have an answer ready before it.',
-      fallback: true,
-      watch: true,
-      repeat: false,
-    });
-    expect(card.defaultButton).toBeUndefined();
-    expect(card.backupButton).toBeUndefined();
-  });
-});
-
-describe('evaluatePull repeat, gate failures, and unavailable fallback cards', () => {
-  it('calls out repeat timing for the same killing blow across both a kill pull and a wipe pull', () => {
-    const current = timelineFromLines([
-      castLine(4, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(5, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100, 20),
-      diedLine(5, OWN, 'Norm', '0', 100),
-    ]);
-    const priorWipe = timelineFromLines([
-      castLine(1, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(2, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100, 20),
-      diedLine(2, OWN, 'Norm', '0', 100),
-    ]);
-    // A kill pull has the same repeat evidence as a wipe pull: the matching
-    // own killing blow. The evaluator does not condition repeat timing on the
-    // prior pull's kill/wipe outcome.
-    const priorKill = timelineFromLines([
-      castLine(1, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(2, BOSS, SPELL_BIG_HIT, 'Big Hit', 100, 0, 100, 20),
-      diedLine(2, OWN, 'Norm', '0', 100),
-    ]);
-    for (const previousTimeline of [priorWipe, priorKill]) {
-      const card = evaluatePull({
-        timeline: current,
-        kit: {
-          specId: 62,
-          race: 'Dwarf',
-          complete: true,
-          abilities: [],
-        },
-        previous: { ownKillingBlows: ownKillingBlows(previousTimeline) },
-      })[0];
-      expect(card.repeat).toBe(true);
-      expect(card.repeatCallout).toBe(
-        'Same killing blow as the last pull: Big Hit at ~0:05.',
-      );
-      expect(card.finding).toBe('repeatTiming');
-      expect(card.findingLabel).toBe('Repeat timing');
-      expect(card.primary).toBe(
-        'If Big Hit hits again at ~0:05, have your answer ready before it.',
-      );
-      expect(card.fallback).toBe(true);
-      expect(card.watch).toBe(false);
-    }
-
-    const differentBlow = evaluatePull({
-      timeline: current,
-      kit: EMPTY_COMPLETE_KIT,
-      previous: {
-        ownKillingBlows: [
-          { abilityId: 123456, abilityName: 'Other Hit', timestamp: START },
+        name: 'earlier pull with no observed cover at the earlier hit',
+        previousPulls: () => [
+          makeEarlierRecord(earlierLines({ blockRemovedAt: 6 })),
         ],
       },
-    })[0];
-    expect(differentBlow.repeat).toBe(false);
-    expect(differentBlow.repeatCallout).toBeUndefined();
+      {
+        name: 'different difficulty',
+        previousPulls: () => [
+          makeEarlierRecord(undefined, { difficultyId: 17 }),
+        ],
+      },
+      {
+        name: 'different encounter',
+        previousPulls: () => [
+          makeEarlierRecord(undefined, { encounterId: 9999 }),
+        ],
+      },
+      {
+        name: 'different spec',
+        previousPulls: () => [makeEarlierRecord(undefined, { specId: 63 })],
+      },
+      {
+        name: 'unavailable earlier log',
+        previousPulls: () => [
+          makeEarlierRecord(undefined, {}, { logStatus: 'unavailable' }),
+        ],
+      },
+      {
+        name: 'earlier log capture error',
+        previousPulls: () => {
+          const record = makeEarlierRecord();
+          return [
+            {
+              ...record,
+              timeline: { ...record.timeline, error: 'log parse failed' },
+            },
+          ];
+        },
+      },
+      {
+        name: 'earlier damage is not comparable',
+        previousPulls: () => [
+          makeEarlierRecord(
+            earlierLines().map((line) =>
+              line.includes('Big Hit') && line.includes('SPELL_DAMAGE')
+                ? spellDamage(
+                    10.1,
+                    BOSS,
+                    SPELL_BIG_HIT,
+                    'Big Hit',
+                    10,
+                    70,
+                    100,
+                    0,
+                    OWN,
+                    0,
+                    EARLIER_START,
+                  )
+                : line,
+            ),
+          ),
+        ],
+      },
+      {
+        name: 'earlier HP context is not comparable',
+        previousPulls: () => [
+          makeEarlierRecord(
+            earlierLines().map((line) =>
+              line.includes('Melee')
+                ? spellDamage(
+                    7,
+                    BOSS,
+                    SPELL_OTHER_HIT,
+                    'Melee',
+                    5,
+                    95,
+                    100,
+                    0,
+                    OWN,
+                    0,
+                    EARLIER_START,
+                  )
+                : line,
+            ),
+          ),
+        ],
+      },
+      {
+        name: 'future pull is not earlier evidence',
+        previousPulls: () => [
+          makeEarlierRecord(undefined, { start: START + 60_000 }),
+        ],
+      },
+      {
+        name: 'current defensive still covered the lethal hit by cast duration',
+        previousPulls: () => [makeEarlierRecord()],
+        current: [
+          castLine(10, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+          spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
+          castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+          spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+          diedLine(17.2, OWN, 'Norm', '0', 50),
+        ],
+      },
+      {
+        name: 'current defensive expired too long before the lethal hit',
+        previousPulls: () => [makeEarlierRecord()],
+        current: currentLines({ castAt: 2 }),
+      },
+    ];
+
+    for (const testCase of mismatchCases) {
+      const [card] = evaluateCurrent(testCase.current ?? currentLines(), {
+        previousPulls: testCase.previousPulls(),
+      }).cards;
+      expect(card.recap!.nextAction).toBeUndefined();
+      expect(card.finding).toBe('recap');
+      expect(card.primary).not.toContain('Next pull');
+    }
   });
 
-  it('keeps the red repeat callout when a confident finding has higher precedence', () => {
-    const timeline = syntheticTimeline();
+  it('skips the timing cue when the current spec is unknown', () => {
+    const { cards } = evaluateCurrent(currentLines(), {
+      race: 'Dwarf',
+      idOverrides: { specId: undefined },
+      previousPulls: [makeEarlierRecord()],
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].recap!.nextAction).toBeUndefined();
+    expect(cards[0].finding).toBe('recap');
+    expect(cards[0].recap!.notes.join(' ')).toContain('spec is unknown');
+  });
+
+  it('ignores any legacy plan-like input and reports the same cue without it', () => {
+    const timeline = currentTimeline(currentLines());
     const kit = buildSurvivalKit({ timeline, race: 'Dwarf' });
-    const card = evaluatePull({
+    const previousPulls = [makeEarlierRecord()];
+    const plain = evaluatePull({ timeline, kit, previousPulls });
+    const withLegacyPlan = evaluatePull({
       timeline,
       kit,
-      previous: {
-        ownKillingBlows: ownKillingBlows(timeline),
+      previousPulls,
+      plan: {
+        nsrtText: 'NSRT: press Ice Block at 0:16',
+        priorityText: 'Priority: Ice Block, Stoneform',
+        reminders: [{ at: 16, text: 'Use Ice Block' }],
+        priority: [{ abilityId: SPELL_ICE_BLOCK, name: 'Ice Block' }],
       },
-    })[0];
-    expect(card.finding).toBe('missedCover');
+      settings: { precedence: ['missedCover'] },
+      previous: { ownKillingBlows: [] },
+    } as unknown as Parameters<typeof evaluatePull>[0]);
+    expect(withLegacyPlan).toEqual(plain);
+    expect(JSON.stringify(withLegacyPlan)).not.toMatch(
+      /NSRT|priority|plan gap/i,
+    );
+  });
+
+  it('keeps the repeat callout factual while the recap remains available', () => {
+    const previousWithDeath = makeEarlierRecord([
+      castLine(
+        20,
+        BOSS,
+        SPELL_BIG_HIT,
+        'Big Hit',
+        'SPELL_CAST_SUCCESS',
+        0,
+        EARLIER_START,
+      ),
+      spellDamage(
+        20.2,
+        BOSS,
+        SPELL_BIG_HIT,
+        'Big Hit',
+        100,
+        0,
+        100,
+        0,
+        OWN,
+        0,
+        EARLIER_START,
+      ),
+      diedLine(20.2, OWN, 'Norm', '0', 50, EARLIER_START),
+    ]);
+    const [card] = evaluateCurrent(currentLines(), {
+      previousPulls: [previousWithDeath],
+    }).cards;
     expect(card.repeat).toBe(true);
     expect(card.repeatCallout).toBe(
-      'Same killing blow as the last pull: Big Hit at ~0:06.',
+      'Same killing blow as the last pull: Big Hit at ~0:17.',
     );
+    // The earlier pull's death means its Big Hit tick is excluded as evidence.
+    expect(card.recap!.nextAction).toBeUndefined();
+    expect(card.finding).toBe('recap');
   });
+});
 
-  it('fails closed for an incomplete kit: only repeatTiming or a plain watch card', () => {
-    const timeline = syntheticTimeline();
-    const incomplete: SurvivalKit = {
-      specId: 62,
-      complete: false,
-      reason: 'character race is not set',
-      abilities: [],
-    };
-    const plan = planFrom('time:2;tag:Norm;spellID:45438', 'Big Hit');
-
-    const plain = evaluatePull({ timeline, kit: incomplete, plan })[0];
-    expect(plain).toMatchObject({
-      finding: 'watch',
-      findingLabel: 'Watch for',
-      primary: 'Watch Big Hit at ~0:06 — have an answer ready before it.',
-      fallback: true,
-      watch: true,
-      repeat: false,
-    });
-    expect(plain.defaultButton).toBeUndefined();
-    expect(plain.backupButton).toBeUndefined();
-    expect(plain.planGap).toBeUndefined();
-
-    const repeated = evaluatePull({
-      timeline,
-      kit: incomplete,
-      plan,
-      previous: { ownKillingBlows: ownKillingBlows(timeline) },
-    })[0];
-    expect(repeated.finding).toBe('repeatTiming');
-    expect(repeated.repeat).toBe(true);
-    expect(repeated.repeatCallout).toBe(
-      'Same killing blow as the last pull: Big Hit at ~0:06.',
-    );
-    expect(repeated.primary).toBe(
-      'If Big Hit hits again at ~0:06, have your answer ready before it.',
-    );
-    expect(repeated.defaultButton).toBeUndefined();
-    expect(repeated.backupButton).toBeUndefined();
-    expect(repeated.planGap).toBeUndefined();
-    expect(repeated.fallback).toBe(true);
-    expect(repeated.watch).toBe(false);
-  });
-
-  it('builds observed-time fallback cards from known deaths when the log is unavailable', () => {
-    const known = [
-      { guid: OWN, name: 'Norm', timestamp: 65 },
-      { guid: 'Player-1-bbbbbbbb', timestamp: 5 },
-      { guid: '', timestamp: 1 },
-    ];
-    const cards = unavailableFallbackCards(known);
-    expect(cards.map((c) => c.deathKey)).toEqual([
-      `Player-1-bbbbbbbb-5`,
-      `${OWN}-65`,
+describe('unavailableFallbackCards', () => {
+  it('emits one watch card per known own death without a recap or action', () => {
+    const cards = unavailableFallbackCards([
+      { guid: OWN, name: 'Norm', timestamp: 12.2 },
+      { guid: OWN, name: 'Norm', timestamp: 4.1 },
     ]);
-    expect(cards[0]).toMatchObject({
-      timestamp: 5,
-      finding: 'watch',
-      findingLabel: 'Watch for',
-      fallback: true,
-      watch: true,
-      repeat: false,
-      primary:
-        'Log unavailable — an own death was observed at ~0:05. Review when the combat log is readable.',
-    });
-    expect(cards[1].primary).toBe(
-      'Log unavailable — an own death was observed at ~1:05. Review when the combat log is readable.',
-    );
+    expect(cards.map((card) => card.timestamp)).toEqual([4.1, 12.2]);
+    expect(cards.map((card) => card.primary)).toEqual([
+      'Log unavailable — an own death was observed at ~0:04. Review when the combat log is readable.',
+      'Log unavailable — an own death was observed at ~0:12. Review when the combat log is readable.',
+    ]);
     for (const card of cards) {
-      expect(card.defaultButton).toBeUndefined();
-      expect(card.backupButton).toBeUndefined();
-      expect(card.planGap).toBeUndefined();
-      expect(card.repeatCallout).toBeUndefined();
+      expect(card.finding).toBe('watch');
+      expect(card.findingLabel).toBe('Watch for');
+      expect(card.fallback).toBe(true);
+      expect(card.watch).toBe(true);
+      expect(card.repeat).toBe(false);
+      expect(card.recap).toBeUndefined();
     }
-    expect(known.map((k) => k.timestamp)).toEqual([65, 5, 1]);
-    expect(parseLogTimestamp('12/22/2026 20:00:00.000+0  x')).toBe(START);
   });
 });

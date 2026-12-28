@@ -10,8 +10,8 @@ describe('cue card feature flag', () => {
     setActiveCueService(undefined);
   });
 
-  test('keeps the cue feature disabled for now', () => {
-    expect(CUE_CARD_FEATURE_ENABLED).toBe(false);
+  test('enables the cue feature on this feature branch for local validation', () => {
+    expect(CUE_CARD_FEATURE_ENABLED).toBe(true);
   });
 
   test('only exposes an active cue service while the flag is enabled', () => {

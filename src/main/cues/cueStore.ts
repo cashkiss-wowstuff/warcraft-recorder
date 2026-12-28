@@ -7,25 +7,11 @@ import {
   getCatalogRace,
   normalizeRaceName,
 } from './kitCatalog';
-import {
-  DEFAULT_SETTINGS,
-  isValidDamageSequence,
-  isValidPrecedence,
-  resetSettings,
-  resolveSettings,
-} from './precedence';
 import type {
   AttachVideoResult,
   CharacterProfile,
-  CueFeedbackEntry,
-  CueFeedbackFile,
-  CueFeedbackPattern,
-  CueSettings,
-  CueStoreSettingsFile,
-  PlanScope,
   PullIdentity,
   PullRecord,
-  StoredPlan,
 } from './types';
 
 export type CueIndexEntry = {
@@ -42,16 +28,6 @@ export type CueIndexFile = {
   latestPullKey?: string;
   updatedAt: number;
 };
-
-export function scopeKey(scope: PlanScope): string {
-  return crypto
-    .createHash('sha1')
-    .update(
-      `${scope.playerGuid}|${scope.encounterId}|${scope.difficultyId}`,
-      'utf8',
-    )
-    .digest('hex');
-}
 
 export function pullKeyFor(identity: PullIdentity): string {
   return crypto
@@ -106,18 +82,6 @@ function writeJsonAtomic(file: string, value: unknown): void {
   }
 }
 
-function validScope(scope: PlanScope): boolean {
-  return (
-    Boolean(
-      scope && typeof scope.playerGuid === 'string' && scope.playerGuid.trim(),
-    ) &&
-    Number.isInteger(scope.encounterId) &&
-    scope.encounterId > 0 &&
-    Number.isInteger(scope.difficultyId) &&
-    scope.difficultyId >= 0
-  );
-}
-
 function validRecord(value: unknown): value is PullRecord {
   if (!value || typeof value !== 'object') {
     return false;
@@ -147,24 +111,12 @@ export class CueStore {
     return path.join(this.baseDir, 'pulls');
   }
 
-  get plansDir(): string {
-    return path.join(this.baseDir, 'plans');
-  }
-
   get profilesDir(): string {
     return path.join(this.baseDir, 'profiles');
   }
 
   get indexPath(): string {
     return path.join(this.baseDir, 'index.json');
-  }
-
-  get settingsPath(): string {
-    return path.join(this.baseDir, 'settings.json');
-  }
-
-  get feedbackPath(): string {
-    return path.join(this.baseDir, 'feedback.json');
   }
 
   pullPath(pullKey: string): string {
@@ -353,53 +305,6 @@ export class CueStore {
     return changed;
   }
 
-  planPath(scope: PlanScope): string {
-    return path.join(this.plansDir, `${scopeKey(scope)}.json`);
-  }
-
-  getPlan(scope: PlanScope): StoredPlan | undefined {
-    if (!validScope(scope)) {
-      return undefined;
-    }
-    const value = readJson<unknown>(this.planPath(scope));
-    if (!value || typeof value !== 'object') {
-      return undefined;
-    }
-    const p = value as Partial<StoredPlan>;
-    if (
-      p.version !== 1 ||
-      p.playerGuid !== scope.playerGuid ||
-      p.encounterId !== scope.encounterId ||
-      p.difficultyId !== scope.difficultyId ||
-      typeof p.nsrtText !== 'string' ||
-      typeof p.priorityText !== 'string'
-    ) {
-      return undefined;
-    }
-    return p as StoredPlan;
-  }
-
-  savePlan(
-    scope: PlanScope,
-    nsrtText: string,
-    priorityText: string,
-  ): StoredPlan {
-    if (!validScope(scope)) {
-      throw new Error('Invalid plan scope');
-    }
-    const plan: StoredPlan = {
-      version: 1,
-      playerGuid: scope.playerGuid,
-      encounterId: scope.encounterId,
-      difficultyId: scope.difficultyId,
-      nsrtText,
-      priorityText,
-      updatedAt: Date.now(),
-    };
-    writeJsonAtomic(this.planPath(scope), plan);
-    return plan;
-  }
-
   profilePath(playerGuid: string): string {
     return path.join(this.profilesDir, `${safeFilePart(playerGuid)}.json`);
   }
@@ -447,126 +352,6 @@ export class CueStore {
     };
     writeJsonAtomic(this.profilePath(playerGuid), profile);
     return profile;
-  }
-
-  readSettings(): { settings: CueSettings; warning?: string } {
-    const raw = readJson<Partial<CueStoreSettingsFile>>(this.settingsPath);
-    if (!raw || raw.version !== 1) {
-      return {
-        settings: resetSettings(),
-        warning: raw
-          ? 'Stored settings were invalid; defaults restored.'
-          : undefined,
-      };
-    }
-    return resolveSettings(raw);
-  }
-
-  getSettings(): CueSettings {
-    return this.readSettings().settings;
-  }
-
-  saveSettings(settings: CueSettings): CueStoreSettingsFile {
-    if (
-      !isValidPrecedence(settings?.precedence) ||
-      !isValidDamageSequence(settings?.damageSequence)
-    ) {
-      throw new Error(
-        'Finding precedence and damage-sequence order must be complete permutations',
-      );
-    }
-    const stored: CueStoreSettingsFile = {
-      version: 1,
-      precedence: [...settings.precedence],
-      damageSequence: [...settings.damageSequence],
-      updatedAt: Date.now(),
-    };
-    writeJsonAtomic(this.settingsPath, stored);
-    return stored;
-  }
-
-  resetSettings(): CueStoreSettingsFile {
-    return this.saveSettings(resetSettings());
-  }
-
-  readFeedback(): CueFeedbackEntry[] {
-    const raw = readJson<Partial<CueFeedbackFile>>(this.feedbackPath);
-    if (!raw || raw.version !== 1 || !Array.isArray(raw.entries)) {
-      return [];
-    }
-    return raw.entries.filter((entry): entry is CueFeedbackEntry => {
-      if (!entry || typeof entry !== 'object') {
-        return false;
-      }
-      const value = entry as Partial<CueFeedbackEntry>;
-      return (
-        typeof value.playerGuid === 'string' &&
-        typeof value.encounterId === 'number' &&
-        typeof value.difficultyId === 'number' &&
-        typeof value.killingBlowId === 'number' &&
-        typeof value.killingBlowName === 'string' &&
-        (typeof value.finding === 'string' || value.finding === 'watch') &&
-        typeof value.createdAt === 'number'
-      );
-    });
-  }
-
-  getFeedbackForScope(identity: PullIdentity): CueFeedbackPattern[] {
-    return this.readFeedback()
-      .filter(
-        (entry) =>
-          entry.playerGuid === identity.playerGuid &&
-          entry.encounterId === identity.encounterId &&
-          entry.difficultyId === identity.difficultyId,
-      )
-      .map((entry) => ({
-        playerGuid: entry.playerGuid,
-        encounterId: entry.encounterId,
-        difficultyId: entry.difficultyId,
-        killingBlowId: entry.killingBlowId,
-        killingBlowName: entry.killingBlowName,
-        finding: entry.finding,
-      }));
-  }
-
-  /** Retire one cue pattern after the player says it was not helpful. */
-  recordFeedback(
-    identity: PullIdentity,
-    killingBlowId: number,
-    killingBlowName: string,
-    finding: CueFeedbackPattern['finding'],
-  ): CueFeedbackEntry {
-    if (!identity.playerGuid) {
-      throw new Error('Character GUID is required');
-    }
-    const normalizedName = killingBlowName.trim().toLowerCase();
-    const entries = this.readFeedback();
-    const existing = entries.find(
-      (entry) =>
-        entry.playerGuid === identity.playerGuid &&
-        entry.encounterId === identity.encounterId &&
-        entry.difficultyId === identity.difficultyId &&
-        entry.killingBlowId === killingBlowId &&
-        entry.killingBlowName.trim().toLowerCase() === normalizedName &&
-        entry.finding === finding,
-    );
-    const entry: CueFeedbackEntry = {
-      playerGuid: identity.playerGuid,
-      encounterId: identity.encounterId,
-      difficultyId: identity.difficultyId,
-      killingBlowId,
-      killingBlowName: killingBlowName.trim(),
-      finding,
-      createdAt: existing?.createdAt ?? Date.now(),
-    };
-    const next = existing ? entries : [...entries, entry];
-    const stored: CueFeedbackFile = {
-      version: 1,
-      entries: next,
-      updatedAt: Date.now(),
-    };
-    writeJsonAtomic(this.feedbackPath, stored);
-    return entry;
   }
 
   /**
@@ -632,13 +417,5 @@ export class CueStore {
     fs.unlinkSync(file);
     this.writeIndexFromRecords(this.readAllPulls());
     return true;
-  }
-
-  defaults(): CueSettings {
-    return {
-      ...DEFAULT_SETTINGS,
-      precedence: [...DEFAULT_SETTINGS.precedence],
-      damageSequence: [...DEFAULT_SETTINGS.damageSequence],
-    };
   }
 }

@@ -22,14 +22,8 @@ import type {
 } from 'main/deaths/types';
 import type {
   CharacterProfile,
-  CueFeedbackResult,
   CueSelfTestResult,
-  CueSettings,
-  DamageSequenceKey,
-  FindingKey,
   LatestPullResponse,
-  PlanScope,
-  StoredPlan,
 } from 'main/cues/types';
 import type { DiscordUploadResult } from 'main/discord/types';
 import type { CopyFileToClipboardResult } from 'main/fileClipboard';
@@ -160,28 +154,6 @@ declare global {
         ): Promise<DiscordUploadResult>;
         getLatestCue(): Promise<LatestPullResponse>;
         runCueSelfTest(): Promise<CueSelfTestResult>;
-        submitCueFeedback(
-          pullKey: string,
-          cardId: string,
-        ): Promise<CueFeedbackResult>;
-        getCuePlan(scope: PlanScope): Promise<StoredPlan>;
-        saveCuePlan(
-          scope: PlanScope,
-          nsrtText: string,
-          priorityText: string,
-        ): Promise<{ ok: boolean; errors: string[]; plan?: StoredPlan }>;
-        getCueSettings(): Promise<{ settings: CueSettings; warning?: string }>;
-        setCuePrecedence(
-          precedence: FindingKey[],
-        ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }>;
-        setCueDamageSequence(
-          damageSequence: DamageSequenceKey[],
-        ): Promise<{ ok: boolean; settings?: CueSettings; errors?: string[] }>;
-        resetCueSettings(): Promise<{
-          ok: boolean;
-          settings?: CueSettings;
-          errors?: string[];
-        }>;
         getCueProfile(
           playerGuid: string,
         ): Promise<CharacterProfile | undefined>;
