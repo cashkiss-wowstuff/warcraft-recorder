@@ -1,5 +1,5 @@
 import { auraStateAt } from './defensiveEvidence';
-import { formatCueTime, formatShortSeconds } from './formatCue';
+import { formatCueTime } from './formatCue';
 import { percentOf } from './recap';
 import type {
   CueNextAction,
@@ -361,16 +361,7 @@ export function selectTimingAction(args: {
   const shiftSec = Math.max(1, Math.ceil(gapSec + 0.5));
   const delayedCastAt = round1(expiring.castAt + shiftSec);
   const ability = expiring.ability;
-  const endedPhrase =
-    expiring.basis === 'aura-removed'
-      ? 'ended (aura removed)'
-      : 'expired (cast duration; no ending aura logged)';
   const earlierAt = round1(best.occurrence.startAt);
-  const hpText = hpBeforePct !== undefined ? ` at HP ${hpBeforePct}%` : '';
-  const earlierHpText =
-    best.occurrenceHpBeforePct !== undefined
-      ? ` at HP ${best.occurrenceHpBeforePct}%`
-      : '';
 
   const evidence: CueTimingEvidence = {
     abilityId: ability.id,
@@ -395,12 +386,7 @@ export function selectTimingAction(args: {
     abilityName: ability.name,
     shiftSec,
     shortText: `${ability.name} +${shiftSec}s`,
-    text:
-      `${ability.name} ${endedPhrase} at ~${formatCueTime(expiring.endAt)}, ` +
-      `${formatShortSeconds(gapSec)} before ${kb.abilityName} (${formatCueTime(kb.at)})${hpText}. ` +
-      `An earlier pull at ~${formatCueTime(earlierAt)} covered the same mechanic with ${ability.name} active ` +
-      `(${best.occurrenceDamage} damage${earlierHpText}). ` +
-      `Consider pressing ${ability.name} about ${shiftSec}s later (around ${formatCueTime(delayedCastAt)}).`,
+    text: `Try pressing ${ability.name} ${shiftSec}s later, around ${formatCueTime(delayedCastAt)}.`,
     evidence,
   };
 }

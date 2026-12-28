@@ -1,7 +1,13 @@
 ﻿/** @jest-environment jsdom */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import '@testing-library/jest-dom';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import DeathsPanel from 'renderer/DeathsPanel';
 import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
 import { OWN, START, makeCard } from 'testFixtures/cueFixtures';
@@ -238,6 +244,76 @@ describe('DeathsPanel shared cue cards', () => {
     );
     await waitFor(() => expect(onSeek).toHaveBeenCalledWith(5.25));
     expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not seek when clicking or focusing defensive and debuff details', async () => {
+    ipc.getDeaths.mockResolvedValue(
+      makeAnnotations({
+        deaths: [
+          makeDeath({
+            defensiveOptions: [
+              {
+                id: 871,
+                name: 'Shield Wall',
+                cooldownSec: 120,
+                state: 'available',
+              },
+              {
+                id: 198589,
+                name: 'Blur',
+                cooldownSec: 60,
+                state: 'cooldown',
+                remainingSec: 42,
+              },
+            ],
+            debuffs: [
+              {
+                id: 1299838,
+                name: 'Venom Rupture',
+                sourceName: 'Boss',
+                selfApplied: false,
+                appliedAt: 1,
+                removedAt: 4,
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const { onSeek } = renderPanel();
+    const ready = await screen.findByLabelText(
+      'Shield Wall: Ready at death · 2m cooldown',
+    );
+    const cooldown = screen.getByLabelText('Blur: On cooldown · 42s');
+    const warning = screen.getByLabelText('No defensive active at death');
+    const debuff = screen.getByLabelText('Venom Rupture debuff details');
+
+    fireEvent.click(ready);
+    fireEvent.focus(cooldown);
+    fireEvent.keyDown(cooldown, { key: 'Enter' });
+    fireEvent.click(warning);
+    fireEvent.click(debuff);
+
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it('shows the last defensive cast when none are active or configured', async () => {
+    ipc.getDeaths.mockResolvedValue(
+      makeAnnotations({
+        deaths: [
+          makeDeath({
+            lastDefensiveCast: { name: 'Sprint', at: 1, beforeDeath: 4.7 },
+          }),
+        ],
+      }),
+    );
+    renderPanel();
+    expect(
+      await screen.findByLabelText('No defensive active at death'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Last defensive cast: Sprint, 5s before death'),
+    ).toBeInTheDocument();
   });
 
   it('leaves cue cards to the Raids rail while still rendering death rows from shared annotations', async () => {

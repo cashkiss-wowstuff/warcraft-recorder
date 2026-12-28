@@ -18,6 +18,16 @@ import {
   makeTimeline,
 } from 'testFixtures/cueFixtures';
 
+jest.mock('renderer/components/Tooltip/Tooltip', () => {
+  const React = require('react');
+  return {
+    Tooltip: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+  };
+});
+
 const makeLatest = (
   overrides: Partial<LatestPullResponse> = {},
 ): LatestPullResponse => {
@@ -88,11 +98,8 @@ describe('LatestPullPage quiet and unavailable states', () => {
     expect(within(result).getByText('Passed')).toBeInTheDocument();
     expect(within(result).getByText('Cue card self-test')).toBeInTheDocument();
     expect(
-      within(result).getByText(
-        'Test Hit killed you at 0:06 · 60 damage, 20 overkill · HP 40% → 0%.',
-      ),
+      within(result).getByText('You were killed by Big Hit (-60)'),
     ).toBeInTheDocument();
-    expect(within(result).getByText('Death recap')).toBeInTheDocument();
     expect(within(result).getByText('Defensives at death')).toBeInTheDocument();
     expect(
       within(result).getByRole('button', { name: 'Video not attached yet' }),

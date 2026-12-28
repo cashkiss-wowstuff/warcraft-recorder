@@ -188,7 +188,7 @@ describe('cue service and shared death annotations', () => {
     const beforeCard = beforeRace.cards[0];
     expect(beforeCard.finding).toBe('recap');
     expect(beforeCard.findingLabel).toBe('Death recap');
-    expect(beforeCard.primary).toContain('Big Hit killed you');
+    expect(beforeCard.primary).toBe('Big Hit -60');
     expect(beforeCard.recap?.lethal.observed).toBe(true);
     expect(beforeCard.recap?.notes).toContain(
       'Defensive list incomplete: character race is not set.',
@@ -306,9 +306,9 @@ describe('cue service and shared death annotations', () => {
     const action = card.recap!.nextAction!;
     expect(action.abilityName).toBe('Ice Block');
     expect(action.shiftSec).toBe(2);
-    expect(action.text).toContain(
-      'An earlier pull at ~0:10 covered the same mechanic with Ice Block active',
-    );
+    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
+    expect(action.evidence.coverageBasis).toBe('cast-duration');
+    expect(action.evidence.occurrenceDamage).toBe(60);
     expect(action.evidence.earlierPullKey).toBe(earlierRecord.pullKey);
     expect(JSON.stringify(card)).not.toMatch(/NSRT|Priority|plan gap/i);
 

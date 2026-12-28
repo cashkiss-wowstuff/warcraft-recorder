@@ -12,6 +12,16 @@ import CueTakeover from 'renderer/CueTakeover';
 import type { CueRecap } from 'main/cues/types';
 import { makeCard } from 'testFixtures/cueFixtures';
 
+jest.mock('renderer/components/Tooltip/Tooltip', () => {
+  const React = require('react');
+  return {
+    Tooltip: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+  };
+});
+
 const ipc = {
   getSpellInfo: jest.fn(),
 };
@@ -44,6 +54,7 @@ const first = makeCard({
       {
         abilityId: 1001,
         abilityName: 'Shield Wall',
+        cooldownSec: 120,
         state: 'active',
         certainty: 'observed',
         basis: 'aura',
@@ -67,6 +78,7 @@ const second = makeCard({
       {
         abilityId: 1001,
         abilityName: 'Shield Wall',
+        cooldownSec: 120,
         state: 'active',
         certainty: 'observed',
         basis: 'aura',
@@ -75,6 +87,7 @@ const second = makeCard({
       {
         abilityId: 1002,
         abilityName: 'Last Stand',
+        cooldownSec: 45,
         state: 'ready',
         certainty: 'estimated',
         basis: 'observed-casts',
@@ -132,8 +145,10 @@ describe('CueRail', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Shield Wall')).toBeInTheDocument();
     expect(screen.getByText('Last Stand')).toBeInTheDocument();
-    expect(screen.getByText('active · observed')).toBeInTheDocument();
-    expect(screen.getByText('ready · est.')).toBeInTheDocument();
+    expect(screen.getByText('Active at death')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ready at death · 45s cooldown · est.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('2/2')).toBeInTheDocument();
 
     await waitFor(() =>
@@ -155,8 +170,8 @@ describe('CueRail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText('Defensives at death')).toBeInTheDocument();
     expect(
-      screen.getByText('Shield Wall: observed active (aura).'),
-    ).toBeInTheDocument();
+      screen.getAllByLabelText('Shield Wall: Active at death').length,
+    ).toBeGreaterThan(0);
     expect(
       screen.queryByRole('button', { name: 'This was not helpful' }),
     ).not.toBeInTheDocument();
@@ -208,23 +223,17 @@ describe('CueTakeover', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByText("Next pull cue · Kith'ix")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Extinguish killed you at 0:14 · 100 damage · HP 40% → 0%. Next pull: use Shield Wall about 3s later.',
-      ),
+      screen.getByText('You were killed by Big Hit (-60)'),
     ).toBeInTheDocument();
     expect(screen.getByText('2/2')).toBeInTheDocument();
-    expect(screen.getByText('Next pull · timing cue')).toBeInTheDocument();
+    expect(screen.getByText('Next pull cue')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous cue' }));
     expect(screen.getByText('1/2')).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
-      ),
+      screen.getByText('You were killed by Big Hit (-60)'),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText('Next pull · timing cue'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Next pull cue')).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(

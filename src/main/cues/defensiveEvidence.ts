@@ -130,6 +130,7 @@ export function defensiveEvidenceAt(
     return {
       abilityId: ability.id,
       abilityName: ability.name,
+      cooldownSec: ability.cooldownSec,
       state: 'active',
       certainty: 'observed',
       basis: 'aura',
@@ -149,6 +150,7 @@ export function defensiveEvidenceAt(
       return {
         abilityId: ability.id,
         abilityName: ability.name,
+        cooldownSec: ability.cooldownSec,
         state: 'active',
         certainty: 'estimated',
         basis: 'cast',
@@ -170,6 +172,7 @@ export function defensiveEvidenceAt(
       return {
         abilityId: ability.id,
         abilityName: ability.name,
+        cooldownSec: ability.cooldownSec,
         state: 'cooldown',
         certainty: 'estimated',
         basis: 'observed-casts',
@@ -182,6 +185,7 @@ export function defensiveEvidenceAt(
     return {
       abilityId: ability.id,
       abilityName: ability.name,
+      cooldownSec: ability.cooldownSec,
       state: 'ready',
       certainty: 'estimated',
       basis: 'observed-casts',
@@ -193,6 +197,7 @@ export function defensiveEvidenceAt(
     return {
       abilityId: ability.id,
       abilityName: ability.name,
+      cooldownSec: ability.cooldownSec,
       state: 'unknown',
       certainty: 'unknown',
       basis: 'none',
@@ -203,6 +208,7 @@ export function defensiveEvidenceAt(
   return {
     abilityId: ability.id,
     abilityName: ability.name,
+    cooldownSec: ability.cooldownSec,
     state: 'unknown',
     certainty: 'unknown',
     basis: 'none',

@@ -1,26 +1,20 @@
-import type { CueDefensiveState } from 'main/cues/types';
+import type { CueDefensiveState, CueRecapDebuff } from 'main/cues/types';
 import type { SpellInfo } from 'main/deaths/types';
-import { spellIconUrl } from './spellInfoClient';
+import { Tooltip } from './components/Tooltip/Tooltip';
+import DebuffChip from './DebuffChip';
+import DebuffTooltipContent from './DebuffTooltipContent';
+import DefensiveIcon from './DefensiveIcon';
+import DefensiveTooltipContent from './DefensiveTooltipContent';
+import NoDefensiveWarning from './NoDefensiveWarning';
+import { defensiveStateLabel, sortDefensives } from './defensiveDisplay';
 
 interface IProps {
   states: CueDefensiveState[];
   spellInfos: Record<string, SpellInfo>;
   variant?: 'rail' | 'full';
-}
-
-function shortTag(state: CueDefensiveState): string {
-  switch (state.state) {
-    case 'active':
-      return state.certainty === 'observed'
-        ? 'active · observed'
-        : 'active · est.';
-    case 'ready':
-      return 'ready · est.';
-    case 'cooldown':
-      return `~${state.remainingSec ?? 0}s left · est.`;
-    default:
-      return 'unknown';
-  }
+  align?: 'left' | 'right';
+  debuffs?: CueRecapDebuff[];
+  deathTimestamp?: number;
 }
 
 function tagClasses(state: CueDefensiveState): string {
@@ -33,27 +27,57 @@ function tagClasses(state: CueDefensiveState): string {
   return 'border-border bg-background/70 text-muted-foreground';
 }
 
-function DefensiveIcon({
+function CueDefensiveIcon({
   state,
-  spellInfos,
+  spellInfo,
 }: {
   state: CueDefensiveState;
-  spellInfos: Record<string, SpellInfo>;
+  spellInfo?: SpellInfo;
 }) {
-  const icon = spellIconUrl(spellInfos[String(state.abilityId)]?.icon);
   return (
-    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border border-border bg-card text-[9px] text-muted-foreground">
-      {icon ? (
-        <img
-          src={icon}
-          alt=""
-          draggable={false}
-          className="h-full w-full object-cover"
+    <span className="contents" data-state={state.state}>
+      <Tooltip
+        side="top"
+        maxWidth={230}
+        content={<DefensiveTooltipContent item={state} />}
+      >
+        <DefensiveIcon
+          item={state}
+          spellInfo={spellInfo}
+          variant="cue"
+          data-ability-id={state.abilityId}
+          data-certainty={state.certainty}
+          data-defensive-state={state.state}
         />
-      ) : (
-        state.abilityName.slice(0, 1).toUpperCase()
-      )}
+      </Tooltip>
     </span>
+  );
+}
+
+function CueDebuff({
+  debuff,
+  deathTimestamp,
+  spellInfo,
+}: {
+  debuff: CueRecapDebuff;
+  deathTimestamp: number;
+  spellInfo?: SpellInfo;
+}) {
+  return (
+    <Tooltip
+      side="top"
+      maxWidth={280}
+      content={
+        <DebuffTooltipContent
+          item={debuff}
+          atTimestamp={deathTimestamp}
+          spellInfo={spellInfo}
+          spellInfoLoading={false}
+        />
+      }
+    >
+      <DebuffChip item={debuff} data-ability-id={debuff.abilityId} />
+    </Tooltip>
   );
 }
 
@@ -61,6 +85,9 @@ const CueDefensiveBucket = ({
   states,
   spellInfos,
   variant = 'full',
+  align = 'left',
+  debuffs = [],
+  deathTimestamp = 0,
 }: IProps) => {
   const rail = variant === 'rail';
   const known = states.filter((state) => state.certainty !== 'unknown');
@@ -84,13 +111,20 @@ const CueDefensiveBucket = ({
               <span
                 key={state.abilityId}
                 className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${tagClasses(state)}`}
-                title={state.text}
+                title={`${state.abilityName}: ${defensiveStateLabel(state)}`}
                 data-ability-id={state.abilityId}
                 data-certainty={state.certainty}
               >
-                <DefensiveIcon state={state} spellInfos={spellInfos} />
+                <DefensiveIcon
+                  item={state}
+                  spellInfo={spellInfos[String(state.abilityId)]}
+                  variant="cue"
+                  className="!h-4 !w-4"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
                 <span>{state.abilityName}</span>
-                <span className="opacity-80">{shortTag(state)}</span>
+                <span className="opacity-80">{defensiveStateLabel(state)}</span>
               </span>
             ))}
             {known.length > 2 && (
@@ -104,38 +138,81 @@ const CueDefensiveBucket = ({
     );
   }
 
+  const sorted = sortDefensives(states);
+  const hasActive = sorted.some((state) => state.state === 'active');
+  const captions = sorted.filter((state) => state.state !== 'unknown');
+
   return (
-    <div className="mt-3 flex flex-col gap-1.5" data-defensive-bucket>
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div
+      className={`flex flex-col gap-1.5 ${
+        align === 'right' ? 'items-end text-right' : ''
+      }`}
+      data-defensive-bucket
+      data-variant="full"
+    >
+      <span className="text-[10px] font-semibold text-muted-foreground">
         Defensives at death
       </span>
       {states.length === 0 ? (
         <span className="text-[11px] text-muted-foreground">
-          No validated personal defensives configured
+          No personal defensives configured.
         </span>
       ) : (
-        <ul className="flex flex-col gap-1">
-          {states.map((state) => (
-            <li
-              key={state.abilityId}
-              className="flex flex-wrap items-center gap-1.5 text-[11px] leading-snug text-foreground-lighter"
-              data-ability-id={state.abilityId}
-              data-certainty={state.certainty}
-              data-state={state.state}
-            >
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <DefensiveIcon state={state} spellInfos={spellInfos} />
-                {state.abilityName}
-              </span>
-              <span
-                className={`rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${tagClasses(state)}`}
-              >
-                {shortTag(state)}
-              </span>
-              <span className="text-muted-foreground">{state.text}</span>
-            </li>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-0.5">
+            {!hasActive && <NoDefensiveWarning />}
+            {sorted.map((state) => (
+              <CueDefensiveIcon
+                key={state.abilityId}
+                state={state}
+                spellInfo={spellInfos[String(state.abilityId)]}
+              />
+            ))}
+          </div>
+          {captions.length > 0 ? (
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {captions.map((state) => (
+                <span
+                  key={state.abilityId}
+                  className="inline-flex items-center gap-1 text-[10px] leading-none"
+                  data-state-caption={state.state}
+                >
+                  <span className="font-medium text-foreground-lighter">
+                    {state.abilityName}
+                  </span>
+                  <span
+                    className={`rounded border px-1 py-0.5 text-[9px] font-medium leading-none ${tagClasses(state)}`}
+                  >
+                    {defensiveStateLabel(state)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[10px] text-muted-foreground">
+              State unknown
+            </span>
+          )}
+        </div>
+      )}
+
+      {debuffs.length > 0 && (
+        <div
+          className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+          data-cue-debuffs
+        >
+          <span className="mr-0.5 text-[10px] leading-4 text-muted-foreground">
+            Debuffs
+          </span>
+          {debuffs.map((debuff, index) => (
+            <CueDebuff
+              key={`${debuff.abilityId}-${debuff.sourceName ?? ''}-${debuff.appliedAt ?? index}`}
+              debuff={debuff}
+              deathTimestamp={deathTimestamp}
+              spellInfo={spellInfos[String(debuff.abilityId)]}
+            />
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

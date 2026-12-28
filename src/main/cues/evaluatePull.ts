@@ -1,4 +1,9 @@
-import { formatCueTime, formatRepeatCallout, findingLabel } from './formatCue';
+import {
+  compactLethalSummary,
+  formatCueTime,
+  formatRepeatCallout,
+  findingLabel,
+} from './formatCue';
 import { buildRecap, ownDeaths } from './recap';
 import { isRepeatKillingBlow, ownKillingBlows } from './repeat';
 import { selectTimingAction } from './timingCue';
@@ -53,9 +58,7 @@ export function evaluatePull(args: EvaluatePullArgs): CueCard[] {
       isRepeatKillingBlow(kb, { ownKillingBlows: previousKillingBlows });
     const repeatCallout =
       repeat && kb ? formatRepeatCallout(kb.abilityName, kb.at) : undefined;
-    const primary = action
-      ? `${recap.lethal.text} Next pull: use ${action.abilityName} about ${action.shiftSec}s later.`
-      : recap.lethal.text;
+    const primary = compactLethalSummary(recap.lethal);
     cards.push({
       id: deathKey,
       deathKey,

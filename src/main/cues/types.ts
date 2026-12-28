@@ -255,9 +255,43 @@ export type CueRecapIncoming = {
   text: string;
 };
 
+export type CueRecapTimelineDamage = {
+  at: number;
+  abilityName: string;
+  amount: number;
+  hpBeforePct?: number;
+  hpAfterPct?: number;
+};
+
+export type CueRecapTimelineHealing = {
+  at: number;
+  abilityName: string;
+  amount: number;
+  hpAfterPct?: number;
+};
+
+export type CueRecapTimelineDefensive = {
+  abilityId: number;
+  abilityName: string;
+  pressedAt?: number;
+  activeFrom?: number;
+  activeTo?: number;
+  activeCertainty?: CueCertainty;
+};
+
+export type CueRecapTimeline = {
+  windowSec: number;
+  startAt: number;
+  endAt: number;
+  damage: CueRecapTimelineDamage[];
+  healing: CueRecapTimelineHealing[];
+  defensives: CueRecapTimelineDefensive[];
+};
+
 export type CueDefensiveState = {
   abilityId: number;
   abilityName: string;
+  cooldownSec?: number;
   state: 'active' | 'ready' | 'cooldown' | 'unknown';
   certainty: CueCertainty;
   basis: 'aura' | 'cast' | 'observed-casts' | 'none';
@@ -296,13 +330,26 @@ export type CueNextAction = {
   evidence: CueTimingEvidence;
 };
 
+export type CueRecapDebuff = {
+  abilityId: number;
+  abilityName: string;
+  sourceName?: string;
+  selfApplied?: boolean;
+  appliedAt?: number;
+  removedAt?: number;
+};
+
 export type CueRecap = {
   lethal: CueRecapLethal;
   /** Chronological observed lead-up facts, at most a few. */
   leadUp: CueRecapLeadUp[];
+  /** Structured lanes for the visual before-lethal-hit timeline. */
+  timeline: CueRecapTimeline;
   incoming: CueRecapIncoming;
   /** Personal defensive states with explicit certainty; all kit abilities. */
   defensiveStates: CueDefensiveState[];
+  /** Active debuffs and debuffs that ended just before the lethal hit. */
+  debuffs: CueRecapDebuff[];
   /** Missing catalog/history notes; never a substitute recommendation. */
   notes: string[];
   nextAction?: CueNextAction;

@@ -18,7 +18,6 @@ import {
   ExternalLink,
   Link2,
   Scissors,
-  TriangleAlert,
 } from 'lucide-react';
 import type { RendererVideo } from 'main/types';
 import type {
@@ -28,8 +27,15 @@ import type {
   SpellInfo,
   WclState,
 } from 'main/deaths/types';
-import { loadSpellInfos, spellIconUrl } from './spellInfoClient';
+import { loadSpellInfos } from './spellInfoClient';
 import { Tooltip } from './components/Tooltip/Tooltip';
+import DefensiveIcon from './DefensiveIcon';
+import DefensiveTooltipContent from './DefensiveTooltipContent';
+import NoDefensiveWarning from './NoDefensiveWarning';
+import { buildDeathDefensives, type DefensiveItem } from './defensiveDisplay';
+import DebuffChip from './DebuffChip';
+import DebuffTooltipContent from './DebuffTooltipContent';
+import { buildDeathDebuffs, type DebuffItem } from './debuffDisplay';
 
 /** WCR videos start ~2s before the combat log's encounter start. */
 export const VIDEO_SYNC_OFFSET_SEC = 2;
@@ -87,16 +93,6 @@ function formatNumber(n: number): string {
     return `${(n / 1_000).toFixed(1)}K`;
   }
   return `${Math.round(n)}`;
-}
-
-function formatCooldown(seconds: number | undefined): string {
-  const s = Math.max(0, Math.round(seconds ?? 0));
-  if (s < 60) {
-    return `${s}s`;
-  }
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return r === 0 ? `${m}m` : `${m}m ${r}s`;
 }
 
 /** Stable DOM id for locating a death row inside the scrollable list. */
@@ -161,114 +157,25 @@ function groupDeaths(deaths: DeathFacts[]): DeathGroup[] {
   });
 }
 
-function formatAgo(seconds: number): string {
-  const s = Math.max(0, seconds);
-  return s >= 10 ? `${Math.round(s)}s` : `${s.toFixed(1)}s`;
-}
-
-type DefensiveState = 'active' | 'available' | 'cooldown';
-
-type DefensiveDisplay = {
-  id: number;
-  name: string;
-  state: DefensiveState;
-  cooldownSec?: number;
-  remainingSec?: number;
-  sourceName?: string;
-  selfApplied?: boolean;
-};
-
-const DEFENSIVE_STATE_ORDER: Record<DefensiveState, number> = {
-  active: 0,
-  available: 1,
-  cooldown: 2,
-};
-
-const DEFENSIVE_ICON_STYLE: Record<DefensiveState, string> = {
-  active: 'border-success bg-success/20 ring-2 ring-success',
-  available: 'border-border',
-  cooldown: 'border-border/40',
-};
-
-const DEFENSIVE_IMAGE_STYLE: Record<DefensiveState, string> = {
-  active: '',
-  available: '',
-  cooldown:
-    'opacity-25 grayscale transition-opacity duration-150 ease-out group-hover/defensive:opacity-70',
-};
-
-function defensiveStateLabel(item: DefensiveDisplay): string {
-  if (item.state === 'active') {
-    return 'Active at death';
-  }
-  if (item.state === 'available') {
-    return item.cooldownSec
-      ? `Ready at death · ${formatCooldown(item.cooldownSec)} cooldown`
-      : 'Ready at death';
-  }
-  return `On cooldown · ${formatCooldown(item.remainingSec)}`;
-}
-
-function defensiveAriaLabel(item: DefensiveDisplay): string {
-  return `${item.name}: ${defensiveStateLabel(item)}`;
-}
-
-function DefensiveIcon({
+function DefensiveIconTooltip({
   item,
   spellInfo,
 }: {
-  item: DefensiveDisplay;
+  item: DefensiveItem;
   spellInfo?: SpellInfo;
 }) {
-  const active = item.state === 'active';
-
   return (
     <Tooltip
       side="top"
       maxWidth={230}
-      content={
-        <div>
-          <div className="font-semibold">{item.name}</div>
-          <div className="mt-0.5 text-muted-foreground">
-            {defensiveStateLabel(item)}
-          </div>
-          {item.state === 'active' && item.sourceName && !item.selfApplied && (
-            <div className="mt-0.5 text-muted-foreground">
-              From {item.sourceName}
-            </div>
-          )}
-        </div>
-      }
+      content={<DefensiveTooltipContent item={item} />}
     >
-      <span
-        tabIndex={0}
-        aria-label={defensiveAriaLabel(item)}
+      <DefensiveIcon
+        item={item}
+        spellInfo={spellInfo}
+        variant="death"
         onClick={(e) => e.stopPropagation()}
-        style={
-          active
-            ? {
-                boxShadow:
-                  '0 0 0 1px hsl(var(--success)), 0 0 10px 2px hsla(var(--success), 0.65)',
-              }
-            : undefined
-        }
-        className={`group/defensive inline-flex ${
-          active ? 'h-6 w-6 border-2' : 'h-5 w-5 border'
-        } shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-card outline-none transition-[transform,filter,border-color] duration-150 ease-out hover:border-foreground/50 hover:brightness-110 active:scale-95 focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none ${DEFENSIVE_ICON_STYLE[item.state]}`}
-      >
-        {spellInfo?.icon ? (
-          <img
-            src={spellIconUrl(spellInfo.icon)}
-            alt=""
-            draggable={false}
-            className={`h-full w-full object-cover transition-transform duration-150 ease-out group-hover/defensive:scale-110 group-focus-visible/defensive:scale-110 motion-reduce:transform-none ${DEFENSIVE_IMAGE_STYLE[item.state]}`}
-          />
-        ) : (
-          <span className="text-[10px] font-semibold text-muted-foreground">
-            ?
-          </span>
-        )}
-      </span>
+      />
     </Tooltip>
   );
 }
@@ -279,7 +186,7 @@ function DefensiveIcons({
   playerName,
   lastCast,
 }: {
-  items: DefensiveDisplay[];
+  items: DefensiveItem[];
   spellInfos: Record<string, SpellInfo>;
   playerName: string;
   lastCast?: DeathFacts['lastDefensiveCast'];
@@ -289,33 +196,16 @@ function DefensiveIcons({
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {!hasActive && (
-        <Tooltip
-          side="top"
-          maxWidth={210}
-          content={
-            <div>
-              <div className="font-semibold">No defensive active</div>
-              <div className="mt-0.5 text-muted-foreground">
-                None were running when {playerName} died.
-              </div>
-            </div>
-          }
-        >
-          <span
-            tabIndex={0}
-            aria-label="No defensive active at death"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-warning outline-none transition-transform duration-150 ease-out hover:bg-warning/10 active:scale-90 focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none"
-          >
-            <TriangleAlert size={12} />
-          </span>
-        </Tooltip>
+        <NoDefensiveWarning
+          playerName={playerName}
+          onClick={(e) => e.stopPropagation()}
+        />
       )}
       {items.map((item) => (
-        <DefensiveIcon
-          key={`${item.id}-${item.name}`}
+        <DefensiveIconTooltip
+          key={`${item.abilityId}-${item.abilityName}`}
           item={item}
-          spellInfo={spellInfos[String(item.id)]}
+          spellInfo={spellInfos[String(item.abilityId)]}
         />
       ))}
       {items.length === 0 && lastCast && (
@@ -346,73 +236,31 @@ function DefensiveIcons({
   );
 }
 
-function DebuffChip({
+function DebuffChipTooltip({
   debuff,
   deathTimestamp,
   spellInfo,
   spellInfoLoading,
 }: {
-  debuff: DeathFacts['debuffs'][number];
+  debuff: DebuffItem;
   deathTimestamp: number;
   spellInfo?: SpellInfo;
   spellInfoLoading: boolean;
 }) {
-  const expired = debuff.removedAt !== undefined;
-  const appliedBefore =
-    debuff.appliedAt !== undefined
-      ? deathTimestamp - debuff.appliedAt
-      : undefined;
-  const endedBefore = expired ? deathTimestamp - debuff.removedAt! : undefined;
-  const description = spellInfo?.description;
-
   return (
     <Tooltip
       side="top"
       maxWidth={280}
       content={
-        <div>
-          <div className="font-semibold">{spellInfo?.name || debuff.name}</div>
-          {debuff.sourceName && (
-            <div className="mt-0.5 text-muted-foreground">
-              From {debuff.sourceName}
-            </div>
-          )}
-          {description ? (
-            <div className="mt-1 whitespace-pre-line leading-4">
-              {description}
-            </div>
-          ) : (
-            <div className="mt-1 text-muted-foreground">
-              {spellInfoLoading
-                ? 'Loading description…'
-                : 'No description available.'}
-            </div>
-          )}
-          <div className="mt-1 text-muted-foreground">
-            <div>
-              {expired
-                ? `Ended ${formatAgo(endedBefore!)} before death`
-                : 'Active at death'}
-            </div>
-            {appliedBefore !== undefined && (
-              <div>Applied {formatAgo(appliedBefore)} before death</div>
-            )}
-          </div>
-        </div>
+        <DebuffTooltipContent
+          item={debuff}
+          atTimestamp={deathTimestamp}
+          spellInfo={spellInfo}
+          spellInfoLoading={spellInfoLoading}
+        />
       }
     >
-      <span
-        tabIndex={0}
-        aria-label={`${debuff.name} debuff details`}
-        onClick={(e) => e.stopPropagation()}
-        className={`inline-flex max-w-full items-center rounded px-1.5 py-px text-[10px] leading-4 outline-none transition-[transform,color,background-color,border-color] duration-150 ease-out active:scale-[0.98] focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transform-none motion-reduce:transition-none ${
-          expired
-            ? 'border border-dashed border-border bg-transparent text-foreground-lighter hover:border-foreground-lighter hover:bg-background-higher hover:text-popover-foreground'
-            : 'bg-card text-card-foreground hover:bg-secondary hover:text-popover-foreground'
-        }`}
-      >
-        <span className="truncate">{debuff.name}</span>
-      </span>
+      <DebuffChip item={debuff} onClick={(e) => e.stopPropagation()} />
     </Tooltip>
   );
 }
@@ -457,50 +305,8 @@ function DeathRow({
   const hpPct = hasHp ? (death.hpBefore! / death.maxHp!) * 100 : 0;
   const hpPctRounded = Math.round(hpPct);
 
-  const defOptions = death.defensiveOptions ?? [];
-  const activeById = new Map<number, DeathFacts['defensives'][number]>();
-  for (const aura of death.defensives) {
-    if (!activeById.has(aura.id)) {
-      activeById.set(aura.id, aura);
-    }
-  }
-  const seenDefIds = new Set<number>();
-  const defensiveItems: DefensiveDisplay[] = [];
-  for (const option of defOptions) {
-    if (seenDefIds.has(option.id)) {
-      continue;
-    }
-    seenDefIds.add(option.id);
-    const aura = activeById.get(option.id);
-    defensiveItems.push({
-      id: option.id,
-      name: option.name,
-      state: option.state,
-      cooldownSec: option.cooldownSec,
-      remainingSec: option.remainingSec,
-      sourceName: aura?.sourceName,
-      selfApplied: aura?.selfApplied,
-    });
-  }
-  for (const aura of death.defensives) {
-    if (seenDefIds.has(aura.id)) {
-      continue;
-    }
-    seenDefIds.add(aura.id);
-    defensiveItems.push({
-      id: aura.id,
-      name: aura.name,
-      state: 'active',
-      sourceName: aura.sourceName,
-      selfApplied: aura.selfApplied,
-    });
-  }
-  defensiveItems.sort(
-    (a, b) => DEFENSIVE_STATE_ORDER[a.state] - DEFENSIVE_STATE_ORDER[b.state],
-  );
-  const visibleDebuffs = death.debuffs.filter(
-    (a) => spellInfos[String(a.id)]?.hasDuration !== false,
-  );
+  const defensiveItems = buildDeathDefensives(death);
+  const visibleDebuffs = buildDeathDebuffs(death, spellInfos);
 
   return (
     <div
@@ -628,11 +434,11 @@ function DeathRow({
                 Debuffs
               </span>
               {visibleDebuffs.map((a, idx) => (
-                <DebuffChip
-                  key={`${a.id}-${a.sourceName}-${a.appliedAt ?? idx}`}
+                <DebuffChipTooltip
+                  key={`${a.abilityId}-${a.sourceName}-${a.appliedAt ?? idx}`}
                   debuff={a}
                   deathTimestamp={death.timestamp}
-                  spellInfo={spellInfos[String(a.id)]}
+                  spellInfo={spellInfos[String(a.abilityId)]}
                   spellInfoLoading={spellInfoLoading}
                 />
               ))}

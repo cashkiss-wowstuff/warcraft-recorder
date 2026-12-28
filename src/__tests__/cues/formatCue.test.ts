@@ -1,5 +1,7 @@
 import {
+  compactLethalSummary,
   findingLabel,
+  formatCompactAmount,
   formatCueTime,
   formatRepeatCallout,
   formatShortSeconds,
@@ -26,6 +28,25 @@ describe('cue formatting', () => {
     expect(findingLabel('recap')).toBe('Death recap');
     expect(findingLabel('timingCue')).toBe('Timing cue');
     expect(findingLabel('watch')).toBe('Watch for');
+  });
+
+  it('abbreviates damage and leaves HP percentages out of the lethal summary', () => {
+    expect(formatCompactAmount(780_000)).toBe('780k');
+    expect(formatCompactAmount(1_250_000)).toBe('1.3m');
+    expect(formatCompactAmount(60)).toBe('60');
+    expect(
+      compactLethalSummary({
+        abilityName: 'Venom Rupture',
+        timestamp: 17_200,
+        at: 17.2,
+        amount: 780_000,
+        overkill: 200_000,
+        hpBeforePct: 58,
+        hpAfterPct: 0,
+        observed: true,
+        text: 'Venom Rupture killed you at 0:17 · 780000 damage, 200000 overkill · HP 58% → 0%.',
+      }),
+    ).toBe('Venom Rupture -780k');
   });
 
   it('formats the repeat callout from the killing blow', () => {

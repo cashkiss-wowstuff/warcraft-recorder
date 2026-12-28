@@ -315,6 +315,14 @@ function defaultRecap(): NonNullable<CueCard['recap']> {
       text: 'Big Hit killed you at 0:06 · 60 damage, 20 overkill · HP 40% → 0%.',
     },
     leadUp: [],
+    timeline: {
+      windowSec: 10,
+      startAt: -4.4,
+      endAt: 5.6,
+      damage: [],
+      healing: [],
+      defensives: [],
+    },
     incoming: {
       windowSec: 6,
       hitCount: 2,
@@ -323,6 +331,7 @@ function defaultRecap(): NonNullable<CueCard['recap']> {
       text: 'Incoming in the 6s before death: 2 hits, 120 damage — Big Hit ×2.',
     },
     defensiveStates: [],
+    debuffs: [],
     notes: [],
   };
 }

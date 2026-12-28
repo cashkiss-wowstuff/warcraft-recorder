@@ -210,11 +210,9 @@ describe('evaluatePull death recap', () => {
     const recap = card.recap!;
     expect(card.finding).toBe('recap');
     expect(card.findingLabel).toBe('Death recap');
-    expect(card.primary).toBe(recap.lethal.text);
     expect(recap.nextAction).toBeUndefined();
-    expect(card.primary).toContain('Big Hit killed you at 0:17');
-    expect(card.primary).toContain('60 damage, 10 overkill');
-    expect(card.primary).toContain('HP 50% → 0%');
+    expect(card.primary).toBe('Big Hit -60');
+    expect(card.primary).not.toMatch(/killed you|Next pull|HP /i);
 
     expect(recap.lethal).toMatchObject({
       abilityId: SPELL_BIG_HIT,
@@ -255,6 +253,42 @@ describe('evaluatePull death recap', () => {
     expect(recap.incoming.text).toBe(
       'Incoming in the 6s before death: 3 hits, 130 damage — Big Hit ×2, Shadow Bolt.',
     );
+    expect(recap.timeline.windowSec).toBe(10);
+    expect(recap.timeline.startAt).toBe(7.2);
+    expect(recap.timeline.endAt).toBe(17.2);
+    expect(
+      recap.timeline.damage.map((hit) => [hit.at, hit.abilityName, hit.amount]),
+    ).toEqual([
+      [13, 'Big Hit', 30],
+      [16, 'Shadow Bolt', 40],
+      [17.2, 'Big Hit', 60],
+    ]);
+    expect(recap.timeline.healing).toEqual([
+      {
+        at: 15.5,
+        abilityName: 'Flash Heal',
+        amount: 20,
+        hpAfterPct: 90,
+      },
+    ]);
+    expect(
+      recap.timeline.defensives.map((entry) => ({
+        name: entry.abilityName,
+        pressedAt: entry.pressedAt,
+        active: [entry.activeFrom, entry.activeTo, entry.activeCertainty],
+      })),
+    ).toEqual([
+      {
+        name: 'Ice Block',
+        pressedAt: 8,
+        active: [8, 16, 'estimated'],
+      },
+      {
+        name: 'Prismatic Barrier',
+        pressedAt: 13.5,
+        active: [13.5, 17.2, 'observed'],
+      },
+    ]);
 
     const iceBlock = stateFor(card, 'Ice Block');
     expect(iceBlock).toMatchObject({
@@ -332,6 +366,36 @@ describe('evaluatePull death recap', () => {
     expect(text).not.toMatch(
       /would have|survived|prevented|guaranteed|caused by|led to/i,
     );
+  });
+
+  it('collects active and recently expired debuffs for the card', () => {
+    const lines = [
+      auraLine(3, 'SPELL_AURA_APPLIED', BOSS, 900010, 'Venom', OWN, 'DEBUFF'),
+      auraLine(12, 'SPELL_AURA_APPLIED', BOSS, 900011, 'Bleed', OWN, 'DEBUFF'),
+      auraLine(16, 'SPELL_AURA_REMOVED', BOSS, 900011, 'Bleed', OWN, 'DEBUFF'),
+      castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+      spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+      diedLine(17.2, OWN, 'Norm', '0', 50),
+    ];
+    const { cards } = evaluateCurrent(lines);
+    expect(cards[0].recap!.debuffs).toEqual([
+      {
+        abilityId: 900010,
+        abilityName: 'Venom',
+        sourceName: 'Boss',
+        selfApplied: false,
+        appliedAt: 3,
+        removedAt: undefined,
+      },
+      {
+        abilityId: 900011,
+        abilityName: 'Bleed',
+        sourceName: 'Boss',
+        selfApplied: false,
+        appliedAt: 12,
+        removedAt: 16,
+      },
+    ]);
   });
 
   it('treats an estimated active cast as estimated when no ending aura was logged', () => {
@@ -453,11 +517,7 @@ describe('evaluatePull optional timing cue', () => {
       shiftSec: 2,
       shortText: 'Ice Block +2s',
     });
-    expect(action.text).toBe(
-      'Ice Block expired (cast duration; no ending aura logged) at ~0:16, 1.2s before Big Hit (0:17) at HP 60%. ' +
-        'An earlier pull at ~0:10 covered the same mechanic with Ice Block active (60 damage at HP 80%). ' +
-        'Consider pressing Ice Block about 2s later (around 0:10).',
-    );
+    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
     expect(action.evidence).toEqual({
       abilityId: SPELL_ICE_BLOCK,
       abilityName: 'Ice Block',
@@ -474,9 +534,7 @@ describe('evaluatePull optional timing cue', () => {
       samePhase: true,
       sameSpec: true,
     });
-    expect(card.primary).toBe(
-      `${card.recap!.lethal.text} Next pull: use Ice Block about 2s later.`,
-    );
+    expect(card.primary).toBe('Big Hit -60');
     expect(JSON.stringify({ primary: card.primary, action })).not.toMatch(
       /would have|survived|prevented|guaranteed/i,
     );
@@ -527,7 +585,7 @@ describe('evaluatePull optional timing cue', () => {
     expect(action.evidence.coverageBasis).toBe('aura-removed');
     expect(action.evidence.coverageEndAt).toBe(16.2);
     expect(action.shiftSec).toBe(2);
-    expect(action.text).toContain('Ice Block ended (aura removed) at ~0:16');
+    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
   });
 
   it('does not attach a cue for ambiguous or mismatched evidence', () => {

@@ -41,8 +41,8 @@ describe('cue self-test', () => {
       expect(card.recap?.lethal.amount).toBe(60);
       expect(card.recap?.nextAction).toBeUndefined();
       expect(card.finding).not.toBe('timingCue');
-      expect(card.primary).toContain('Test Hit killed you');
-      expect(card.primary).not.toMatch(/Plan gap|first pull/i);
+      expect(card.primary).toBe('Test Hit -60');
+      expect(card.primary).not.toMatch(/killed you|Plan gap|first pull|HP /i);
       expect(fs.readdirSync(tmpRoot)).toHaveLength(0);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });

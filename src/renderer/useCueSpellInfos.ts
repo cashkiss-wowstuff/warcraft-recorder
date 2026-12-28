@@ -12,6 +12,10 @@ export default function useCueSpellInfos(
     ...new Set(
       (cards ?? []).flatMap((card) => [
         ...(card.recap?.defensiveStates ?? []).map((state) => state.abilityId),
+        ...(card.recap?.timeline?.defensives ?? []).map(
+          (entry) => entry.abilityId,
+        ),
+        ...(card.recap?.debuffs ?? []).map((debuff) => debuff.abilityId),
         ...(card.recap?.nextAction ? [card.recap.nextAction.abilityId] : []),
       ]),
     ),

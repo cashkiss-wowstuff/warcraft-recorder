@@ -2,9 +2,12 @@ import { defensiveEvidenceAt } from './defensiveEvidence';
 import { formatCueTime, formatShortSeconds } from './formatCue';
 import type {
   CueRecap,
+  CueRecapDebuff,
   CueRecapIncoming,
   CueRecapLeadUp,
   CueRecapLethal,
+  CueRecapTimeline,
+  CueRecapTimelineDefensive,
   DeathEvent,
   SurvivalKit,
   Timeline,
@@ -333,6 +336,223 @@ function buildIncoming(
   };
 }
 
+/** Compact windowed lanes used by the visual before-lethal-hit timeline. */
+function buildRecapTimeline(
+  timeline: Timeline,
+  kit: SurvivalKit,
+  death: DeathEvent,
+): CueRecapTimeline {
+  const lethalTs = death.killingBlow?.ts ?? death.ts;
+  const lethalAt = death.killingBlow?.at ?? death.at;
+  const windowSec = LEAD_UP_WINDOW_SEC;
+  const startAt = Math.round((lethalAt - windowSec) * 1000) / 1000;
+  const startTs = lethalTs - windowSec * 1000;
+  const inWindow = (ts: number) => ts >= startTs && ts <= lethalTs;
+  const atFor = (ts: number) => (ts - timeline.identity.start) / 1000;
+  const clampAt = (at: number) => Math.max(startAt, Math.min(lethalAt, at));
+  const abilityById = new Map(
+    kit.abilities.map((ability) => [ability.id, ability]),
+  );
+
+  const damage = timeline.damage
+    .filter((hit) => hit.isOwn && hit.amount > 0 && inWindow(hit.ts))
+    .sort((a, b) => a.ts - b.ts)
+    .map((hit) => ({
+      at: hit.at,
+      abilityName: hit.abilityName,
+      amount: hit.amount,
+      hpBeforePct: percentOf(hit.hpBefore, hit.maxHp),
+      hpAfterPct: percentOf(hit.hpAfter, hit.maxHp),
+    }));
+
+  const healing = timeline.heals
+    .filter(
+      (heal) =>
+        (heal.targetGuid === timeline.ownGuid || heal.isOwn) &&
+        heal.amount > 0 &&
+        inWindow(heal.ts),
+    )
+    .sort((a, b) => a.ts - b.ts)
+    .map((heal) => ({
+      at: heal.at,
+      abilityName: heal.abilityName,
+      amount: heal.amount,
+      hpAfterPct: percentOf(heal.hpAfter, heal.maxHp),
+    }));
+
+  const ownCasts = timeline.casts
+    .filter(
+      (cast) =>
+        cast.own &&
+        cast.kind === 'success' &&
+        abilityById.has(cast.abilityId) &&
+        cast.ts <= lethalTs,
+    )
+    .sort((a, b) => a.ts - b.ts);
+  const castKey = (cast: { abilityId: number; ts: number }) =>
+    `${cast.abilityId}:${cast.ts}`;
+  const usedCasts = new Set<string>();
+
+  const auraEvents = timeline.auras
+    .filter(
+      (aura) =>
+        aura.targetGuid === timeline.ownGuid &&
+        abilityById.has(aura.spellId) &&
+        aura.ts <= lethalTs,
+    )
+    .sort((a, b) => a.ts - b.ts);
+  const openAuras = new Map<number, { ts: number; at: number }>();
+  const auraSpans: Array<{
+    abilityId: number;
+    startTs: number;
+    startAt: number;
+    endTs: number;
+    endAt: number;
+  }> = [];
+  for (const aura of auraEvents) {
+    if (aura.applied) {
+      openAuras.set(aura.spellId, { ts: aura.ts, at: aura.at });
+    } else {
+      const opened = openAuras.get(aura.spellId);
+      if (opened) {
+        auraSpans.push({
+          abilityId: aura.spellId,
+          startTs: opened.ts,
+          startAt: opened.at,
+          endTs: aura.ts,
+          endAt: aura.at,
+        });
+        openAuras.delete(aura.spellId);
+      }
+    }
+  }
+  for (const [abilityId, opened] of openAuras) {
+    auraSpans.push({
+      abilityId,
+      startTs: opened.ts,
+      startAt: opened.at,
+      endTs: lethalTs,
+      endAt: lethalAt,
+    });
+  }
+
+  const defensives: CueRecapTimelineDefensive[] = [];
+  for (const span of auraSpans) {
+    if (span.endTs < startTs || span.startTs > lethalTs) {
+      continue;
+    }
+    const ability = abilityById.get(span.abilityId);
+    if (!ability) {
+      continue;
+    }
+    const pressed = ownCasts.find(
+      (cast) =>
+        cast.abilityId === span.abilityId &&
+        cast.ts >= span.startTs - 500 &&
+        cast.ts <= span.endTs + 50,
+    );
+    if (pressed) {
+      usedCasts.add(castKey(pressed));
+    }
+    defensives.push({
+      abilityId: ability.id,
+      abilityName: ability.name,
+      pressedAt:
+        pressed && inWindow(pressed.ts) ? clampAt(pressed.at) : undefined,
+      activeFrom: clampAt(span.startAt),
+      activeTo: clampAt(span.endAt),
+      activeCertainty: 'observed',
+    });
+  }
+
+  for (const cast of ownCasts) {
+    if (usedCasts.has(castKey(cast))) {
+      continue;
+    }
+    const ability = abilityById.get(cast.abilityId);
+    if (!ability || !inWindow(cast.ts)) {
+      continue;
+    }
+    const durationMs = Math.max(0, ability.durationSec) * 1000;
+    const endTs = Math.min(cast.ts + durationMs, lethalTs);
+    defensives.push({
+      abilityId: ability.id,
+      abilityName: ability.name,
+      pressedAt: clampAt(cast.at),
+      activeFrom:
+        durationMs > 0 && endTs > cast.ts ? clampAt(cast.at) : undefined,
+      activeTo:
+        durationMs > 0 && endTs > cast.ts ? clampAt(atFor(endTs)) : undefined,
+      activeCertainty:
+        durationMs > 0 && endTs > cast.ts ? 'estimated' : undefined,
+    });
+  }
+
+  defensives.sort(
+    (a, b) =>
+      (a.activeFrom ?? a.pressedAt ?? 0) - (b.activeFrom ?? b.pressedAt ?? 0) ||
+      a.abilityId - b.abilityId,
+  );
+
+  return { windowSec, startAt, endAt: lethalAt, damage, healing, defensives };
+}
+
+function buildRecapDebuffs(
+  timeline: Timeline,
+  kit: SurvivalKit,
+  death: DeathEvent,
+): CueRecapDebuff[] {
+  const lethalTs = death.killingBlow?.ts ?? death.ts;
+  const lethalAt = death.killingBlow?.at ?? death.at;
+  const defensiveIds = new Set(kit.abilities.map((ability) => ability.id));
+  const state = new Map<number, { active: boolean; fact: CueRecapDebuff }>();
+  const auras = timeline.auras
+    .filter(
+      (aura) =>
+        aura.targetGuid === timeline.ownGuid &&
+        aura.ts <= lethalTs &&
+        aura.sourceGuid !== timeline.ownGuid &&
+        !defensiveIds.has(aura.spellId) &&
+        /debuff/i.test(aura.auraType),
+    )
+    .sort((a, b) => a.ts - b.ts);
+
+  for (const aura of auras) {
+    const existing = state.get(aura.spellId);
+    const fact: CueRecapDebuff = existing?.fact ?? {
+      abilityId: aura.spellId,
+      abilityName: aura.abilityName,
+      sourceName: aura.sourceName,
+      selfApplied: false,
+      appliedAt: aura.at,
+    };
+    if (aura.applied) {
+      fact.appliedAt = aura.at;
+      fact.removedAt = undefined;
+      state.set(aura.spellId, { active: true, fact });
+    } else if (existing) {
+      fact.removedAt = aura.at;
+      state.set(aura.spellId, { active: false, fact });
+    }
+  }
+
+  const active: CueRecapDebuff[] = [];
+  const recentRemoved: CueRecapDebuff[] = [];
+  for (const item of state.values()) {
+    if (item.active) {
+      active.push(item.fact);
+    } else if (
+      item.fact.removedAt !== undefined &&
+      item.fact.appliedAt !== undefined &&
+      item.fact.removedAt >= lethalAt - 3
+    ) {
+      recentRemoved.push(item.fact);
+    }
+  }
+  recentRemoved.sort((a, b) => (b.removedAt ?? 0) - (a.removedAt ?? 0));
+  return [...active, ...recentRemoved];
+}
+
 export function buildRecap(
   timeline: Timeline,
   kit: SurvivalKit,
@@ -355,10 +575,12 @@ export function buildRecap(
   return {
     lethal: buildLethal(death),
     leadUp: buildLeadUp(timeline, kit, death),
+    timeline: buildRecapTimeline(timeline, kit, death),
     incoming: buildIncoming(timeline, death),
     defensiveStates: kit.abilities.map((ability) =>
       defensiveEvidenceAt(timeline, ability, lethalTs),
     ),
+    debuffs: buildRecapDebuffs(timeline, kit, death),
     notes,
   };
 }
