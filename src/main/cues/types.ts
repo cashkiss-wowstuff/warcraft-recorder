@@ -263,13 +263,6 @@ export type CueRecapTimelineDamage = {
   hpAfterPct?: number;
 };
 
-export type CueRecapTimelineHealing = {
-  at: number;
-  abilityName: string;
-  amount: number;
-  hpAfterPct?: number;
-};
-
 export type CueRecapTimelineDefensive = {
   abilityId: number;
   abilityName: string;
@@ -284,7 +277,6 @@ export type CueRecapTimeline = {
   startAt: number;
   endAt: number;
   damage: CueRecapTimelineDamage[];
-  healing: CueRecapTimelineHealing[];
   defensives: CueRecapTimelineDefensive[];
 };
 
@@ -309,6 +301,10 @@ export type CueTimingEvidence = {
   coverageBasis: 'aura-removed' | 'cast-duration';
   /** Earlier retained pull that shows the same defensive covering the same hit. */
   earlierPullKey?: string;
+  /** Chronological pull number within the locally retained encounter history. */
+  earlierPullNumber?: number;
+  /** How many retained pulls ago that earlier pull was. */
+  earlierPullsAgo?: number;
   earlierPullStart: number;
   occurrenceStartAt: number;
   occurrenceEndAt: number;
@@ -316,6 +312,10 @@ export type CueTimingEvidence = {
   occurrenceHpBeforePct?: number;
   samePhase: boolean;
   sameSpec: boolean;
+  /** Earlier pull: how long the defensive was active around the matched hit. */
+  earlierCoverageBeforeHitSec?: number;
+  earlierCoverageAfterHitSec?: number;
+  earlierCoverageCertainty?: 'observed' | 'estimated';
 };
 
 export type CueNextAction = {

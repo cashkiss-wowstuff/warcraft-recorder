@@ -1,7 +1,9 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
@@ -9,6 +11,7 @@ import type {
   CueRecapIncoming,
   CueRecapTimeline as CueRecapTimelineData,
   CueRecapTimelineDefensive,
+  CueTimingEvidence,
 } from 'main/cues/types';
 import type { SpellInfo } from 'main/deaths/types';
 import { formatCompactAmount, formatCueTime } from 'main/cues/formatCue';
@@ -23,9 +26,14 @@ interface IProps {
   timeline: CueRecapTimelineData;
   incoming: CueRecapIncoming;
   spellInfos: Record<string, SpellInfo>;
+  earlierCoverage?: CueTimingEvidence;
+  earlierLinked?: boolean;
+  onEarlierHoverChange?: (hovered: boolean) => void;
+  onEarlierFocusChange?: (focused: boolean) => void;
+  overlay?: boolean;
 }
 
-const LANE_LABEL = 'w-[92px] shrink-0 text-[10px] text-muted-foreground';
+const LANE_LABEL = 'w-9 shrink-0 text-[10px] text-muted-foreground';
 const INCOMING_CHUNK_SEC = 1.5;
 
 function formatTenths(atSec: number): string {
@@ -78,49 +86,31 @@ function TimelineGrid() {
   );
 }
 
-function IncomingRail({
+function DamageRail({
   timeline,
   hoverRatio,
   onHoverFocus,
   onHoverBlur,
+  onHoverRatioChange,
   trackRef,
 }: {
   timeline: CueRecapTimelineData;
   hoverRatio: number | null;
   onHoverFocus: () => void;
   onHoverBlur: () => void;
+  onHoverRatioChange: (ratio: number | null) => void;
   trackRef: RefObject<HTMLDivElement | null>;
 }) {
+  const instructionId = useId();
   const damage = timeline.damage;
-  const healing = timeline.healing;
-  const initialDamage = buildTimelineSeries(
-    damage,
-    timeline.startAt,
-    timeline.endAt,
-  );
-  const initialHealing = buildTimelineSeries(
-    healing,
-    timeline.startAt,
-    timeline.endAt,
-  );
-  const sharedPeak = Math.max(initialDamage.peak, initialHealing.peak);
   const damageSeries = buildTimelineSeries(
     damage,
     timeline.startAt,
     timeline.endAt,
     TIMELINE_SERIES_BUCKETS,
-    sharedPeak,
-  );
-  const healingSeries = buildTimelineSeries(
-    healing,
-    timeline.startAt,
-    timeline.endAt,
-    TIMELINE_SERIES_BUCKETS,
-    sharedPeak,
   );
   const totalDamage = damage.reduce((sum, event) => sum + event.amount, 0);
-  const totalHealing = healing.reduce((sum, event) => sum + event.amount, 0);
-  const hasVisibleSeries = damage.length > 0 || healing.length > 0;
+  const hasVisibleSeries = damage.length > 0;
 
   const hoverAt =
     hoverRatio === null
@@ -145,31 +135,76 @@ function IncomingRail({
               hit.at <= hoverWindow.endAt + 1e-6,
           )
           .sort((a, b) => a.at - b.at);
-  const tooltipLeft = hoverRatio === null ? 0 : hoverRatio * 100;
+  const hoverValueText =
+    hoverWindow === undefined
+      ? 'Use the arrow keys to inspect incoming damage.'
+      : `${formatTenths(hoverWindow.startAt)} to ${formatTenths(
+          hoverWindow.endAt,
+        )}: ${
+          hoverDamage.length === 0
+            ? 'no incoming damage'
+            : hoverDamage
+                .map(
+                  (hit) =>
+                    `${hit.abilityName} ${formatCompactAmount(hit.amount)} damage`,
+                )
+                .join(', ')
+        }`;
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 0.1 : 0.05;
+    const current = hoverRatio ?? 1;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      onHoverRatioChange(Math.max(0, current - step));
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      onHoverRatioChange(Math.min(1, current + step));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      onHoverRatioChange(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      onHoverRatioChange(1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      onHoverRatioChange(null);
+    }
+  };
 
   return (
     <div
-      className="relative flex items-center gap-2 border-t border-border/30 pt-1.5"
-      data-timeline-rail="damage-healing"
-      data-series-peak={sharedPeak}
-      role="group"
-      aria-label="Damage and healing taken rail"
-      aria-expanded={hoverWindow !== undefined}
+      className="relative flex items-center gap-2 rounded-sm border-t border-border/30 pt-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+      data-timeline-rail="damage"
+      data-series-peak={damageSeries.peak}
+      role="slider"
+      aria-label="Incoming damage timeline"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((hoverRatio ?? 1) * 100)}
+      aria-valuetext={hoverValueText}
+      aria-describedby={instructionId}
       tabIndex={0}
       onFocus={onHoverFocus}
       onBlur={onHoverBlur}
+      onKeyDown={handleKeyDown}
     >
-      <span className={LANE_LABEL}>Damage + healing</span>
+      <span id={instructionId} className="sr-only text-foreground-lighter">
+        Use the left and right arrow keys to inspect incoming damage over time.
+      </span>
+      <span className={LANE_LABEL} aria-hidden="true">
+        Dmg
+      </span>
       <div className="relative h-6 min-w-0 flex-1">
         <div
           ref={trackRef}
           className="relative mx-3 h-full cursor-crosshair"
-          data-timeline-hover-track="damage-healing"
+          data-timeline-hover-track="damage"
         >
           <TimelineGrid />
           {!hasVisibleSeries ? (
-            <span className="absolute inset-0 flex items-center pl-1 text-[10px] text-muted-foreground/70">
-              No damage or healing logged
+            <span className="absolute inset-0 flex items-center ps-1 text-[10px] text-muted-foreground">
+              No damage logged
             </span>
           ) : (
             <svg
@@ -181,27 +216,8 @@ function IncomingRail({
                 totalDamage,
               )} across ${damage.length} ${
                 damage.length === 1 ? 'event' : 'events'
-              }; healing taken: ${formatCompactAmount(
-                totalHealing,
-              )} across ${healing.length} ${
-                healing.length === 1 ? 'event' : 'events'
               }`}
             >
-              <path
-                data-series-area="healing"
-                d={healingSeries.areaD}
-                className="fill-emerald-300/10"
-              />
-              <path
-                data-series-line="healing"
-                d={healingSeries.lineD}
-                className="stroke-emerald-300/60"
-                fill="none"
-                strokeWidth={1}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
               <path
                 data-series-area="damage"
                 d={damageSeries.areaD}
@@ -221,57 +237,52 @@ function IncomingRail({
           )}
 
           {hoverRatio !== null && hoverWindow && (
-            <>
-              <span
-                data-hover-cursor
-                aria-hidden
-                className="pointer-events-none absolute inset-y-0 z-20 w-px bg-foreground/50"
-                style={{ left: `${hoverRatio * 100}%` }}
-              />
-              <div
-                role="tooltip"
-                data-incoming-tooltip
-                data-hover-start={hoverWindow.startAt}
-                data-hover-end={hoverWindow.endAt}
-                style={{
-                  left: `${tooltipLeft}%`,
-                  transform: `translateX(-${tooltipLeft}%)`,
-                }}
-                onPointerMove={(event) => event.stopPropagation()}
-                className="absolute bottom-full z-30 max-h-56 w-60 overflow-y-auto rounded border border-border bg-popover p-2 text-left text-[11px] text-popover-foreground shadow-2xl"
-              >
-                <div className="mb-1 text-[10px] font-semibold text-muted-foreground">
-                  Incoming damage
-                </div>
-                {hoverDamage.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    No incoming damage.
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-0.5">
-                    {hoverDamage.map((hit, index) => (
-                      <li
-                        key={`${hit.at}-${hit.abilityName}-${index}`}
-                        data-damage-event
-                        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2"
-                      >
-                        <span className="tabular-nums text-muted-foreground">
-                          {formatTenths(hit.at)}
-                        </span>
-                        <span className="truncate text-foreground-lighter">
-                          {hit.abilityName}
-                        </span>
-                        <span className="tabular-nums text-foreground-lighter">
-                          -{formatCompactAmount(hit.amount)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </>
+            <span
+              data-hover-cursor
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 z-20 w-px bg-foreground/50"
+              style={{ left: `${hoverRatio * 100}%` }}
+            />
           )}
         </div>
+        {hoverRatio !== null && hoverWindow && (
+          <div
+            role="tooltip"
+            data-incoming-tooltip
+            data-hover-start={hoverWindow.startAt}
+            data-hover-end={hoverWindow.endAt}
+            className="pointer-events-none absolute bottom-full start-0 z-30 mb-1 max-h-40 w-48 max-w-full overflow-y-auto rounded border border-border bg-background p-2 text-left text-[11px] text-foreground-lighter shadow-2xl"
+          >
+            <div className="mb-1 text-[10px] font-semibold text-muted-foreground">
+              Incoming damage
+            </div>
+            {hoverDamage.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground">
+                No incoming damage.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-0.5">
+                {hoverDamage.map((hit, index) => (
+                  <li
+                    key={`${hit.at}-${hit.abilityName}-${index}`}
+                    data-damage-event
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2"
+                  >
+                    <span className="tabular-nums text-muted-foreground">
+                      {formatTenths(hit.at)}
+                    </span>
+                    <span className="truncate text-foreground-lighter">
+                      {hit.abilityName}
+                    </span>
+                    <span className="tabular-nums text-foreground-lighter">
+                      -{formatCompactAmount(hit.amount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -282,31 +293,72 @@ function DefensiveLane({
   timeline,
   spellInfos,
   hoverRatio,
+  earlierCoverage,
+  earlierLinked,
+  onEarlierHoverChange,
+  onEarlierFocusChange,
 }: {
   entries: CueRecapTimelineDefensive[];
   timeline: CueRecapTimelineData;
   spellInfos: Record<string, SpellInfo>;
   hoverRatio: number | null;
+  earlierCoverage?: CueTimingEvidence;
+  earlierLinked: boolean;
+  onEarlierHoverChange?: (hovered: boolean) => void;
+  onEarlierFocusChange?: (focused: boolean) => void;
 }) {
+  const hasEarlier =
+    earlierCoverage?.earlierCoverageBeforeHitSec !== undefined &&
+    earlierCoverage?.earlierCoverageAfterHitSec !== undefined;
+  const earlierFrom = hasEarlier
+    ? Math.max(
+        timeline.startAt,
+        timeline.endAt - (earlierCoverage?.earlierCoverageBeforeHitSec ?? 0),
+      )
+    : undefined;
+  const earlierTo = hasEarlier
+    ? Math.min(
+        timeline.endAt,
+        timeline.endAt + (earlierCoverage?.earlierCoverageAfterHitSec ?? 0),
+      )
+    : undefined;
+  const rowCount = Math.max(1, entries.length) + (hasEarlier ? 1 : 0);
+  const xEarlierFrom =
+    earlierFrom !== undefined
+      ? percentAt(earlierFrom, timeline.startAt, timeline.endAt)
+      : undefined;
+  const xEarlierTo =
+    earlierTo !== undefined
+      ? percentAt(earlierTo, timeline.startAt, timeline.endAt)
+      : undefined;
+  const earlierPullNumber = earlierCoverage?.earlierPullNumber ?? '?';
+  const earlierLabel = earlierCoverage
+    ? `Pull #${earlierPullNumber}: ${earlierCoverage.abilityName} covered the hit.`
+    : '';
+
   return (
     <div
       className="flex items-start gap-2 border-t border-border/30 pt-1.5"
       data-timeline-rail="defensives"
+      role="group"
+      aria-label="Defensives"
     >
-      <span className={`${LANE_LABEL} pt-1`}>Defensives</span>
+      <span className={`${LANE_LABEL} pt-1`} aria-hidden="true">
+        Defs
+      </span>
       <div className="relative min-w-0 flex-1">
         <div
           className="relative mx-3 cursor-crosshair"
           data-timeline-hover-track="defensives"
           style={{
-            height: entries.length > 0 ? entries.length * 22 : 24,
+            height: rowCount * 22,
           }}
         >
           <TimelineGrid />
           {entries.length === 0 && (
-            <span className="absolute inset-0 flex items-center pl-1 text-[10px] text-muted-foreground/70">
+            <div className="relative flex h-[22px] items-center ps-1 text-[10px] text-muted-foreground">
               No defensives pressed
-            </span>
+            </div>
           )}
           {entries.map((entry, index) => {
             const hasActive =
@@ -330,6 +382,8 @@ function DefensiveLane({
               >
                 {hasActive && xFrom !== undefined && xTo !== undefined && (
                   <span
+                    role="note"
+                    aria-label={activeTitle(entry)}
                     title={activeTitle(entry)}
                     data-timeline-event="defensive-active"
                     data-at={entry.activeFrom}
@@ -345,8 +399,8 @@ function DefensiveLane({
                     }}
                   >
                     <span
-                      className={`truncate pr-1 ${
-                        entry.pressedAt !== undefined ? 'pl-4' : 'pl-1'
+                      className={`truncate pe-1 ${
+                        entry.pressedAt !== undefined ? 'ps-4' : 'ps-1'
                       }`}
                     >
                       {entry.abilityName}
@@ -355,6 +409,10 @@ function DefensiveLane({
                 )}
                 {entry.pressedAt !== undefined && xPress !== undefined && (
                   <span
+                    role="note"
+                    aria-label={`Pressed ${entry.abilityName} · ${formatCueTime(
+                      entry.pressedAt,
+                    )}`}
                     title={`Pressed ${entry.abilityName} · ${formatCueTime(
                       entry.pressedAt,
                     )}`}
@@ -379,6 +437,49 @@ function DefensiveLane({
               </div>
             );
           })}
+          {hasEarlier &&
+            earlierCoverage &&
+            xEarlierFrom !== undefined &&
+            xEarlierTo !== undefined && (
+              <div
+                className="relative h-[22px]"
+                data-timeline-earlier-pull
+                data-ability-id={earlierCoverage.abilityId}
+              >
+                <span
+                  tabIndex={0}
+                  role="note"
+                  aria-label={earlierLabel}
+                  data-earlier-certainty={
+                    earlierCoverage.earlierCoverageCertainty
+                  }
+                  data-earlier-linked={earlierLinked ? 'true' : 'false'}
+                  onMouseEnter={() => onEarlierHoverChange?.(true)}
+                  onMouseLeave={() => onEarlierHoverChange?.(false)}
+                  onFocus={() => onEarlierFocusChange?.(true)}
+                  onBlur={() => onEarlierFocusChange?.(false)}
+                  className={`absolute top-1/2 flex h-4 -translate-y-1/2 items-center rounded-sm border border-dashed border-sky-400/60 bg-sky-400/10 text-[9px] leading-none text-sky-200 outline-none transition-shadow focus-visible:ring-1 focus-visible:ring-sky-300 ${
+                    earlierLinked ? 'ring-1 ring-sky-300/80' : ''
+                  }`}
+                  style={{
+                    left: `${xEarlierFrom}%`,
+                    width: `${Math.max(1.5, xEarlierTo - xEarlierFrom)}%`,
+                  }}
+                >
+                  <span className="flex h-full min-w-0 flex-1 items-center overflow-hidden">
+                    <CueAbilityIcon
+                      abilityId={earlierCoverage.abilityId}
+                      abilityName={earlierCoverage.abilityName}
+                      spellInfos={spellInfos}
+                      className="ms-0.5 h-3 w-3"
+                    />
+                    <span className="truncate px-1">
+                      Pull #{earlierPullNumber} · {earlierCoverage.abilityName}
+                    </span>
+                  </span>
+                </span>
+              </div>
+            )}
           {hoverRatio !== null && (
             <span
               data-hover-cursor
@@ -393,7 +494,17 @@ function DefensiveLane({
   );
 }
 
-const CueRecapTimeline = ({ timeline, incoming, spellInfos }: IProps) => {
+const CueRecapTimeline = ({
+  timeline,
+  incoming,
+  spellInfos,
+  earlierCoverage,
+  earlierLinked = false,
+  onEarlierHoverChange,
+  onEarlierFocusChange,
+  overlay = false,
+}: IProps) => {
+  const headingId = useId();
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const chartTrackRef = useRef<HTMLDivElement>(null);
 
@@ -423,13 +534,19 @@ const CueRecapTimeline = ({ timeline, incoming, spellInfos }: IProps) => {
 
   return (
     <section
-      aria-label="Before the lethal hit"
+      aria-labelledby={headingId}
       data-recap-timeline
-      className="rounded border border-border bg-background/40 p-2.5"
-      onMouseLeave={clearHover}
+      className={
+        overlay
+          ? 'rounded-md bg-background-higher p-3'
+          : 'rounded border border-border bg-background/40 p-2.5'
+      }
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-        <h4 className="text-[10px] font-semibold text-muted-foreground">
+        <h4
+          id={headingId}
+          className="text-[10px] font-semibold text-muted-foreground"
+        >
           Before the lethal hit
         </h4>
         <span
@@ -440,7 +557,10 @@ const CueRecapTimeline = ({ timeline, incoming, spellInfos }: IProps) => {
         </span>
       </div>
 
-      <div className="mt-1.5 flex gap-2 text-[9px] tabular-nums text-muted-foreground">
+      <div
+        className="mt-1.5 flex gap-2 text-[9px] tabular-nums text-muted-foreground"
+        aria-hidden="true"
+      >
         <span className={LANE_LABEL} />
         <div className="mx-3 flex min-w-0 flex-1 justify-between">
           <span>-{timeline.windowSec}s</span>
@@ -449,25 +569,32 @@ const CueRecapTimeline = ({ timeline, incoming, spellInfos }: IProps) => {
         </div>
       </div>
 
-      <div
-        className="flex flex-col"
-        data-timeline-hover-area
-        onPointerMove={handleHoverMove}
-        onPointerLeave={clearHover}
-        onPointerCancel={clearHover}
-      >
-        <IncomingRail
-          timeline={timeline}
-          hoverRatio={hoverRatio}
-          onHoverFocus={() => setHoverRatio((ratio) => ratio ?? 1)}
-          onHoverBlur={clearHover}
-          trackRef={chartTrackRef}
-        />
+      <div className="flex flex-col">
+        <div
+          className="-m-1 rounded-sm p-1"
+          data-timeline-hover-area
+          onPointerMove={handleHoverMove}
+          onPointerLeave={clearHover}
+          onPointerCancel={clearHover}
+        >
+          <DamageRail
+            timeline={timeline}
+            hoverRatio={hoverRatio}
+            onHoverFocus={() => setHoverRatio((ratio) => ratio ?? 1)}
+            onHoverBlur={clearHover}
+            onHoverRatioChange={setHoverRatio}
+            trackRef={chartTrackRef}
+          />
+        </div>
         <DefensiveLane
           entries={timeline.defensives}
           timeline={timeline}
           spellInfos={spellInfos}
           hoverRatio={hoverRatio}
+          earlierCoverage={earlierCoverage}
+          earlierLinked={earlierLinked}
+          onEarlierHoverChange={onEarlierHoverChange}
+          onEarlierFocusChange={onEarlierFocusChange}
         />
       </div>
     </section>

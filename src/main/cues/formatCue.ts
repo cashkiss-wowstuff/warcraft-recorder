@@ -1,4 +1,4 @@
-import type { CueCardFinding, CueRecapLethal } from './types';
+import type { CueCard, CueCardFinding, CueRecapLethal } from './types';
 
 export function formatCueTime(atSec: number): string {
   const total = Math.max(0, Math.round(atSec));
@@ -35,6 +35,22 @@ export function compactLethalSummary(lethal: CueRecapLethal): string {
     parts.push(`-${formatCompactAmount(lethal.amount)}`);
   }
   return parts.join(' ');
+}
+
+/** Title shown at the top of a cue card. */
+export function cueTitle(card: CueCard): string {
+  const lethal = card.recap?.lethal;
+  if (!lethal) {
+    return card.primary;
+  }
+  if (lethal.observed) {
+    const amount =
+      lethal.amount !== undefined
+        ? ` (-${formatCompactAmount(lethal.amount)})`
+        : '';
+    return `You were killed by ${lethal.abilityName}${amount}`;
+  }
+  return `You died at ${formatCueTime(lethal.at)}`;
 }
 
 export function findingLabel(finding: CueCardFinding): string {

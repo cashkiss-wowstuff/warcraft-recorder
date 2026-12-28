@@ -263,14 +263,7 @@ describe('evaluatePull death recap', () => {
       [16, 'Shadow Bolt', 40],
       [17.2, 'Big Hit', 60],
     ]);
-    expect(recap.timeline.healing).toEqual([
-      {
-        at: 15.5,
-        abilityName: 'Flash Heal',
-        amount: 20,
-        hpAfterPct: 90,
-      },
-    ]);
+    expect('healing' in recap.timeline).toBe(false);
     expect(
       recap.timeline.defensives.map((entry) => ({
         name: entry.abilityName,
@@ -517,7 +510,9 @@ describe('evaluatePull optional timing cue', () => {
       shiftSec: 2,
       shortText: 'Ice Block +2s',
     });
-    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
+    expect(action.text).toBe(
+      'You lived through this 1 pull ago. What changed? Delay Ice Block by 2s, or ask for an external to cover Big Hit.',
+    );
     expect(action.evidence).toEqual({
       abilityId: SPELL_ICE_BLOCK,
       abilityName: 'Ice Block',
@@ -526,6 +521,8 @@ describe('evaluatePull optional timing cue', () => {
       gapSec: 1.2,
       coverageBasis: 'cast-duration',
       earlierPullKey: earlier.pullKey,
+      earlierPullNumber: 1,
+      earlierPullsAgo: 1,
       earlierPullStart: EARLIER_START,
       occurrenceStartAt: 10.1,
       occurrenceEndAt: 10.1,
@@ -533,6 +530,9 @@ describe('evaluatePull optional timing cue', () => {
       occurrenceHpBeforePct: 80,
       samePhase: true,
       sameSpec: true,
+      earlierCoverageBeforeHitSec: 5.1,
+      earlierCoverageAfterHitSec: 0,
+      earlierCoverageCertainty: 'observed',
     });
     expect(card.primary).toBe('Big Hit -60');
     expect(JSON.stringify({ primary: card.primary, action })).not.toMatch(
@@ -585,7 +585,9 @@ describe('evaluatePull optional timing cue', () => {
     expect(action.evidence.coverageBasis).toBe('aura-removed');
     expect(action.evidence.coverageEndAt).toBe(16.2);
     expect(action.shiftSec).toBe(2);
-    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
+    expect(action.text).toBe(
+      'You lived through this 1 pull ago. What changed? Delay Ice Block by 2s, or ask for an external to cover Big Hit.',
+    );
   });
 
   it('does not attach a cue for ambiguous or mismatched evidence', () => {

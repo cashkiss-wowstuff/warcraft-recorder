@@ -1,5 +1,4 @@
 import { auraStateAt } from './defensiveEvidence';
-import { formatCueTime } from './formatCue';
 import { percentOf } from './recap';
 import type {
   CueNextAction,
@@ -187,9 +186,72 @@ function findLethalOccurrence(
   return matches[0];
 }
 
+type CoverageAroundHit = {
+  beforeSec: number;
+  afterSec: number;
+  certainty: 'observed' | 'estimated';
+};
+
+function coverageAroundHit(
+  timeline: Timeline,
+  ability: SurvivalAbility,
+  hitTs: number,
+): CoverageAroundHit | undefined {
+  const auras = timeline.auras
+    .filter(
+      (aura) =>
+        aura.targetGuid === timeline.ownGuid && aura.spellId === ability.id,
+    )
+    .sort((a, b) => a.ts - b.ts);
+  let openAt: number | undefined;
+  for (const aura of auras) {
+    if (aura.applied) {
+      openAt = aura.ts;
+    } else if (openAt !== undefined) {
+      if (openAt <= hitTs && aura.ts >= hitTs) {
+        return {
+          beforeSec: round1((hitTs - openAt) / 1000),
+          afterSec: round1((aura.ts - hitTs) / 1000),
+          certainty: 'observed',
+        };
+      }
+      openAt = undefined;
+    }
+  }
+  if (openAt !== undefined && openAt <= hitTs) {
+    return {
+      beforeSec: round1((hitTs - openAt) / 1000),
+      afterSec: 0,
+      certainty: 'observed',
+    };
+  }
+  const casts = timeline.casts
+    .filter(
+      (cast) =>
+        cast.own &&
+        cast.kind === 'success' &&
+        cast.abilityId === ability.id &&
+        cast.ts <= hitTs,
+    )
+    .sort((a, b) => a.ts - b.ts);
+  const cast = casts[casts.length - 1];
+  if (cast && ability.durationSec > 0) {
+    const endTs = cast.ts + ability.durationSec * 1000;
+    if (endTs >= hitTs) {
+      return {
+        beforeSec: round1((hitTs - cast.ts) / 1000),
+        afterSec: round1((endTs - hitTs) / 1000),
+        certainty: 'estimated',
+      };
+    }
+  }
+  return undefined;
+}
+
 type EarlierMatch = {
   pull: PullRecord;
   occurrence: Occurrence;
+  hitTs: number;
   occurrenceDamage: number;
   occurrenceHpBeforePct?: number;
   samePhase: boolean;
@@ -272,6 +334,7 @@ function earlierOccurrenceMatch(
     matches.push({
       pull: previous,
       occurrence,
+      hitTs: ticks[ticks.length - 1].ts,
       occurrenceDamage,
       occurrenceHpBeforePct: hpPct,
       samePhase:
@@ -356,12 +419,37 @@ export function selectTimingAction(args: {
     return b.occurrence.startAt - a.occurrence.startAt;
   });
   const best = matches[0];
+  const earlierChronological = previousPulls
+    .filter(
+      (pull) =>
+        pull.identity.playerGuid === timeline.identity.playerGuid &&
+        pull.identity.encounterId === timeline.identity.encounterId &&
+        pull.identity.difficultyId === timeline.identity.difficultyId &&
+        pull.identity.start < timeline.identity.start,
+    )
+    .sort((a, b) => a.identity.start - b.identity.start);
+  const earlierIndex = earlierChronological.findIndex(
+    (pull) => pull.pullKey === best.pull.pullKey,
+  );
+  const earlierPullNumber = Math.max(1, earlierIndex + 1);
+  const earlierPullsAgo =
+    earlierIndex >= 0 ? earlierChronological.length - earlierIndex : undefined;
 
   const gapSec = expiring.gapMs / 1000;
   const shiftSec = Math.max(1, Math.ceil(gapSec + 0.5));
-  const delayedCastAt = round1(expiring.castAt + shiftSec);
+  const livedAgo =
+    earlierPullsAgo === undefined
+      ? 'earlier'
+      : earlierPullsAgo === 1
+        ? '1 pull ago'
+        : `${earlierPullsAgo} pulls ago`;
   const ability = expiring.ability;
   const earlierAt = round1(best.occurrence.startAt);
+  const earlierCoverage = coverageAroundHit(
+    best.pull.timeline,
+    ability,
+    best.hitTs,
+  );
 
   const evidence: CueTimingEvidence = {
     abilityId: ability.id,
@@ -371,6 +459,8 @@ export function selectTimingAction(args: {
     gapSec: round1(gapSec),
     coverageBasis: expiring.basis,
     earlierPullKey: best.pull.pullKey,
+    earlierPullNumber,
+    earlierPullsAgo,
     earlierPullStart: best.pull.identity.start,
     occurrenceStartAt: earlierAt,
     occurrenceEndAt: round1(best.occurrence.endAt),
@@ -378,6 +468,9 @@ export function selectTimingAction(args: {
     occurrenceHpBeforePct: best.occurrenceHpBeforePct,
     samePhase: best.samePhase,
     sameSpec: true,
+    earlierCoverageBeforeHitSec: earlierCoverage?.beforeSec ?? 0,
+    earlierCoverageAfterHitSec: earlierCoverage?.afterSec ?? 0,
+    earlierCoverageCertainty: earlierCoverage?.certainty ?? 'estimated',
   };
 
   return {
@@ -386,7 +479,7 @@ export function selectTimingAction(args: {
     abilityName: ability.name,
     shiftSec,
     shortText: `${ability.name} +${shiftSec}s`,
-    text: `Try pressing ${ability.name} ${shiftSec}s later, around ${formatCueTime(delayedCastAt)}.`,
+    text: `You lived through this ${livedAgo}. What changed? Delay ${ability.name} by ${shiftSec}s, or ask for an external to cover ${kb.abilityName}.`,
     evidence,
   };
 }

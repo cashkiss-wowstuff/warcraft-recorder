@@ -320,7 +320,6 @@ function defaultRecap(): NonNullable<CueCard['recap']> {
       startAt: -4.4,
       endAt: 5.6,
       damage: [],
-      healing: [],
       defensives: [],
     },
     incoming: {

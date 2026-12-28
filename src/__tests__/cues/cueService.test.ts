@@ -306,7 +306,9 @@ describe('cue service and shared death annotations', () => {
     const action = card.recap!.nextAction!;
     expect(action.abilityName).toBe('Ice Block');
     expect(action.shiftSec).toBe(2);
-    expect(action.text).toBe('Try pressing Ice Block 2s later, around 0:10.');
+    expect(action.text).toBe(
+      'You lived through this 1 pull ago. What changed? Delay Ice Block by 2s, or ask for an external to cover Big Hit.',
+    );
     expect(action.evidence.coverageBasis).toBe('cast-duration');
     expect(action.evidence.occurrenceDamage).toBe(60);
     expect(action.evidence.earlierPullKey).toBe(earlierRecord.pullKey);

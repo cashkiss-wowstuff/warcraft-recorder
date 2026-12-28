@@ -365,21 +365,6 @@ function buildRecapTimeline(
       hpAfterPct: percentOf(hit.hpAfter, hit.maxHp),
     }));
 
-  const healing = timeline.heals
-    .filter(
-      (heal) =>
-        (heal.targetGuid === timeline.ownGuid || heal.isOwn) &&
-        heal.amount > 0 &&
-        inWindow(heal.ts),
-    )
-    .sort((a, b) => a.ts - b.ts)
-    .map((heal) => ({
-      at: heal.at,
-      abilityName: heal.abilityName,
-      amount: heal.amount,
-      hpAfterPct: percentOf(heal.hpAfter, heal.maxHp),
-    }));
-
   const ownCasts = timeline.casts
     .filter(
       (cast) =>
@@ -494,7 +479,7 @@ function buildRecapTimeline(
       a.abilityId - b.abilityId,
   );
 
-  return { windowSec, startAt, endAt: lethalAt, damage, healing, defensives };
+  return { windowSec, startAt, endAt: lethalAt, damage, defensives };
 }
 
 function buildRecapDebuffs(

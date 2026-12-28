@@ -52,7 +52,7 @@ function recapWith(overrides: Partial<CueRecap> = {}): CueRecap {
 }
 
 describe('CueCard', () => {
-  it('renders the compact death recap with a visual timeline, incoming context, and compact defensive states', () => {
+  it('renders the compact death recap with a visual timeline and incoming context', () => {
     const card = makeCard({
       id: 'card-1',
       timestamp: 17.2,
@@ -129,14 +129,6 @@ describe('CueCard', () => {
               amount: 60,
               hpBeforePct: 50,
               hpAfterPct: 0,
-            },
-          ],
-          healing: [
-            {
-              at: 15.5,
-              abilityName: 'Flash Heal',
-              amount: 20,
-              hpAfterPct: 90,
             },
           ],
           defensives: [
@@ -228,7 +220,14 @@ describe('CueCard', () => {
     );
     expect(
       rails.map((rail) => rail.getAttribute('data-timeline-rail')),
-    ).toEqual(['damage-healing', 'defensives']);
+    ).toEqual(['damage', 'defensives']);
+    expect(screen.getByText('Dmg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('Defs')).toHaveAttribute('aria-hidden', 'true');
+    expect(
+      container.querySelector('[data-timeline-rail="defensives"]'),
+    ).toHaveAttribute('aria-label', 'Defensives');
+    expect(screen.queryByText('Damage + healing')).not.toBeInTheDocument();
+    expect(screen.queryByText('Defensives')).not.toBeInTheDocument();
     expect(container.querySelector('[data-lead-up-kind]')).toBeNull();
     expect(
       container.querySelectorAll('[data-timeline-event="damage"]'),
@@ -237,9 +236,7 @@ describe('CueCard', () => {
       container.querySelectorAll('[data-timeline-event="healing"]'),
     ).toHaveLength(0);
 
-    const flowRail = container.querySelector(
-      '[data-timeline-rail="damage-healing"]',
-    )!;
+    const flowRail = container.querySelector('[data-timeline-rail="damage"]')!;
     expect(flowRail).toHaveAttribute('data-series-peak', '60');
     const damageLine = flowRail.querySelector(
       'path[data-series-line="damage"]',
@@ -249,15 +246,14 @@ describe('CueCard', () => {
     expect(
       flowRail.querySelector('path[data-series-area="damage"]'),
     ).not.toBeNull();
-    const healingLine = flowRail.querySelector(
-      'path[data-series-line="healing"]',
-    )!;
-    expect(healingLine).toHaveClass('stroke-emerald-300/60');
+    expect(
+      flowRail.querySelector('path[data-series-line="healing"]'),
+    ).toBeNull();
     expect(
       flowRail.querySelector('path[data-series-area="healing"]'),
-    ).not.toBeNull();
+    ).toBeNull();
     expect(flowRail.querySelector('svg')?.getAttribute('aria-label')).toBe(
-      'Damage taken: 130 across 3 events; healing taken: 20 across 1 event',
+      'Damage taken: 130 across 3 events',
     );
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
@@ -293,7 +289,15 @@ describe('CueCard', () => {
     expect(chunkTooltip).not.toHaveTextContent('0:11.7');
     expect(chunkTooltip).toHaveAttribute('data-hover-start', '11.7');
     expect(chunkTooltip).toHaveAttribute('data-hover-end', '13.2');
-    expect(chunkTooltip.style.left).toBe('50%');
+    expect(chunkTooltip).toHaveClass(
+      'pointer-events-none',
+      'bottom-full',
+      'start-0',
+      'w-48',
+      'max-w-full',
+    );
+    expect(chunkTooltip.style.left).toBe('');
+    expect(chunkTooltip.style.transform).toBe('');
     expect(
       Array.from(chunkTooltip.querySelectorAll('[data-damage-event]')).map(
         (item) => item.textContent,
@@ -304,7 +308,8 @@ describe('CueCard', () => {
     chunkTooltip = screen.getByRole('tooltip');
     expect(chunkTooltip).toHaveAttribute('data-hover-start', '13.2');
     expect(chunkTooltip).toHaveAttribute('data-hover-end', '14.7');
-    expect(chunkTooltip.style.left).toBe('70%');
+    expect(chunkTooltip.style.left).toBe('');
+    expect(chunkTooltip.style.transform).toBe('');
     expect(chunkTooltip).toHaveTextContent('No incoming damage.');
     expect(chunkTooltip.querySelector('[data-damage-event]')).toBeNull();
 
@@ -312,8 +317,9 @@ describe('CueCard', () => {
     chunkTooltip = screen.getByRole('tooltip');
     expect(chunkTooltip).toHaveAttribute('data-hover-start', '16.2');
     expect(chunkTooltip).toHaveAttribute('data-hover-end', '17.2');
-    expect(chunkTooltip.style.left).toBe('100%');
-    expect(chunkTooltip.style.transform).toBe('translateX(-100%)');
+    expect(chunkTooltip.style.left).toBe('');
+    expect(chunkTooltip.style.transform).toBe('');
+    expect(chunkTooltip).toHaveClass('w-48', 'max-w-full');
     expect(
       Array.from(chunkTooltip.querySelectorAll('[data-damage-event]')).map(
         (item) => item.textContent,
@@ -326,23 +332,42 @@ describe('CueCard', () => {
     const defensiveTrack = container.querySelector(
       '[data-timeline-hover-track="defensives"]',
     ) as HTMLElement;
+    expect(hoverArea.contains(flowRail)).toBe(true);
+    expect(hoverArea.contains(defensiveTrack)).toBe(false);
+    expect(hoverArea).toHaveClass('-m-1', 'p-1');
     defensiveTrack.getBoundingClientRect = hoverTrack.getBoundingClientRect;
     pointerMove(defensiveTrack, 500);
-    chunkTooltip = screen.getByRole('tooltip');
-    expect(chunkTooltip).toHaveTextContent('Incoming damage');
-    expect(
-      Array.from(chunkTooltip.querySelectorAll('[data-damage-event]')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['0:13.0Big Hit-30']);
-    expect(chunkTooltip).not.toHaveTextContent('Ice Block');
-    expect(chunkTooltip).not.toHaveTextContent('Prismatic Barrier');
-    expect(defensiveTrack.querySelector('[data-hover-cursor]')).toHaveStyle({
-      left: '50%',
-    });
+    expect(screen.getByRole('tooltip')).toHaveAttribute(
+      'data-hover-start',
+      '16.2',
+    );
 
     fireEvent.pointerLeave(hoverArea);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    pointerMove(defensiveTrack, 500);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    expect(flowRail).toHaveAttribute('role', 'slider');
+    expect(flowRail).toHaveAccessibleName('Incoming damage timeline');
+    fireEvent.focus(flowRail);
+    const focusedTooltip = screen.getByRole('tooltip');
+    const focusedStart = focusedTooltip.getAttribute('data-hover-start');
+    expect(flowRail).toHaveAttribute(
+      'aria-valuetext',
+      '0:16.2 to 0:17.2: Big Hit 60 damage',
+    );
+    fireEvent.keyDown(flowRail, { key: 'Home' });
+    expect(
+      screen.getByRole('tooltip').getAttribute('data-hover-start'),
+    ).not.toBe(focusedStart);
+    expect(flowRail.getAttribute('aria-valuetext')).not.toContain('16.2');
+    fireEvent.keyDown(flowRail, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(flowRail).toHaveAttribute(
+      'aria-valuetext',
+      'Use the arrow keys to inspect incoming damage.',
+    );
+    fireEvent.blur(flowRail);
 
     pointerMove(hoverArea, 500);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
@@ -369,43 +394,22 @@ describe('CueCard', () => {
       '8',
       '13.5',
     ]);
+    expect(active[0]).toHaveAttribute(
+      'aria-label',
+      'Ice Block active 0:08–0:16 (estimated from cast duration)',
+    );
+    expect(presses[0]).toHaveAttribute(
+      'aria-label',
+      'Pressed Ice Block · 0:08',
+    );
     expect(presses[1]).toHaveAttribute(
       'title',
       'Pressed Prismatic Barrier · 0:14',
     );
 
-    const bucket = container.querySelector(
-      '[data-defensive-bucket]',
-    ) as HTMLElement;
-    const topRow = article!.firstElementChild as HTMLElement;
-    expect(topRow).toContainElement(bucket);
-    expect(screen.getByText('Defensives at death')).toBeInTheDocument();
-    expect(bucket.querySelector('[data-cue-debuffs]')).toHaveTextContent(
-      'DebuffsVenom Rupture',
-    );
-    expect(screen.getByText('Active at death')).toBeInTheDocument();
-    expect(screen.getByText('On cooldown · 3m 51s · est.')).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Stoneform: State unknown'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('State unknown')).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Prismatic Barrier: Active at death'),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText('Prismatic Barrier: observed active (aura).'),
-    ).not.toBeInTheDocument();
-    expect(
-      bucket
-        .querySelector(`[data-ability-id="${SPELL_BARRIER}"]`)
-        ?.getAttribute('aria-label'),
-    ).toBe('Prismatic Barrier: Active at death');
-    const icons = bucket.querySelectorAll('img');
-    expect(Array.from(icons).map((img) => img.getAttribute('src'))).toEqual([
-      'https://wow.zamimg.com/images/wow/icons/large/spell_arcane_prismaticcloak.jpg',
-      'https://wow.zamimg.com/images/wow/icons/large/spell_frost_frost.jpg',
-      'https://wow.zamimg.com/images/wow/icons/large/spell_shadow_unholystrength.jpg',
-    ]);
+    expect(screen.queryByText('Defensives at death')).not.toBeInTheDocument();
+    expect(screen.queryByText('Debuffs')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-defensive-bucket]')).toBeNull();
     expect(
       screen.getByText('Defensive list incomplete: spec is unknown.'),
     ).toBeInTheDocument();
@@ -430,7 +434,7 @@ describe('CueCard', () => {
           abilityName: 'Ice Block',
           shiftSec: 2,
           shortText: 'Ice Block +2s',
-          text: 'Try pressing Ice Block 2s later, around 0:10.',
+          text: 'You lived through this 2 pulls ago. What changed? Delay Ice Block by 2s, or ask for an external to cover Big Hit.',
           evidence: {
             abilityId: SPELL_ICE_BLOCK,
             abilityName: 'Ice Block',
@@ -439,12 +443,17 @@ describe('CueCard', () => {
             gapSec: 1.2,
             coverageBasis: 'cast-duration',
             earlierPullStart: 0,
+            earlierPullNumber: 3,
+            earlierPullsAgo: 2,
             occurrenceStartAt: 10.1,
             occurrenceEndAt: 10.1,
-            occurrenceDamage: 60,
+            occurrenceDamage: 30,
             occurrenceHpBeforePct: 80,
             samePhase: true,
             sameSpec: true,
+            earlierCoverageBeforeHitSec: 4.8,
+            earlierCoverageAfterHitSec: 0,
+            earlierCoverageCertainty: 'observed',
           },
         },
       }),
@@ -465,21 +474,72 @@ describe('CueCard', () => {
     expect(screen.getByText('Next pull cue')).toBeInTheDocument();
     expect(screen.getByText('Ice Block +2s')).toBeInTheDocument();
     expect(
-      screen.getByText('Try pressing Ice Block 2s later, around 0:10.'),
+      screen.getByText(
+        'You lived through this 2 pulls ago. What changed? Delay Ice Block by 2s, or ask for an external to cover Big Hit.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText('Estimated end 1.2s before Big Hit at HP 40%.'),
     ).toBeInTheDocument();
     const actionText = action!.textContent ?? '';
     expect(actionText).not.toContain('Earlier pull');
+    expect(actionText).not.toContain('Try pressing');
     expect(actionText).not.toContain('Consider pressing');
     expect(actionText).not.toContain('Timing observation only');
-    expect(earlier).toHaveTextContent('Earlier pull · observed');
-    expect(earlier).toHaveTextContent('0:10 · same phase · same spec');
+    expect(earlier).toHaveTextContent('Pull #3 · observed');
     expect(earlier).toHaveTextContent(
-      'Ice Block was active for the same hit: 60 damage, HP 80%.',
+      'Why did you use Ice Block differently from Pull #3, where you lived?',
     );
+    expect(earlier).toHaveTextContent('0:10 · same phase · same spec');
+    expect(earlier!.querySelector('[data-earlier-outcome]')).toBeNull();
+    expect(earlier).not.toHaveTextContent('Lived');
+    expect(earlier).not.toHaveTextContent('Died this pull');
+    expect(earlier).not.toHaveTextContent('%');
+    expect(earlier).not.toHaveTextContent('covered the hit:');
+    expect(
+      screen.queryByRole('link', { name: 'Show on timeline' }),
+    ).not.toBeInTheDocument();
     expect(earlier!.contains(action!)).toBe(false);
+
+    // Interactive prototype: earlier pull coverage is overlaid on the current timeline.
+    const earlierCoverage = container.querySelector(
+      '[data-timeline-earlier-pull]',
+    );
+    expect(earlierCoverage).not.toBeNull();
+    expect(earlierCoverage).toHaveAttribute('data-ability-id', '45438');
+    expect(earlierCoverage).toHaveTextContent('Pull #3 · Ice Block');
+    expect(earlierCoverage!.querySelector('span')).toHaveStyle({
+      width: '48%',
+    });
+    const ghost = earlierCoverage!.querySelector(
+      '[role="note"]',
+    ) as HTMLElement;
+    expect(ghost).not.toBeNull();
+    expect(ghost).toHaveAttribute(
+      'aria-label',
+      'Pull #3: Ice Block covered the hit.',
+    );
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'false');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(ghost);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'true');
+    expect(earlier).toHaveAttribute('data-earlier-linked', 'true');
+    fireEvent.mouseLeave(ghost);
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'false');
+    fireEvent.focus(ghost);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'true');
+    fireEvent.blur(ghost);
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'false');
+
+    fireEvent.mouseEnter(earlier!);
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'true');
+    expect(earlier).toHaveAttribute('data-earlier-linked', 'true');
+    fireEvent.mouseLeave(earlier!);
+    expect(ghost).toHaveAttribute('data-earlier-linked', 'false');
+    expect(earlier).toHaveAttribute('data-earlier-linked', 'false');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('shows the red repeat indicator and repeat callout only when different from primary', () => {
@@ -517,19 +577,16 @@ describe('CueCard', () => {
     ).toHaveLength(1);
   });
 
-  it('renders an explicit empty defensive message when no validated personal defensives are configured', () => {
+  it('leaves defensive and debuff inventory out of the cue card', () => {
     const card = makeCard({
       recap: recapWith({ defensiveStates: [] }),
     });
-    render(
+    const { container } = render(
       <CueCard card={card} videoAttached={false} spellInfos={SPELL_INFOS} />,
     );
-    expect(
-      screen.getByText('No personal defensives configured.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText('one cue for the next pull'),
-    ).not.toBeInTheDocument();
+    expect(container.querySelector('[data-defensive-bucket]')).toBeNull();
+    expect(screen.queryByText('Defensives at death')).not.toBeInTheDocument();
+    expect(screen.queryByText('Debuffs')).not.toBeInTheDocument();
   });
 
   it('disables jump when no video is attached or no callback is provided', () => {
@@ -593,35 +650,19 @@ describe('CueCard', () => {
     expect(onJump).toHaveBeenCalledWith(card);
   });
 
-  it('renders dismissal controls and hides the removed feedback button', () => {
+  it('has no dismissal or feedback controls', () => {
     const card = makeCard();
-    const onDismiss = jest.fn();
-    const { rerender } = render(
-      <CueCard
-        card={card}
-        videoAttached={false}
-        spellInfos={SPELL_INFOS}
-        onDismiss={onDismiss}
-        size="takeover"
-      />,
+    render(
+      <CueCard card={card} videoAttached={false} spellInfos={SPELL_INFOS} />,
     );
-    expect(document.querySelector('[data-cue-size="takeover"]')).not.toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /dismiss/i }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'This was not helpful' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Useful' }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-    rerender(
-      <CueCard
-        card={card}
-        videoAttached={false}
-        spellInfos={SPELL_INFOS}
-        onDismiss={onDismiss}
-      />,
-    );
-    expect(document.querySelector('[data-cue-size="inline"]')).not.toBeNull();
   });
 });

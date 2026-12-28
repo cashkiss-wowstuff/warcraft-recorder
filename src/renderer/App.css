@@ -1330,19 +1330,24 @@ input[type='submit'].btn-block {
   border-radius: 5px;
 }
 
-/* Low-contrast scrollbar for the deaths panel. */
-.deaths-scrollbar::-webkit-scrollbar {
+/* Low-contrast scrollbar for the deaths panel and cue overlay. */
+.deaths-scrollbar::-webkit-scrollbar,
+.cue-scrollbar::-webkit-scrollbar {
   width: 6px;
 }
 .deaths-scrollbar::-webkit-scrollbar-track,
-.deaths-scrollbar::-webkit-scrollbar-corner {
+.deaths-scrollbar::-webkit-scrollbar-corner,
+.cue-scrollbar::-webkit-scrollbar-track,
+.cue-scrollbar::-webkit-scrollbar-corner {
   background: transparent;
 }
-.deaths-scrollbar::-webkit-scrollbar-thumb {
+.deaths-scrollbar::-webkit-scrollbar-thumb,
+.cue-scrollbar::-webkit-scrollbar-thumb {
   background-color: #2f2f2f;
   border-radius: 999px;
 }
-.deaths-scrollbar::-webkit-scrollbar-thumb:hover {
+.deaths-scrollbar::-webkit-scrollbar-thumb:hover,
+.cue-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: #4a4a4a;
 }
 

@@ -1,43 +1,11 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
-import CueRail from 'renderer/CueRail';
-import CueTakeover from 'renderer/CueTakeover';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import CueOverlay from 'renderer/CueOverlay';
 import type { CueRecap } from 'main/cues/types';
 import { makeCard } from 'testFixtures/cueFixtures';
 
-jest.mock('renderer/components/Tooltip/Tooltip', () => {
-  const React = require('react');
-  return {
-    Tooltip: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-  };
-});
-
-const ipc = {
-  getSpellInfo: jest.fn(),
-};
-
-const SPELLS = {
-  '1001': { id: 1001, name: 'Shield Wall', icon: 'ability_warrior_shieldwall' },
-  '1002': { id: 1002, name: 'Last Stand', icon: 'spell_holy_ashestoashes' },
-};
-
-beforeEach(() => {
-  ipc.getSpellInfo.mockReset();
-  ipc.getSpellInfo.mockResolvedValue(SPELLS);
-  (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
-});
-
-afterEach(cleanup);
+jest.mock('renderer/useCueSpellInfos', () => () => ({}));
 
 function recapWith(overrides: Partial<CueRecap>): CueRecap {
   return { ...makeCard().recap!, ...overrides };
@@ -49,19 +17,7 @@ const first = makeCard({
   finding: 'recap',
   findingLabel: 'Death recap',
   primary: 'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
-  recap: recapWith({
-    defensiveStates: [
-      {
-        abilityId: 1001,
-        abilityName: 'Shield Wall',
-        cooldownSec: 120,
-        state: 'active',
-        certainty: 'observed',
-        basis: 'aura',
-        text: 'Shield Wall: observed active (aura).',
-      },
-    ],
-  }),
+  recap: recapWith({}),
 });
 
 const second = makeCard({
@@ -74,33 +30,13 @@ const second = makeCard({
   repeat: true,
   repeatCallout: 'Same killing blow as the last pull: Extinguish at ~0:14.',
   recap: recapWith({
-    defensiveStates: [
-      {
-        abilityId: 1001,
-        abilityName: 'Shield Wall',
-        cooldownSec: 120,
-        state: 'active',
-        certainty: 'observed',
-        basis: 'aura',
-        text: 'Shield Wall: observed active (aura).',
-      },
-      {
-        abilityId: 1002,
-        abilityName: 'Last Stand',
-        cooldownSec: 45,
-        state: 'ready',
-        certainty: 'estimated',
-        basis: 'observed-casts',
-        text: 'Last Stand: estimated ready (based on logged casts; pre-window history is not logged).',
-      },
-    ],
     nextAction: {
       kind: 'delayDefensive',
       abilityId: 1001,
       abilityName: 'Shield Wall',
       shiftSec: 3,
       shortText: 'Shield Wall +3s',
-      text: 'Shield Wall expired before Extinguish. Consider pressing Shield Wall about 3s later.',
+      text: 'You lived through this 2 pulls ago. What changed? Delay Shield Wall by 3s, or ask for an external to cover Extinguish.',
       evidence: {
         abilityId: 1001,
         abilityName: 'Shield Wall',
@@ -109,6 +45,8 @@ const second = makeCard({
         gapSec: 1.2,
         coverageBasis: 'cast-duration',
         earlierPullStart: 0,
+        earlierPullNumber: 1,
+        earlierPullsAgo: 2,
         occurrenceStartAt: 7,
         occurrenceEndAt: 7,
         occurrenceDamage: 100,
@@ -120,143 +58,192 @@ const second = makeCard({
   }),
 });
 
-describe('CueRail', () => {
-  it('shows the newest cue in the pinned rail with observed defensive states and working Details, navigation, jump, and dismiss', async () => {
-    const onJump = jest.fn();
-    const onDismiss = jest.fn();
+afterEach(cleanup);
+
+describe('CueOverlay', () => {
+  it('renders the cue card as an opaque overlay over the video, open by default', () => {
     const { container } = render(
-      <CueRail
+      <CueOverlay
         cards={[first, second]}
-        bossName="Kith'ix"
         videoAttached
-        onJump={onJump}
-        onDismiss={onDismiss}
+        selectedId="death-2"
+        onJump={jest.fn()}
       />,
     );
 
-    expect(container.querySelector('[data-cue-rail]')).not.toBeNull();
-    expect(screen.getByText('Timing cue')).toBeInTheDocument();
+    const overlay = container.querySelector('[data-cue-overlay]');
+    expect(overlay).not.toBeNull();
+    expect(overlay).toHaveAttribute('data-cue-overlay-actionable', 'true');
+    expect(overlay).toHaveClass(
+      'absolute',
+      'end-3',
+      'bg-background',
+      'w-[30rem]',
+    );
+    const header = overlay!.querySelector('header');
+    const title = screen.getByRole('heading', {
+      name: 'You were killed by Big Hit (-60)',
+    });
+    const hide = screen.getByRole('button', { name: 'Hide cue' });
+    expect(header).toContainElement(title);
+    expect(header).toContainElement(hide);
+    expect(overlay).toHaveAttribute('aria-labelledby', title.id);
+    expect(overlay).toHaveClass('ring-1', 'ring-border');
+    expect(hide).toHaveAttribute('title', 'Minimize cue');
+    expect(hide).toHaveClass('h-8', 'rounded-tr-lg');
+    expect(
+      overlay!.querySelector('[data-cue-card="death-2"]'),
+    ).not.toContainElement(title);
+    expect(overlay!.querySelector('[data-cue-card="death-2"]')).not.toBeNull();
+    expect(
+      overlay!.querySelector('[data-cue-card="death-2"]')?.parentElement,
+    ).toHaveClass('overflow-x-hidden', 'overflow-y-auto', 'min-w-0');
+    expect(overlay!.querySelector('[data-cue-rail]')).toBeNull();
+    expect(container.querySelector('[data-cue-rail]')).toBeNull();
     expect(screen.getByText('Repeat')).toBeInTheDocument();
-    expect(screen.getByText("Kith'ix · 0:14")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Extinguish killed you at 0:14 · 100 damage · HP 40% → 0%. Next pull: use Shield Wall about 3s later.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Shield Wall')).toBeInTheDocument();
-    expect(screen.getByText('Last Stand')).toBeInTheDocument();
-    expect(screen.getByText('Active at death')).toBeInTheDocument();
-    expect(
-      screen.getByText('Ready at death · 45s cooldown · est.'),
-    ).toBeInTheDocument();
     expect(screen.getByText('2/2')).toBeInTheDocument();
-
-    await waitFor(() =>
-      expect(
-        container.querySelectorAll('[data-defensive-bucket] img'),
-      ).toHaveLength(2),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Previous cue' }));
-    expect(screen.getByText('1/2')).toBeInTheDocument();
-    expect(screen.getByText('Death recap')).toBeInTheDocument();
+    expect(screen.queryByText('Cue', { exact: true })).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Extinguish killed you at 0:06 · 100 damage · HP 40% → 0%.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Next cue' })).toBeEnabled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText('Defensives at death')).toBeInTheDocument();
-    expect(
-      screen.getAllByLabelText('Shield Wall: Active at death').length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole('button', { name: 'This was not helpful' }),
+      screen.queryByRole('button', { name: 'Dismiss cue' }),
     ).not.toBeInTheDocument();
+    expect(hide).toHaveAttribute('data-actionable', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jump to death' }));
-    expect(onJump).toHaveBeenCalledWith(first);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss cue rail' }));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
+    const footer = overlay!.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer).toContainElement(
+      screen.getByRole('button', { name: 'Jump to death' }),
+    );
+    expect(
+      overlay!.querySelector('[data-cue-card="death-2"]')?.contains(footer!),
+    ).toBe(false);
   });
 
-  it('shows the cue before video attaches with a disabled processing jump', () => {
+  it('navigates cards and jumps to the death without an exit action', () => {
+    const onSelectCard = jest.fn();
     const onJump = jest.fn();
     render(
-      <CueRail
-        cards={[first]}
-        bossName="Kith'ix"
-        videoAttached={false}
-        onJump={onJump}
-        onDismiss={jest.fn()}
-      />,
-    );
-    const jump = screen.getByRole('button', { name: 'Video processing' });
-    expect(jump).toBeDisabled();
-    expect(jump).toHaveAttribute(
-      'title',
-      'Video still processing — jump unlocks when it attaches',
-    );
-    fireEvent.click(jump);
-    expect(onJump).not.toHaveBeenCalled();
-  });
-});
-
-describe('CueTakeover', () => {
-  it('is centered in a modal dialog, navigates cards, jumps, and dismisses by button, X, backdrop, and Escape', async () => {
-    const onJump = jest.fn();
-    const onDismiss = jest.fn();
-    render(
-      <CueTakeover
+      <CueOverlay
         cards={[first, second]}
-        bossName="Kith'ix"
         videoAttached
+        selectedId="death-2"
+        onSelectCard={onSelectCard}
         onJump={onJump}
-        onDismiss={onDismiss}
       />,
     );
 
-    const dialog = screen.getByRole('dialog', { name: 'Next pull cue' });
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByText("Next pull cue · Kith'ix")).toBeInTheDocument();
-    expect(
-      screen.getByText('You were killed by Big Hit (-60)'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('2/2')).toBeInTheDocument();
-    expect(screen.getByText('Next pull cue')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Previous cue' }));
-    expect(screen.getByText('1/2')).toBeInTheDocument();
-    expect(
-      screen.getByText('You were killed by Big Hit (-60)'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Next pull cue')).not.toBeInTheDocument();
-
-    await waitFor(() =>
-      expect(
-        dialog.querySelectorAll('[data-defensive-bucket] img'),
-      ).toHaveLength(1),
-    );
-    expect(
-      screen.queryByRole('button', { name: 'This was not helpful' }),
-    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous death' }));
+    expect(onSelectCard).toHaveBeenCalledWith(first);
 
     fireEvent.click(screen.getByRole('button', { name: 'Jump to death' }));
-    expect(onJump).toHaveBeenCalledWith(first);
+    expect(onJump).toHaveBeenCalledWith(second);
+    expect(
+      screen.queryByRole('button', { name: /dismiss/i }),
+    ).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
+  it('minimizes to a quiet show cue toggle when there is no actionable insight', () => {
+    render(
+      <CueOverlay
+        cards={[first]}
+        videoAttached
+        selectedId="death-1"
+        onJump={jest.fn()}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss cue card' }));
-    expect(onDismiss).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide cue' }));
+    expect(document.querySelector('[data-cue-overlay]')).toBeNull();
 
-    fireEvent.mouseDown(dialog);
-    expect(onDismiss).toHaveBeenCalledTimes(3);
+    const toggle = screen.getByRole('button', { name: 'Show cue' });
+    expect(toggle).toHaveAttribute('data-cue-toggle');
+    expect(toggle).toHaveAttribute('data-actionable', 'false');
+    expect(toggle).toHaveClass('bg-background');
 
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onDismiss).toHaveBeenCalledTimes(4);
+    fireEvent.click(toggle);
+    expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
+    expect(document.querySelector('[data-cue-card="death-1"]')).not.toBeNull();
+  });
+
+  it('turns the cue toggle amber when a card has an actionable insight', () => {
+    render(
+      <CueOverlay
+        cards={[second]}
+        videoAttached
+        selectedId="death-2"
+        onJump={jest.fn()}
+      />,
+    );
+
+    const hide = screen.getByRole('button', { name: 'Hide cue' });
+    expect(hide).toHaveAttribute('data-actionable', 'true');
+    expect(hide).toHaveClass('bg-amber-400');
+
+    fireEvent.click(hide);
+    const toggle = screen.getByRole('button', { name: 'Show cue' });
+    expect(toggle).toHaveAttribute('data-actionable', 'true');
+    expect(toggle).toHaveClass('bg-amber-400');
+
+    fireEvent.click(toggle);
+    expect(
+      document.querySelector('[data-next-action="delayDefensive"]'),
+    ).not.toBeNull();
+  });
+
+  it('auto-minimizes when the video surface becomes compact', () => {
+    const { rerender } = render(
+      <CueOverlay
+        cards={[second]}
+        videoAttached
+        selectedId="death-2"
+        onJump={jest.fn()}
+      />,
+    );
+    expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
+
+    rerender(
+      <CueOverlay
+        cards={[second]}
+        videoAttached
+        selectedId="death-2"
+        compact
+        onJump={jest.fn()}
+      />,
+    );
+    expect(document.querySelector('[data-cue-overlay]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show cue' })).toHaveAttribute(
+      'data-actionable',
+      'true',
+    );
+  });
+
+  it('stays visible on another pull and links back to the latest pull', () => {
+    const onJump = jest.fn();
+    render(
+      <CueOverlay
+        cards={[first, second]}
+        videoAttached
+        selectedId="death-2"
+        isCuePull={false}
+        onJump={onJump}
+      />,
+    );
+
+    expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
+    expect(
+      screen.getByText('This cue is for the latest pull.'),
+    ).toBeInTheDocument();
+    const back = screen.getByRole('button', { name: 'Back to latest pull' });
+    expect(back).toBeEnabled();
+    fireEvent.click(back);
+    expect(onJump).toHaveBeenCalledWith(second);
+  });
+
+  it('shows a disabled jump until the video attaches', () => {
+    render(
+      <CueOverlay cards={[first]} videoAttached={false} onJump={jest.fn()} />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Video not attached yet' }),
+    ).toBeDisabled();
   });
 });

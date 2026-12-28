@@ -25,7 +25,6 @@ import {
   ArrowLeftFromLine,
   ArrowRightToLine,
   Cloud,
-  ShieldAlert,
 } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { VideoCategory } from '../types/VideoCategory';
@@ -813,18 +812,6 @@ const CategoryPage = (props: IProps) => {
               />
             </div>
           </div>
-
-          {cue && cue.hidden && cue.cards.length > 0 && (
-            <button
-              type="button"
-              onClick={cue.onShow}
-              title="Show the latest next-pull cue"
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
-            >
-              <ShieldAlert size={10} />
-              Next-pull cue
-            </button>
-          )}
 
           <div className="ml-auto flex shrink-0 flex-col">
             {renderSelectionLabel()}

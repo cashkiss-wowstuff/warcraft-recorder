@@ -46,7 +46,6 @@ import type {
   CueCard as CueCardData,
   LatestPullResponse,
 } from 'main/cues/types';
-import CueTakeover from './CueTakeover';
 import { findAttachedVideo, type CueSurfaceControls } from './cueJump';
 import {
   OPEN_DEATH_PANEL_EVENT,
@@ -82,10 +81,6 @@ const WarcraftRecorder = () => {
   const [previewEnabled, setPreviewEnabled] = useState(true);
   const [cueRefreshToken, setCueRefreshToken] = useState(0);
   const [latestCue, setLatestCue] = useState<LatestPullResponse | null>(null);
-  const [cueTakeoverPullKey, setCueTakeoverPullKey] = useState<string | null>(
-    null,
-  );
-  const [hiddenCuePullKey, setHiddenCuePullKey] = useState<string | null>(null);
 
   const [recorderStatus, setRecorderStatus] = useState<RecStatus>(
     RecStatus.WaitingForWoW,
@@ -166,7 +161,6 @@ const WarcraftRecorder = () => {
   const appStateRef = useRef(appState);
   const videoStateRef = useRef(videoState);
   const latestFetchRef = useRef(0);
-  const seenTakeoversRef = useRef<Set<string>>(new Set());
   const cueJumpSeqRef = useRef(0);
 
   useEffect(() => {
@@ -198,7 +192,6 @@ const WarcraftRecorder = () => {
         return;
       }
       cueJumpSeqRef.current += 1;
-      setCueTakeoverPullKey(null);
       setAppState((prev) => ({
         ...prev,
         page: Pages.None,
@@ -561,55 +554,12 @@ const WarcraftRecorder = () => {
     void fetchLatestCue();
   };
 
-  const handleCueGenerated = async (payload: unknown) => {
+  const handleCueGenerated = () => {
     if (!CUE_CARD_FEATURE_ENABLED) {
       return;
     }
     setCueRefreshToken((token) => token + 1);
-    const latest = await fetchLatestCue();
-    const current = appStateRef.current;
-    if (
-      current.page !== Pages.None ||
-      current.category !== VideoCategory.Raids
-    ) {
-      return;
-    }
-    const record = latest?.record;
-    if (!record || !latest || latest.cards.length === 0) {
-      return;
-    }
-    const eventPullKey =
-      payload && typeof payload === 'object' && 'pullKey' in payload
-        ? String((payload as { pullKey?: unknown }).pullKey ?? '')
-        : '';
-    if (eventPullKey && eventPullKey !== record.pullKey) {
-      return;
-    }
-    const storageKey = (card: CueCardData) =>
-      `cueTakeoverSeen:${record.pullKey}:${card.id}`;
-    const seenLocally = (card: CueCardData) => {
-      if (seenTakeoversRef.current.has(storageKey(card))) {
-        return true;
-      }
-      try {
-        return window.localStorage.getItem(storageKey(card)) === '1';
-      } catch {
-        return false;
-      }
-    };
-    if (latest.cards.every(seenLocally)) {
-      return;
-    }
-    for (const card of latest.cards) {
-      seenTakeoversRef.current.add(storageKey(card));
-      try {
-        window.localStorage.setItem(storageKey(card), '1');
-      } catch {
-        // Still marked in-memory for this session.
-      }
-    }
-    setHiddenCuePullKey(null);
-    setCueTakeoverPullKey(record.pullKey);
+    void fetchLatestCue();
   };
 
   const handleCueJump = (card: CueCardData) => {
@@ -621,7 +571,6 @@ const WarcraftRecorder = () => {
       return;
     }
     cueJumpSeqRef.current += 1;
-    setCueTakeoverPullKey(null);
     setAppState((prev) => ({
       ...prev,
       page: Pages.None,
@@ -721,19 +670,6 @@ const WarcraftRecorder = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      cueTakeoverPullKey &&
-      (appState.page !== Pages.None ||
-        appState.category !== VideoCategory.Raids)
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCueTakeoverPullKey(null);
-    }
-  }, [appState.page, appState.category, cueTakeoverPullKey]);
-
-  const cueBossName =
-    latestCue?.record?.identity.encounterName ?? 'Latest pull';
   const cueSurface: CueSurfaceControls | undefined =
     CUE_CARD_FEATURE_ENABLED &&
     latestCue?.record &&
@@ -742,24 +678,12 @@ const WarcraftRecorder = () => {
     appState.category === VideoCategory.Raids
       ? {
           cards: latestCue.cards,
-          bossName: cueBossName,
+          videoName: latestCue.videoName,
           videoAttached: Boolean(latestCue.videoName),
-          hidden: hiddenCuePullKey === latestCue.record.pullKey,
-          onHide: () => setHiddenCuePullKey(latestCue.record?.pullKey ?? null),
-          onShow: () => setHiddenCuePullKey(null),
+          pullKey: latestCue.record.pullKey,
           onJump: handleCueJump,
         }
       : undefined;
-
-  const showTakeover = Boolean(
-    CUE_CARD_FEATURE_ENABLED &&
-      cueTakeoverPullKey &&
-      latestCue?.record &&
-      latestCue.record.pullKey === cueTakeoverPullKey &&
-      latestCue.cards.length > 0 &&
-      appState.page === Pages.None &&
-      appState.category === VideoCategory.Raids,
-  );
 
   const handleSidebarWidthChange = (width: number, commit = false) => {
     const clampedWidth = clampSidebarWidth(width);
@@ -882,15 +806,6 @@ const WarcraftRecorder = () => {
                 cueRefreshToken={cueRefreshToken}
                 cue={cueSurface}
               />
-              {showTakeover && latestCue && (
-                <CueTakeover
-                  cards={latestCue.cards}
-                  bossName={cueBossName}
-                  videoAttached={Boolean(latestCue.videoName)}
-                  onJump={handleCueJump}
-                  onDismiss={() => setCueTakeoverPullKey(null)}
-                />
-              )}
             </div>
           </TooltipProvider>
         </QueryClientProvider>

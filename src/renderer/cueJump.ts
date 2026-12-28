@@ -5,11 +5,9 @@ export type PendingCueJump = NonNullable<AppState['cueJump']>;
 
 export interface CueSurfaceControls {
   cards: CueCardData[];
-  bossName: string;
+  videoName?: string;
   videoAttached: boolean;
-  hidden: boolean;
-  onHide: () => void;
-  onShow: () => void;
+  pullKey?: string;
   onJump: (card: CueCardData) => void;
 }
 

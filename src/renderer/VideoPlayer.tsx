@@ -69,7 +69,7 @@ import { toast } from './components/Toast/useToast';
 import { Phrase } from 'localisation/phrases';
 import { VideoCategory } from 'types/VideoCategory';
 import DeathsPanel from './DeathsPanel';
-import CueRail from './CueRail';
+import CueOverlay from './CueOverlay';
 import type { CueSurfaceControls } from './cueJump';
 
 interface IProps {
@@ -216,6 +216,66 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   const [isDrawingEnabled, setIsDrawingEnabled] = useState(false);
   const [shortcutDialogOpen, setShortcutDialogOpen] = useState(false);
   const [, setDrawingElements] = useState<readonly ExcalidrawElement[]>([]);
+
+  const primaryVideo = instantReplay ? undefined : videos[0];
+  const [selectedCueCardId, setSelectedCueCardId] = useState<
+    string | undefined
+  >(undefined);
+  const cueCards = cue?.cards ?? [];
+  const activeCueCard =
+    cueCards.find((candidate) => candidate.id === selectedCueCardId) ??
+    cueCards[cueCards.length - 1];
+  const cueMatchesVideo = Boolean(
+    cue?.videoName && primaryVideo?.videoName === cue.videoName,
+  );
+  const cueVisible = Boolean(
+    !instantReplay && cue && cue.cards.length > 0 && activeCueCard,
+  );
+  const lastCueJumpRef = useRef('');
+  const videoSurfaceRef = useRef<HTMLDivElement>(null);
+  const [cueCompact, setCueCompact] = useState(false);
+
+  useEffect(() => {
+    if (!cue || !cue.videoAttached || !activeCueCard) {
+      lastCueJumpRef.current = '';
+      return;
+    }
+    const key = `${cue.pullKey ?? ''}:${activeCueCard.id}`;
+    if (lastCueJumpRef.current === key) {
+      return;
+    }
+    lastCueJumpRef.current = key;
+    if (!cueMatchesVideo || appState.cueJump) {
+      return;
+    }
+    cue.onJump(activeCueCard);
+  }, [cue, activeCueCard, cueMatchesVideo, appState.cueJump]);
+
+  useEffect(() => {
+    const surface = videoSurfaceRef.current;
+    if (!surface || !cueVisible) {
+      return undefined;
+    }
+
+    const update = (width: number) => {
+      setCueCompact(width > 0 && width < 640);
+    };
+    update(surface.getBoundingClientRect().width);
+
+    if (typeof ResizeObserver === 'undefined') {
+      const onResize = () => update(surface.getBoundingClientRect().width);
+      window.addEventListener('resize', onResize);
+      return () => window.removeEventListener('resize', onResize);
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const width =
+        entries[0]?.contentRect.width ?? surface.getBoundingClientRect().width;
+      update(width);
+    });
+    observer.observe(surface);
+    return () => observer.disconnect();
+  }, [cueVisible]);
 
   /**
    * Set if the video is playing or not.
@@ -1514,30 +1574,29 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     );
   };
 
-  const primaryVideo = instantReplay ? undefined : videos[0];
-
   return (
     <div id="player-and-controls" className="w-full h-full flex flex-row">
       <div className="flex-1 min-w-0 h-full flex flex-col">
         <div className="relative min-h-0 flex-1">
-          <div className="w-full h-full relative">
+          <div ref={videoSurfaceRef} className="w-full h-full relative">
             <div className={playerDivClass}>{srcs.map(renderPlayer)}</div>
             {isDrawingEnabled && renderDrawingOverlay()}
             {renderLoadingSpinner()}
+            {cueVisible && cue && activeCueCard && (
+              <CueOverlay
+                cards={cue.cards}
+                videoAttached={cue.videoAttached}
+                selectedId={activeCueCard.id}
+                compact={cueCompact}
+                isCuePull={cueMatchesVideo}
+                onSelectCard={(card) => setSelectedCueCardId(card.id)}
+                onJump={cue.onJump}
+              />
+            )}
           </div>
         </div>
 
         {renderControls()}
-
-        {!instantReplay && cue && cue.cards.length > 0 && !cue.hidden && (
-          <CueRail
-            cards={cue.cards}
-            bossName={cue.bossName}
-            videoAttached={cue.videoAttached}
-            onJump={cue.onJump}
-            onDismiss={cue.onHide}
-          />
-        )}
       </div>
 
       {primaryVideo?.category === VideoCategory.Raids && (
@@ -1551,7 +1610,9 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
           }}
           onSeek={(seconds) => {
             seekAllPlayers(seconds);
-            setPlaying(true);
+            if (!appState.cueJump) {
+              setPlaying(true);
+            }
           }}
           onClip={(offset, duration) => {
             if (primaryVideo) {

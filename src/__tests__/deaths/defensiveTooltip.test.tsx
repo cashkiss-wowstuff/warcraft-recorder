@@ -1,9 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
 import { cleanup, render, screen } from '@testing-library/react';
-import type { CueDefensiveState } from 'main/cues/types';
-import CueDefensiveBucket from 'renderer/CueDefensiveBucket';
-import { TooltipProvider } from 'renderer/components/Tooltip/Tooltip';
 import DefensiveIcon from 'renderer/DefensiveIcon';
 import DefensiveTooltipContent from 'renderer/DefensiveTooltipContent';
 import type { DefensiveItem } from 'renderer/defensiveDisplay';
@@ -67,7 +64,7 @@ describe('DefensiveTooltipContent', () => {
   });
 });
 
-describe('DefensiveIcon fallback and cue tooltip state', () => {
+describe('DefensiveIcon fallback states', () => {
   it('uses ? for death fallbacks and the initial for cue fallbacks', () => {
     const { rerender } = render(<DefensiveIcon item={item()} />);
     expect(screen.getByText('?')).toBeInTheDocument();
@@ -80,30 +77,5 @@ describe('DefensiveIcon fallback and cue tooltip state', () => {
     );
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByText('?')).not.toBeInTheDocument();
-  });
-
-  it('keeps cue state data separate from the Radix trigger state', () => {
-    const state: CueDefensiveState = {
-      abilityId: 198589,
-      abilityName: 'Blur',
-      cooldownSec: 60,
-      state: 'cooldown',
-      certainty: 'estimated',
-      basis: 'cast',
-      remainingSec: 42,
-      text: 'Blur: estimated cooldown (~42s left).',
-    };
-    const { container } = render(
-      <TooltipProvider>
-        <CueDefensiveBucket states={[state]} spellInfos={{}} />
-      </TooltipProvider>,
-    );
-    const trigger = screen.getByLabelText('Blur: On cooldown · 42s · est.');
-    expect(trigger).toHaveAttribute('data-defensive-state', 'cooldown');
-    expect(trigger).not.toHaveAttribute('data-state', 'cooldown');
-
-    const stateHolder = container.querySelector('[data-state="cooldown"]');
-    expect(stateHolder).not.toBeNull();
-    expect(stateHolder).not.toBe(trigger);
   });
 });

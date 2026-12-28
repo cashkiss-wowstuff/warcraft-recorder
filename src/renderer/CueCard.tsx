@@ -1,10 +1,10 @@
-import { AlertTriangle, ArrowRight, Play, X } from 'lucide-react';
+import { useId, useState } from 'react';
+import { AlertTriangle, ArrowRight, Play } from 'lucide-react';
 import type { CueCard as CueCardData, CueRecap } from 'main/cues/types';
 import type { SpellInfo } from 'main/deaths/types';
-import CueDefensiveBucket from './CueDefensiveBucket';
 import CueRecapTimeline from './CueRecapTimeline';
 import {
-  formatCompactAmount,
+  cueTitle,
   formatCueTime,
   formatShortSeconds,
 } from 'main/cues/formatCue';
@@ -14,31 +14,87 @@ interface IProps {
   card: CueCardData;
   videoAttached: boolean;
   spellInfos?: Record<string, SpellInfo>;
+  /** Compact presentation for the card's standalone surface. */
+  variant?: 'default' | 'overlay';
   onJump?: (card: CueCardData) => void;
-  onDismiss?: () => void;
-  size?: 'inline' | 'takeover';
   showJump?: boolean;
+  /** The overlay header renders the title beside its minimize control. */
+  hideTitle?: boolean;
 }
 
 function NextCueSections({
   recap,
   spellInfos,
+  overlay = false,
 }: {
   recap: CueRecap;
   spellInfos: Record<string, SpellInfo>;
+  overlay?: boolean;
 }) {
+  const nextActionHeadingId = useId();
+  const earlierHeadingId = useId();
   const action = recap.nextAction;
   const delayedCastAt = action
     ? action.evidence.castAt + action.shiftSec
     : undefined;
   const hpBeforePct = recap.lethal.hpBeforePct;
+  const [earlierHovered, setEarlierHovered] = useState(false);
+  const [earlierFocused, setEarlierFocused] = useState(false);
+  const earlierLinked = earlierHovered || earlierFocused;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className={`flex flex-col ${overlay ? 'gap-3' : 'gap-2.5'}`}>
+      {action && delayedCastAt !== undefined && (
+        <section
+          className={
+            overlay
+              ? 'rounded-md bg-amber-500/[0.08] p-3'
+              : 'rounded border border-amber-500/30 bg-amber-500/[0.04] p-2.5'
+          }
+          aria-labelledby={nextActionHeadingId}
+          data-next-action={action.kind}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <h4
+              id={nextActionHeadingId}
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300"
+            >
+              <ArrowRight size={11} aria-hidden="true" />
+              Next pull cue
+            </h4>
+            <span className="whitespace-nowrap rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+              {action.shortText}
+            </span>
+          </div>
+          <p
+            className={`leading-snug ${
+              overlay
+                ? 'mt-1.5 text-[13px] text-foreground-lighter'
+                : 'mt-1 text-[12px] text-foreground-lighter'
+            }`}
+          >
+            {action.text}
+          </p>
+          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+            {action.evidence.coverageBasis === 'aura-removed'
+              ? 'Aura ended'
+              : 'Estimated end'}{' '}
+            {formatShortSeconds(action.evidence.gapSec)} before{' '}
+            {recap.lethal.abilityName}
+            {hpBeforePct !== undefined ? ` at HP ${hpBeforePct}%` : ''}.
+          </p>
+        </section>
+      )}
+
       <CueRecapTimeline
         timeline={recap.timeline}
         incoming={recap.incoming}
         spellInfos={spellInfos}
+        earlierCoverage={recap.nextAction?.evidence}
+        earlierLinked={earlierLinked}
+        onEarlierHoverChange={setEarlierHovered}
+        onEarlierFocusChange={setEarlierFocused}
+        overlay={overlay}
       />
 
       {recap.notes.length > 0 && (
@@ -56,109 +112,84 @@ function NextCueSections({
       )}
 
       {action && delayedCastAt !== undefined && (
-        <div className="flex flex-col gap-2">
-          <section
-            className="rounded border border-amber-500/30 bg-amber-500/[0.04] p-2.5"
-            aria-label="Next pull cue"
-            data-next-action={action.kind}
+        <section
+          className={`transition-shadow ${
+            overlay
+              ? 'rounded-md bg-background-higher p-3'
+              : 'rounded border border-border bg-background/40 p-2.5'
+          } ${earlierLinked ? 'ring-1 ring-sky-400/50' : ''}`}
+          aria-labelledby={earlierHeadingId}
+          data-earlier-comparison
+          data-earlier-linked={earlierLinked ? 'true' : 'false'}
+          onMouseEnter={() => setEarlierHovered(true)}
+          onMouseLeave={() => setEarlierHovered(false)}
+          onFocus={() => setEarlierFocused(true)}
+          onBlur={() => setEarlierFocused(false)}
+        >
+          <h4
+            id={earlierHeadingId}
+            className="text-[10px] font-semibold text-muted-foreground"
           >
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-amber-300">
-              <ArrowRight size={11} />
-              Next pull cue
-              <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-medium">
-                {action.shortText}
-              </span>
-            </div>
-            <p className="mt-1 text-[12px] leading-snug text-foreground-lighter">
-              {action.text}
-            </p>
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-              {action.evidence.coverageBasis === 'aura-removed'
-                ? 'Aura ended'
-                : 'Estimated end'}{' '}
-              {formatShortSeconds(action.evidence.gapSec)} before{' '}
-              {recap.lethal.abilityName}
-              {hpBeforePct !== undefined ? ` at HP ${hpBeforePct}%` : ''}.
-            </p>
-          </section>
-
-          <section
-            className="rounded border border-border bg-background/40 p-2.5"
-            aria-label="Earlier pull comparison"
-            data-earlier-comparison
+            {action.evidence.earlierPullNumber !== undefined
+              ? `Pull #${action.evidence.earlierPullNumber} · observed`
+              : 'Earlier pull · observed'}
+          </h4>
+          <p
+            className="mt-1 text-[12px] leading-snug text-foreground-lighter"
+            data-reflection-question
           >
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <h4 className="text-[10px] font-semibold text-muted-foreground">
-                Earlier pull · observed
-              </h4>
-              <span className="text-[10px] text-muted-foreground">
-                {formatCueTime(action.evidence.occurrenceStartAt)} ·{' '}
-                {action.evidence.samePhase ? 'same phase' : 'different phase'} ·{' '}
-                {action.evidence.sameSpec ? 'same spec' : 'spec unknown'}
-              </span>
-            </div>
-            <p className="mt-1 text-[12px] leading-snug text-foreground-lighter">
-              {action.abilityName} was active for the same hit:{' '}
-              {formatCompactAmount(action.evidence.occurrenceDamage)} damage
-              {action.evidence.occurrenceHpBeforePct !== undefined
-                ? `, HP ${action.evidence.occurrenceHpBeforePct}%`
-                : ''}
-              .
-            </p>
-          </section>
-        </div>
+            {action.evidence.earlierPullNumber !== undefined
+              ? `Why did you use ${action.abilityName} differently from Pull #${action.evidence.earlierPullNumber}, where you lived?`
+              : `Why did you use ${action.abilityName} differently from the earlier pull where you lived?`}
+          </p>
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            {formatCueTime(action.evidence.occurrenceStartAt)} ·{' '}
+            {action.evidence.samePhase ? 'same phase' : 'different phase'} ·{' '}
+            {action.evidence.sameSpec ? 'same spec' : 'spec unknown'}
+          </div>
+        </section>
       )}
     </div>
   );
-}
-
-function cueTitle(card: CueCardData): string {
-  const lethal = card.recap?.lethal;
-  if (!lethal) {
-    return card.primary;
-  }
-  if (lethal.observed) {
-    const amount =
-      lethal.amount !== undefined
-        ? ` (-${formatCompactAmount(lethal.amount)})`
-        : '';
-    return `You were killed by ${lethal.abilityName}${amount}`;
-  }
-  return `You died at ${formatCueTime(lethal.at)}`;
 }
 
 const CueCard = ({
   card,
   videoAttached,
   spellInfos,
+  variant = 'default',
   onJump,
-  onDismiss,
-  size = 'inline',
   showJump = true,
+  hideTitle = false,
 }: IProps) => {
   const fetchedSpellInfos = useCueSpellInfos(spellInfos ? undefined : [card]);
   const resolvedSpellInfos = spellInfos ?? fetchedSpellInfos;
-  const takeover = size === 'takeover';
+  const overlay = variant === 'overlay';
 
   const repeatClasses = card.repeat
     ? 'border-red-500/60 bg-red-500/[0.06]'
     : 'border-border bg-background';
-  const accent = card.repeat ? 'text-red-300' : 'text-foreground';
+  const accent = card.repeat ? 'text-red-300' : 'text-foreground-lighter';
 
   return (
     <article
-      className={`rounded-md border ${repeatClasses} ${takeover ? 'p-5 shadow-2xl' : 'p-3'}`}
+      className={
+        overlay
+          ? 'flex flex-col gap-3'
+          : `rounded-md border p-3 ${repeatClasses}`
+      }
       data-cue-card={card.id}
       data-repeat={card.repeat ? 'true' : 'false'}
-      data-cue-size={size}
       data-cue-finding={card.finding}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      {!hideTitle && (
+        <div className="min-w-0">
           {card.recap ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <h3
-                className={`text-[13px] font-semibold leading-snug ${accent}`}
+                className={`${
+                  overlay ? 'text-sm' : 'text-[13px]'
+                } font-semibold leading-snug ${accent}`}
               >
                 {cueTitle(card)}
               </h3>
@@ -172,7 +203,7 @@ const CueCard = ({
             <>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
-                  <AlertTriangle size={12} />
+                  <AlertTriangle size={12} aria-hidden="true" />
                   {card.findingLabel}
                 </span>
                 {card.repeat && (
@@ -184,9 +215,7 @@ const CueCard = ({
                   {formatCueTime(card.timestamp)}
                 </span>
               </div>
-              <p
-                className={`mt-2 leading-snug ${accent} ${takeover ? 'text-[17px]' : 'text-[13px]'}`}
-              >
+              <p className={`mt-2 text-[13px] leading-snug ${accent}`}>
                 {card.primary}
               </p>
             </>
@@ -198,39 +227,25 @@ const CueCard = ({
               </p>
             )}
         </div>
-
-        <div className="flex max-w-[62%] shrink-0 items-start justify-end gap-2">
-          {card.recap && (
-            <CueDefensiveBucket
-              states={card.recap.defensiveStates}
-              debuffs={card.recap.debuffs}
-              deathTimestamp={card.recap.lethal.at}
-              spellInfos={resolvedSpellInfos}
-              variant="full"
-              align="right"
-            />
-          )}
-          {onDismiss && (
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label="Dismiss cue card"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      </div>
+      )}
+      {hideTitle &&
+        card.repeatCallout &&
+        (card.recap || card.primary !== card.repeatCallout) && (
+          <p className="text-[12px] text-red-400">{card.repeatCallout}</p>
+        )}
 
       {card.recap && (
-        <div className="mt-2.5">
-          <NextCueSections recap={card.recap} spellInfos={resolvedSpellInfos} />
+        <div className={overlay ? '' : 'mt-2.5'}>
+          <NextCueSections
+            recap={card.recap}
+            spellInfos={resolvedSpellInfos}
+            overlay={overlay}
+          />
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {showJump && (
+      {showJump && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onJump?.(card)}
@@ -242,20 +257,11 @@ const CueCard = ({
             }
             className="inline-flex h-7 shrink-0 items-center gap-1 rounded bg-primary px-2.5 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-45"
           >
-            <Play size={11} />
+            <Play size={11} aria-hidden="true" />
             {videoAttached ? 'Jump to death' : 'Video not attached yet'}
           </button>
-        )}
-        {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="inline-flex h-7 items-center rounded border border-border px-2.5 text-[11px] font-medium text-foreground-lighter transition-colors hover:border-card hover:bg-card hover:text-popover-foreground"
-          >
-            Dismiss
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 };

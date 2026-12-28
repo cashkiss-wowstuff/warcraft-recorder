@@ -100,7 +100,9 @@ describe('LatestPullPage quiet and unavailable states', () => {
     expect(
       within(result).getByText('You were killed by Big Hit (-60)'),
     ).toBeInTheDocument();
-    expect(within(result).getByText('Defensives at death')).toBeInTheDocument();
+    expect(
+      within(result).queryByText('Defensives at death'),
+    ).not.toBeInTheDocument();
     expect(
       within(result).getByRole('button', { name: 'Video not attached yet' }),
     ).toBeDisabled();
