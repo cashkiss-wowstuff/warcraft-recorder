@@ -6,6 +6,14 @@ import { areDatesWithinSeconds } from './rendererutils';
  * The video state, and utility mutation methods.
  */
 export default class VideoCorrelator {
+  // Some clients uploaded with their local clock an hour ahead after a DST
+  // change. A matching pull from another player is still within a few seconds,
+  // so only accept a tight match when shifting the candidate back by an hour.
+  private static readonly CLOCK_SKEW_MS = 60 * 60 * 1000;
+  private static readonly CLOCK_SKEW_TOLERANCE_MS = 10 * 1000;
+  private static readonly CLOCK_SKEW_DURATION_TOLERANCE_SECONDS = 2;
+  private static readonly CLOCK_SKEW_SESSION_WINDOW_MS = 12 * 60 * 60 * 1000;
+
   /**
    * Walk the raw video list and correlate them into a single list. This is
    * done by looking for videos with the same hash and start time, and
@@ -16,15 +24,132 @@ export default class VideoCorrelator {
       rv.multiPov = [];
     });
 
+    // Correct skewed cloud uploaders from their first affected session
+    // onwards, without mutating the original video objects in app state.
+    const skewedPlayers = VideoCorrelator.detectSkewedPlayers(raw);
+    const prepared = raw.map((rv) => {
+      const playerName = rv.player?._name?.toLowerCase();
+      const skewFrom = playerName ? skewedPlayers.get(playerName) : undefined;
+      if (
+        !rv.cloud ||
+        rv.start === undefined ||
+        skewFrom === undefined ||
+        rv.start < skewFrom
+      ) {
+        return rv;
+      }
+
+      return {
+        ...rv,
+        start: rv.start - VideoCorrelator.CLOCK_SKEW_MS,
+        multiPov: [],
+      };
+    });
+
     const correlated: RendererVideo[] = [];
-    const disk = raw.filter((rv) => !rv.cloud);
-    const cloud = raw.filter((rv) => rv.cloud);
+    const disk = prepared.filter((rv) => !rv.cloud);
+    const cloud = prepared.filter((rv) => rv.cloud);
 
     disk.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));
     cloud.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));
     correlated.sort(VideoCorrelator.reverseChronologicalVideoSort);
 
     return correlated;
+  }
+
+  /**
+   * Find cloud uploaders whose timestamps run exactly one hour ahead of
+   * another player's copy of the same pull. The shared hash, encounter,
+   * result, start offset and near-identical duration make this unambiguous.
+   * Return the timestamp from which their uploads are skewed, so solo pulls
+   * and future uploads are corrected while earlier pre-skew videos are not.
+   */
+  private static detectSkewedPlayers(
+    raw: RendererVideo[],
+  ): Map<string, number> {
+    const skewedFrom = new Map<string, number>();
+    const byHash = new Map<string, RendererVideo[]>();
+
+    for (const rv of raw) {
+      if (
+        !rv.cloud ||
+        rv.category !== VideoCategory.Raids ||
+        !rv.player?._GUID ||
+        !rv.uniqueHash ||
+        rv.start === undefined ||
+        rv.duration === undefined
+      ) {
+        continue;
+      }
+
+      const key = `${rv.category}|${rv.uniqueHash}`;
+      const group = byHash.get(key);
+      if (group) {
+        group.push(rv);
+      } else {
+        byHash.set(key, [rv]);
+      }
+    }
+
+    for (const group of byHash.values()) {
+      for (const candidate of group) {
+        // Key on the character name so a server transfer or GUID change
+        // inherits the same skew window.
+        const candidatePlayer = candidate.player?._name?.toLowerCase();
+        if (!candidatePlayer) {
+          continue;
+        }
+
+        let matched = false;
+        for (const reference of group) {
+          if (reference.player?._name?.toLowerCase() === candidatePlayer) {
+            continue;
+          }
+
+          if (
+            reference.encounterID !== candidate.encounterID ||
+            reference.difficultyID !== candidate.difficultyID ||
+            reference.result !== candidate.result
+          ) {
+            continue;
+          }
+
+          const startDelta = candidate.start! - reference.start!;
+          if (
+            Math.abs(startDelta - VideoCorrelator.CLOCK_SKEW_MS) >
+            VideoCorrelator.CLOCK_SKEW_TOLERANCE_MS
+          ) {
+            continue;
+          }
+
+          const durationDelta = Math.abs(
+            candidate.duration! - reference.duration!,
+          );
+          if (
+            durationDelta >
+            VideoCorrelator.CLOCK_SKEW_DURATION_TOLERANCE_SECONDS
+          ) {
+            continue;
+          }
+
+          matched = true;
+          break;
+        }
+
+        if (!matched) {
+          continue;
+        }
+
+        const skewFrom =
+          candidate.start! - VideoCorrelator.CLOCK_SKEW_SESSION_WINDOW_MS;
+        const existing = skewedFrom.get(candidatePlayer);
+        if (existing === undefined || skewFrom < existing) {
+          skewedFrom.set(candidatePlayer, skewFrom);
+        }
+      }
+    }
+
+    return skewedFrom;
   }
 
   private static correlateVideo(video: RendererVideo, videos: RendererVideo[]) {
