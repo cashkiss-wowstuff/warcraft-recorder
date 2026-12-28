@@ -3,79 +3,193 @@ import {
   computeReplayBufferUsage,
 } from '../renderer/settingsUsage';
 
+const GB = 1024 ** 3;
+
 describe('computeDiskUsage', () => {
-  it('formats and sizes a normal disk status', () => {
-    const result = computeDiskUsage({
-      usage: 42 * 1024 ** 3,
-      limit: 50 * 1024 ** 3,
-    });
-    expect(result.text).toBe('42GB / 50GB');
-    expect(result.percent).toBe(84);
-    expect(result.perc).toBeCloseTo(84, 5);
-    expect(result.unbounded).toBe(false);
-  });
+  // [name, diskStatus, [perc, percent, text, usageGb, maxGb, unbounded]]
+  it.each([
+    [
+      'normal status',
+      { usage: 42 * GB, limit: 50 * GB },
+      [84, 84, '42GB / 50GB', 42, 50, false],
+    ],
+    [
+      'no limit',
+      { usage: 12 * GB, limit: 0 },
+      [100, 100, '12GB / ∞', 12, 0, true],
+    ],
+    [
+      'over limit',
+      { usage: 100 * GB, limit: 50 * GB },
+      [100, 100, '100GB / 50GB', 100, 50, false],
+    ],
+  ] as const)(
+    'formats and clamps disk usage: %s',
+    (_name, status, expected) => {
+      const result = computeDiskUsage(status);
+      const [perc, percent, text, usageGb, maxGb, unbounded] = expected;
+      expect(result.perc).toBe(perc);
+      expect(result.percent).toBe(percent);
+      expect(result.text).toBe(text);
+      expect(result.usageGb).toBe(usageGb);
+      expect(result.maxGb).toBe(maxGb);
+      expect(result.unbounded).toBe(unbounded);
+      expect(Number.isFinite(result.perc)).toBe(true);
+    },
+  );
 
-  it('uses the existing infinity formatting when no limit is set', () => {
-    const result = computeDiskUsage({ usage: 12 * 1024 ** 3, limit: 0 });
-    expect(result.text).toBe('12GB / ∞');
-    expect(result.perc).toBe(100);
-    expect(result.unbounded).toBe(true);
-  });
-
-  it('clamps over-limit usage and sanitises missing values', () => {
-    const over = computeDiskUsage({
-      usage: 100 * 1024 ** 3,
-      limit: 50 * 1024 ** 3,
-    });
-    expect(over.perc).toBe(100);
-    expect(over.text).toBe('100GB / 50GB');
-
-    const missing = computeDiskUsage(undefined);
-    expect(missing.text).toBe('0GB / ∞');
-    expect(Number.isFinite(missing.perc)).toBe(true);
-
-    const invalid = computeDiskUsage({
-      usage: Number.NaN,
-      limit: Number.POSITIVE_INFINITY,
-    });
-    expect(invalid.text).toBe('0GB / ∞');
-    expect(invalid.perc).toBe(100);
+  // [name, diskStatus, [perc, percent, text, usageGb, maxGb, unbounded]]
+  it.each([
+    ['undefined status', undefined, [100, 100, '0GB / ∞', 0, 0, true]],
+    ['null status', null, [100, 100, '0GB / ∞', 0, 0, true]],
+    ['empty status', {}, [100, 100, '0GB / ∞', 0, 0, true]],
+    ['missing limit', { usage: 12 * GB }, [100, 100, '12GB / ∞', 12, 0, true]],
+    ['missing usage', { limit: 50 * GB }, [0, 0, '0GB / 50GB', 0, 50, false]],
+    [
+      'non-finite values',
+      { usage: Number.NaN, limit: Number.POSITIVE_INFINITY },
+      [100, 100, '0GB / ∞', 0, 0, true],
+    ],
+    [
+      'negative values',
+      { usage: -10 * GB, limit: -5 * GB },
+      [100, 100, '0GB / ∞', 0, 0, true],
+    ],
+    [
+      'zero usage',
+      { usage: 0, limit: 50 * GB },
+      [0, 0, '0GB / 50GB', 0, 50, false],
+    ],
+  ] as const)('sanitises disk usage: %s', (_name, status, expected) => {
+    const result = computeDiskUsage(status);
+    const [perc, percent, text, usageGb, maxGb, unbounded] = expected;
+    expect(result.perc).toBe(perc);
+    expect(result.percent).toBe(percent);
+    expect(result.text).toBe(text);
+    expect(result.usageGb).toBe(usageGb);
+    expect(result.maxGb).toBe(maxGb);
+    expect(result.unbounded).toBe(unbounded);
+    expect(Number.isFinite(result.perc)).toBe(true);
   });
 });
 
 describe('computeReplayBufferUsage', () => {
-  it('uses the default buffer length when custom length is off', () => {
-    const result = computeReplayBufferUsage(
+  // [name, config, seconds, sizeMb, [perc, text, fullText, seconds, max, MB]]
+  it.each([
+    [
+      'custom off uses schema default 60s',
       { customReplayBuffer: false, customReplayBufferLength: 600 },
       60,
       180,
-    );
-    expect(result.text).toBe('60s / 60s');
-    expect(result.fullText).toBe('60s / 60s (180 MB)');
-    expect(result.perc).toBe(100);
-    expect(result.megabytes).toBe(180);
-  });
-
-  it('uses the custom length when enabled and clamps usage', () => {
-    const result = computeReplayBufferUsage(
+      [100, '60s / 60s', '60s / 60s (180 MB)', 60, 60, 180],
+    ],
+    [
+      'custom off ignores invalid stored length',
+      { customReplayBuffer: false, customReplayBufferLength: Number.NaN },
+      60,
+      90,
+      [100, '60s / 60s', '60s / 60s (90 MB)', 60, 60, 90],
+    ],
+    [
+      'custom on uses configured length',
       { customReplayBuffer: true, customReplayBufferLength: 300 },
       120,
       345.6,
-    );
-    expect(result.text).toBe('120s / 300s');
-    expect(result.fullText).toBe('120s / 300s (346 MB)');
-    expect(result.perc).toBeCloseTo(40, 5);
-  });
+      [40, '120s / 300s', '120s / 300s (346 MB)', 120, 300, 346],
+    ],
+    [
+      'over-limit clamps seconds',
+      { customReplayBuffer: true, customReplayBufferLength: 300 },
+      360,
+      100,
+      [100, '300s / 300s', '300s / 300s (100 MB)', 300, 300, 100],
+    ],
+  ] as const)(
+    'selects and clamps replay usage: %s',
+    (_name, config, replayBufferSeconds, replayBufferSizeMb, expected) => {
+      const result = computeReplayBufferUsage(
+        config,
+        replayBufferSeconds,
+        replayBufferSizeMb,
+      );
+      const [perc, text, fullText, seconds, maxSeconds, megabytes] = expected;
+      expect(result.perc).toBe(perc);
+      expect(result.text).toBe(text);
+      expect(result.fullText).toBe(fullText);
+      expect(result.seconds).toBe(seconds);
+      expect(result.maxSeconds).toBe(maxSeconds);
+      expect(result.megabytes).toBe(megabytes);
+      expect(Number.isFinite(result.perc)).toBe(true);
+    },
+  );
 
-  it('sanitises missing and non-finite values', () => {
-    const result = computeReplayBufferUsage(
+  // [name, config, seconds, sizeMb, [perc, text, fullText, seconds, max, MB]]
+  it.each([
+    [
+      'missing config fields',
+      {},
+      30,
+      10,
+      [50, '30s / 60s', '30s / 60s (10 MB)', 30, 60, 10],
+    ],
+    [
+      'missing custom length',
+      { customReplayBuffer: true },
+      30,
+      10,
+      [0, '0s / 0s', '0s / 0s (10 MB)', 0, 0, 10],
+    ],
+    [
+      'non-finite values',
       { customReplayBuffer: true, customReplayBufferLength: Number.NaN },
       Number.POSITIVE_INFINITY,
       Number.NaN,
-    );
-    expect(result.text).toBe('0s / 0s');
-    expect(result.fullText).toBe('0s / 0s (0 MB)');
-    expect(result.perc).toBe(0);
-    expect(Number.isFinite(result.perc)).toBe(true);
-  });
+      [0, '0s / 0s', '0s / 0s (0 MB)', 0, 0, 0],
+    ],
+    [
+      'negative custom length',
+      { customReplayBuffer: true, customReplayBufferLength: -5 },
+      30,
+      10,
+      [0, '0s / 0s', '0s / 0s (10 MB)', 0, 0, 10],
+    ],
+    [
+      'zero custom length',
+      { customReplayBuffer: true, customReplayBufferLength: 0 },
+      30,
+      10,
+      [0, '0s / 0s', '0s / 0s (10 MB)', 0, 0, 10],
+    ],
+    [
+      'negative replay seconds and size',
+      { customReplayBuffer: true, customReplayBufferLength: 300 },
+      -10,
+      -20.5,
+      [0, '0s / 300s', '0s / 300s (0 MB)', 0, 300, 0],
+    ],
+    [
+      'zero replay seconds and size',
+      { customReplayBuffer: true, customReplayBufferLength: 300 },
+      0,
+      0,
+      [0, '0s / 300s', '0s / 300s (0 MB)', 0, 300, 0],
+    ],
+  ] as const)(
+    'sanitises replay usage: %s',
+    (_name, config, replayBufferSeconds, replayBufferSizeMb, expected) => {
+      const result = computeReplayBufferUsage(
+        config,
+        replayBufferSeconds,
+        replayBufferSizeMb,
+      );
+      const [perc, text, fullText, seconds, maxSeconds, megabytes] = expected;
+      expect(result.perc).toBe(perc);
+      expect(result.text).toBe(text);
+      expect(result.fullText).toBe(fullText);
+      expect(result.seconds).toBe(seconds);
+      expect(result.maxSeconds).toBe(maxSeconds);
+      expect(result.megabytes).toBe(megabytes);
+      expect(Number.isFinite(result.perc)).toBe(true);
+    },
+  );
 });

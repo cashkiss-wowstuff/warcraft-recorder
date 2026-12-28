@@ -1,22 +1,22 @@
 /** @jest-environment jsdom */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { cueJumpFor, deathDomId, findAttachedVideo } from 'renderer/cueJump';
+import type { RendererVideo } from 'main/types';
 
-const video = (overrides: Record<string, unknown>) =>
-  ({
-    videoName: 'pull.mp4',
-    cloud: false,
-    ...overrides,
-  }) as any;
+const video = (videoName: string, cloud = false) =>
+  ({ videoName, cloud }) as RendererVideo;
 
 describe('cue jump handoff helpers', () => {
-  it('finds the attached local video by exact name and prefers non-cloud duplicates', () => {
-    const local = video({ videoName: 'pull.mp4', cloud: false, id: 'local' });
-    const cloud = video({ videoName: 'pull.mp4', cloud: true, id: 'cloud' });
-    const other = video({ videoName: 'other.mp4', cloud: false, id: 'other' });
+  const local = video('pull.mp4');
+  const cloud = video('pull.mp4', true);
+  const other = video('other.mp4');
 
+  it('prefers the local duplicate over an earlier cloud duplicate', () => {
     expect(findAttachedVideo([cloud, other, local], 'pull.mp4')).toBe(local);
+  });
+  it('falls back to a cloud duplicate when no local exists', () => {
     expect(findAttachedVideo([cloud, other], 'pull.mp4')).toBe(cloud);
+  });
+  it('returns undefined when no exact-name video is attached', () => {
     expect(findAttachedVideo([local], 'missing.mp4')).toBeUndefined();
     expect(findAttachedVideo([local], undefined)).toBeUndefined();
     expect(findAttachedVideo([], 'pull.mp4')).toBeUndefined();
@@ -30,7 +30,7 @@ describe('cue jump handoff helpers', () => {
     );
   });
 
-  it('creates a pending jump target with the request id, video, guid, and timestamp', () => {
+  it('creates a pending jump target with the card and request id', () => {
     expect(cueJumpFor('pull.mp4', 'Player-1-12345678', 5.7, 42)).toEqual({
       requestId: 42,
       videoName: 'pull.mp4',

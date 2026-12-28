@@ -19,6 +19,7 @@ const raidMetadata = {
     _specID: 62,
   },
 } as any;
+const withRaid = (o: Record<string, unknown>) => ({ ...raidMetadata, ...o });
 
 describe('video metadata to pull identity attachment', () => {
   it('maps a raid video to a second-precision pull identity', () => {
@@ -32,63 +33,62 @@ describe('video metadata to pull identity attachment', () => {
       specId: 62,
       characterName: 'Norm',
     });
-    expect(baseCharacterName('Norm-Illidan')).toBe('Norm');
-    expect(baseCharacterName('  Norm - Illidan ')).toBe('Norm');
-    expect(baseCharacterName('-Illidan')).toBeUndefined();
-    expect(baseCharacterName(undefined)).toBeUndefined();
   });
 
-  it('rejects non-raid, incomplete, non-finite, non-positive, and calibration metadata', () => {
-    const invalid: Array<Record<string, unknown>> = [
-      {},
-      { ...raidMetadata, category: VideoCategory.MythicPlus },
-      { ...raidMetadata, encounterID: 0 },
-      { ...raidMetadata, difficultyID: 0 },
-      { ...raidMetadata, player: { ...raidMetadata.player, _GUID: '' } },
-      { ...raidMetadata, start: 0 },
-      { ...raidMetadata, start: -1_000 },
-      { ...raidMetadata, start: Number.NaN },
-      { ...raidMetadata, start: Number.POSITIVE_INFINITY },
-      { ...raidMetadata, start: '1700000000000' },
-      { ...raidMetadata, encounterID: 3741 },
-    ];
-    for (const metadata of invalid) {
-      expect(identityFromVideoMetadata(metadata as any)).toBeUndefined();
-    }
-    expect(identityFromVideoMetadata(undefined)).toBeUndefined();
+  it.each<[string, string | undefined, string | undefined]>([
+    ['base name before realm', 'Norm-Illidan', 'Norm'],
+    ['trimmed base name', '  Norm - Illidan ', 'Norm'],
+    ['empty base before realm', '-Illidan', undefined],
+    ['undefined name', undefined, undefined],
+  ])('baseCharacterName handles %s', (_case, name, expected) => {
+    expect(baseCharacterName(name)).toBe(expected);
   });
 
-  it('matches metadata to an identity across floored second precision and rejects mismatches', () => {
-    const ident = identity({ start: START + 1_000 });
+  it.each<[string, unknown]>([
+    ['missing metadata', undefined],
+    ['empty metadata', {}],
+    ['non-raid category', withRaid({ category: VideoCategory.MythicPlus })],
+    ['zero encounter id', withRaid({ encounterID: 0 })],
+    ['zero difficulty id', withRaid({ difficultyID: 0 })],
+    [
+      'empty player guid',
+      withRaid({ player: { ...raidMetadata.player, _GUID: '' } }),
+    ],
+    ['zero start', withRaid({ start: 0 })],
+    ['negative start', withRaid({ start: -1_000 })],
+    ['NaN start', withRaid({ start: Number.NaN })],
+    ['infinite start', withRaid({ start: Number.POSITIVE_INFINITY })],
+    ['string start', withRaid({ start: '1700000000000' })],
+    ['calibration chamber encounter', withRaid({ encounterID: 3741 })],
+  ])('rejects %s metadata', (_case, metadata) => {
+    expect(identityFromVideoMetadata(metadata as any)).toBeUndefined();
+  });
+  const ident = identity({ start: START + 1_000 });
+  it('matches metadata to an identity across floored second precision', () => {
     expect(metadataMatchesIdentity(raidMetadata, ident)).toBe(true);
     expect(
       metadataMatchesIdentity(
-        { ...raidMetadata, start: START + 1_500 },
+        withRaid({ start: START + 1_500 }),
         identity({ start: START + 1_000 }),
       ),
     ).toBe(true);
+  });
 
+  it.each<[string, Record<string, unknown>]>([
+    ['player guid', { playerGuid: 'Player-1-other' }],
+    ['encounter id', { encounterId: 9999 }],
+    ['difficulty id', { difficultyId: 17 }],
+    ['start second', { start: START + 2_000 }],
+  ])('rejects mismatched %s', (_case, overrides) => {
     expect(
-      metadataMatchesIdentity(
-        raidMetadata,
-        identity({ playerGuid: 'Player-1-other' }),
-      ),
+      metadataMatchesIdentity(raidMetadata, identity(overrides as any)),
     ).toBe(false);
-    expect(
-      metadataMatchesIdentity(raidMetadata, identity({ encounterId: 9999 })),
-    ).toBe(false);
-    expect(
-      metadataMatchesIdentity(raidMetadata, identity({ difficultyId: 17 })),
-    ).toBe(false);
-    expect(
-      metadataMatchesIdentity(raidMetadata, identity({ start: START + 2_000 })),
-    ).toBe(false);
-    expect(
-      metadataMatchesIdentity(
-        { ...raidMetadata, category: VideoCategory.Manual },
-        ident,
-      ),
-    ).toBe(false);
-    expect(metadataMatchesIdentity(undefined, ident)).toBe(false);
+  });
+
+  it.each<[string, unknown]>([
+    ['non-raid category', withRaid({ category: VideoCategory.Manual })],
+    ['undefined metadata', undefined],
+  ])('metadataMatchesIdentity rejects %s', (_case, metadata) => {
+    expect(metadataMatchesIdentity(metadata as any, ident)).toBe(false);
   });
 });

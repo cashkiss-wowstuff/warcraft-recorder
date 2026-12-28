@@ -1,5 +1,4 @@
 ﻿/** @jest-environment jsdom */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import '@testing-library/jest-dom';
 import {
   cleanup,
@@ -10,16 +9,14 @@ import {
 } from '@testing-library/react';
 import DeathsPanel from 'renderer/DeathsPanel';
 import type { DeathFacts, PullAnnotations } from 'main/deaths/types';
+import type { RendererVideo } from 'main/types';
 import { OWN, START, makeCard } from 'testFixtures/cueFixtures';
 
 jest.mock('renderer/components/Tooltip/Tooltip', () => {
   const React = require('react');
-  return {
-    Tooltip: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-  };
+  const Fragment = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children);
+  return { Tooltip: Fragment, TooltipProvider: Fragment };
 });
 
 const VIDEO = {
@@ -29,7 +26,7 @@ const VIDEO = {
   duration: 60,
   encounterID: 3421,
   player: { _GUID: OWN, _name: 'Norm' },
-};
+} as unknown as RendererVideo;
 
 const makeDeath = (overrides: Partial<DeathFacts> = {}): DeathFacts => ({
   name: 'Norm',
@@ -56,28 +53,74 @@ const makeAnnotations = (
 });
 
 const makeIpc = () => ({
-  getDeaths: jest.fn(),
-  getDeathsSettings: jest.fn(),
-  getDiscordDeathClipStatuses: jest.fn(),
-  getSpellInfo: jest.fn(),
-  getWcl: jest.fn(),
+  getDeaths: jest.fn().mockResolvedValue(makeAnnotations()),
+  getDeathsSettings: jest
+    .fn()
+    .mockResolvedValue({ clipBeforeSec: 20, clipAfterSec: 4 }),
+  getDiscordDeathClipStatuses: jest.fn().mockResolvedValue([]),
+  getSpellInfo: jest.fn().mockResolvedValue({}),
+  getWcl: jest.fn().mockResolvedValue({ links: {} }),
   on: jest.fn(() => jest.fn()),
   sendMessage: jest.fn(),
 });
 
+type CueJump = {
+  requestId: number;
+  videoName: string;
+  guid: string;
+  timestamp: number;
+};
+
+type PanelProps = {
+  video?: RendererVideo;
+  cueJump?: CueJump | null;
+  onSeek?: jest.Mock;
+  onCueJumpHandled?: jest.Mock;
+};
+
+const makeCueJump = (overrides: Partial<CueJump> = {}): CueJump => ({
+  requestId: 11,
+  videoName: 'pull.mp4',
+  guid: OWN,
+  timestamp: 5.7,
+  ...overrides,
+});
+
+const makePanel = ({
+  video = VIDEO,
+  cueJump,
+  onSeek = jest.fn(),
+  onCueJumpHandled = jest.fn(),
+}: PanelProps = {}) => (
+  <DeathsPanel
+    video={video}
+    onSeek={onSeek}
+    onClip={jest.fn()}
+    cueJump={cueJump}
+    onCueJumpHandled={onCueJumpHandled}
+  />
+);
+
+const renderPanel = (props: PanelProps = {}) => {
+  const onSeek = props.onSeek ?? jest.fn();
+  const onCueJumpHandled = props.onCueJumpHandled ?? jest.fn();
+  const result = render(makePanel({ ...props, onSeek, onCueJumpHandled }));
+  return { ...result, onSeek, onCueJumpHandled };
+};
+
+const deathRow = (id: string, root: ParentNode = document) =>
+  root.querySelector(`[data-death-id="${id}"]`);
+
+const electronDescriptor = Object.getOwnPropertyDescriptor(window, 'electron');
+const scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  'scrollIntoView',
+);
 let ipc: ReturnType<typeof makeIpc>;
 let scrollIntoViewMock: jest.Mock;
 
 beforeEach(() => {
   ipc = makeIpc();
-  ipc.getDeaths.mockResolvedValue(makeAnnotations());
-  ipc.getDeathsSettings.mockResolvedValue({
-    clipBeforeSec: 20,
-    clipAfterSec: 4,
-  });
-  ipc.getDiscordDeathClipStatuses.mockResolvedValue([]);
-  ipc.getSpellInfo.mockResolvedValue({});
-  ipc.getWcl.mockResolvedValue({ links: {} });
   (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
   scrollIntoViewMock = jest.fn();
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -87,34 +130,25 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
-
-const renderPanel = (
-  props: {
-    video?: any;
-    cueJump?: {
-      requestId: number;
-      videoName: string;
-      guid: string;
-      timestamp: number;
-    } | null;
-    onSeek?: jest.Mock;
-    onCueJumpHandled?: jest.Mock;
-  } = {},
-) => {
-  const onSeek = props.onSeek ?? jest.fn();
-  const onCueJumpHandled = props.onCueJumpHandled ?? jest.fn();
-  const result = render(
-    <DeathsPanel
-      video={props.video ?? (VIDEO as any)}
-      onSeek={onSeek}
-      onClip={jest.fn()}
-      cueJump={props.cueJump}
-      onCueJumpHandled={onCueJumpHandled}
-    />,
-  );
-  return { ...result, onSeek, onCueJumpHandled };
-};
+afterEach(() => {
+  cleanup();
+  if (electronDescriptor) {
+    Object.defineProperty(window, 'electron', electronDescriptor);
+  } else {
+    Reflect.deleteProperty(window, 'electron');
+  }
+  if (scrollIntoViewDescriptor) {
+    Object.defineProperty(
+      Element.prototype,
+      'scrollIntoView',
+      scrollIntoViewDescriptor,
+    );
+  } else {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 describe('DeathsPanel shared cue cards', () => {
   it('resolves a pending cue jump after annotations load, scrolling and clearing once', async () => {
@@ -125,12 +159,7 @@ describe('DeathsPanel shared cue cards', () => {
           resolveAnnotations = resolve;
         }),
     );
-    const cueJump = {
-      requestId: 11,
-      videoName: 'pull.mp4',
-      guid: OWN,
-      timestamp: 15,
-    };
+    const cueJump = makeCueJump({ requestId: 11, timestamp: 15 });
     const { rerender, onSeek, onCueJumpHandled } = renderPanel({ cueJump });
     expect(onSeek).not.toHaveBeenCalled();
     expect(await screen.findByText('Analyzing deaths…')).toBeInTheDocument();
@@ -140,11 +169,7 @@ describe('DeathsPanel shared cue cards', () => {
         deaths: [makeDeath({ guid: OWN, timestamp: 15 })],
       }),
     );
-    await waitFor(() =>
-      expect(
-        document.querySelector(`[data-death-id="${OWN}-15"]`),
-      ).not.toBeNull(),
-    );
+    await waitFor(() => expect(deathRow(`${OWN}-15`)).not.toBeNull());
     await waitFor(() => expect(onSeek).toHaveBeenCalledWith(12));
     expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
     await waitFor(() =>
@@ -155,63 +180,38 @@ describe('DeathsPanel shared cue cards', () => {
     );
     const scrollCount = scrollIntoViewMock.mock.calls.length;
 
-    rerender(
-      <DeathsPanel
-        video={VIDEO as any}
-        onSeek={onSeek}
-        onClip={jest.fn()}
-        cueJump={{ ...cueJump, timestamp: 15 }}
-        onCueJumpHandled={onCueJumpHandled}
-      />,
-    );
-    await waitFor(() => expect(onCueJumpHandled).toHaveBeenCalledTimes(1));
+    rerender(makePanel({ cueJump: { ...cueJump }, onSeek, onCueJumpHandled }));
+    expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
     expect(onSeek).toHaveBeenCalledTimes(1);
     expect(scrollIntoViewMock).toHaveBeenCalledTimes(scrollCount);
   });
 
   it('does not consume or seek a pending jump for another video', async () => {
-    const cueJump = {
-      requestId: 12,
-      videoName: 'other.mp4',
-      guid: OWN,
-      timestamp: 5.7,
-    };
+    const cueJump = makeCueJump({ requestId: 12, videoName: 'other.mp4' });
     const { rerender, onSeek, onCueJumpHandled } = renderPanel({ cueJump });
-    await waitFor(() =>
-      expect(
-        document.querySelector(`[data-death-id="${OWN}-5.7"]`),
-      ).not.toBeNull(),
-    );
+    await waitFor(() => expect(deathRow(`${OWN}-5.7`)).not.toBeNull());
     expect(ipc.getDeaths).toHaveBeenCalledTimes(1);
     expect(onSeek).not.toHaveBeenCalled();
     expect(onCueJumpHandled).not.toHaveBeenCalled();
 
     rerender(
-      <DeathsPanel
-        video={VIDEO as any}
-        onSeek={onSeek}
-        onClip={jest.fn()}
-        cueJump={{ ...cueJump, videoName: 'pull.mp4' }}
-        onCueJumpHandled={onCueJumpHandled}
-      />,
+      makePanel({
+        cueJump: { ...cueJump, videoName: 'pull.mp4' },
+        onSeek,
+        onCueJumpHandled,
+      }),
     );
     await waitFor(() => expect(onSeek).toHaveBeenCalledWith(2.7));
     expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
   });
 
   it('consumes a pending jump without seeking when the target death is missing', async () => {
-    const cueJump = {
+    const cueJump = makeCueJump({
       requestId: 13,
-      videoName: 'pull.mp4',
       guid: 'Player-1-missing',
-      timestamp: 5.7,
-    };
+    });
     const { onSeek, onCueJumpHandled } = renderPanel({ cueJump });
-    await waitFor(() =>
-      expect(
-        document.querySelector(`[data-death-id="${OWN}-5.7"]`),
-      ).not.toBeNull(),
-    );
+    await waitFor(() => expect(deathRow(`${OWN}-5.7`)).not.toBeNull());
     await waitFor(() => expect(onCueJumpHandled).toHaveBeenCalledTimes(1));
     expect(onSeek).not.toHaveBeenCalled();
   });
@@ -230,18 +230,13 @@ describe('DeathsPanel shared cue cards', () => {
         ],
       }),
     );
-    const cueJump = {
+    const cueJump = makeCueJump({
       requestId: 14,
-      videoName: 'pull.mp4',
       guid: otherGuid,
       timestamp: 8.25,
-    };
+    });
     const { onSeek, onCueJumpHandled } = renderPanel({ cueJump });
-    await waitFor(() =>
-      expect(
-        document.querySelector(`[data-death-id="${otherGuid}-8.25"]`),
-      ).not.toBeNull(),
-    );
+    await waitFor(() => expect(deathRow(`${otherGuid}-8.25`)).not.toBeNull());
     await waitFor(() => expect(onSeek).toHaveBeenCalledWith(5.25));
     expect(onCueJumpHandled).toHaveBeenCalledTimes(1);
   });
@@ -342,9 +337,7 @@ describe('DeathsPanel shared cue cards', () => {
     expect(screen.queryByText('Next-pull cues')).not.toBeInTheDocument();
     expect(screen.queryByText(fallbackCard.primary)).not.toBeInTheDocument();
     expect(container.querySelector('[data-cue-card]')).toBeNull();
-    expect(
-      container.querySelector(`[data-death-id="${OWN}-12"]`),
-    ).not.toBeNull();
+    expect(deathRow(`${OWN}-12`, container)).not.toBeNull();
     expect(screen.getByText('unknown')).toBeInTheDocument();
     expect(
       screen.getByLabelText('No defensive active at death'),

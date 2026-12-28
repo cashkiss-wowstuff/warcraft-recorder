@@ -6,16 +6,14 @@ import CombatLogWatcher from '../../parsing/CombatLogWatcher';
 jest.setTimeout(30_000);
 
 jest.mock('../../main/util', () => {
-  const nodeFs = jest.requireActual<typeof import('fs')>('fs');
-  const nodePath = jest.requireActual<typeof import('path')>('path');
-
+  const realFs = jest.requireActual<typeof import('fs')>('fs');
+  const realPath = jest.requireActual<typeof import('path')>('path');
   return {
-    getFileInfo: async (pathSpec: string) => {
-      const filePath = nodePath.resolve(pathSpec);
-      const stats = await nodeFs.promises.stat(filePath);
-
+    getFileInfo: async (file: string) => {
+      const fullPath = realPath.resolve(file);
+      const stats = await realFs.promises.stat(fullPath);
       return {
-        name: filePath,
+        name: fullPath,
         size: stats.size,
         mtime: stats.mtime.getTime(),
         birthTime: stats.birthtime.getTime(),
@@ -25,130 +23,127 @@ jest.mock('../../main/util', () => {
   };
 });
 
-const LOG_DIR = path.join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'tests',
-  'logs',
-  'retail',
-);
-// common VFS chunk sizes depending on the driver
+const FIXTURES = ['raid_wipe.txt', 'mythic_plus.txt'];
+const FIXTURE_DIR = path.resolve(__dirname, '../../../tests/logs/retail');
+const NEWLINE = 0x0a;
+const LOG_NAME = 'WoWCombatLog.txt';
 const CHUNK_SIZES = [4096, 65536, 131072, 1048576];
 
-const loadFixture = (fixture: string): Buffer => {
-  const raw = fs.readFileSync(path.join(LOG_DIR, fixture));
-  return Buffer.from(raw.subarray(0, raw.lastIndexOf(0x0a) + 1));
+const readFixture = (name: string): Buffer => {
+  const raw = fs.readFileSync(path.join(FIXTURE_DIR, name));
+  return Buffer.from(raw.subarray(0, raw.lastIndexOf(NEWLINE) + 1));
 };
 
-const toLines = (payload: Buffer): string[] =>
-  payload
-    .toString('utf-8')
+const expectedLines = (bytes: Buffer): string[] =>
+  bytes
+    .toString('utf8')
     .split('\n')
-    .map((s) => s.trim())
-    .filter((s) => s);
+    .map((line) => line.trim())
+    .filter(Boolean);
 
-const toCrlf = (payload: Buffer): Buffer =>
-  Buffer.from(payload.toString('utf-8').replace(/\n/g, '\r\n'), 'utf-8');
+const toCrlf = (bytes: Buffer): Buffer =>
+  Buffer.from(bytes.toString('utf8').replace(/\n/g, '\r\n'), 'utf8');
 
-const makeHarness = () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-chunking-'));
-  const file = 'WoWCombatLog.txt';
-  const target = path.join(dir, file);
+const createRecorder = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-chunks-'));
+  const logFile = path.join(dir, LOG_NAME);
   const watcher = new CombatLogWatcher(dir);
-  const seen: string[] = [];
-  const original = watcher.handleLogLine.bind(watcher);
-
+  const received: string[] = [];
+  const forward = watcher.handleLogLine.bind(watcher);
   watcher.handleLogLine = (line: string) => {
-    seen.push(line);
-    original(line);
+    received.push(line);
+    forward(line);
   };
-
-  fs.writeFileSync(target, '');
-
-  const append = async (data: Buffer) => {
-    fs.appendFileSync(target, data);
+  fs.writeFileSync(logFile, '');
+  const append = async (chunk: Buffer) => {
+    fs.appendFileSync(logFile, chunk);
     await (
-      watcher as unknown as { process: (f: string) => Promise<void> }
-    ).process(file);
+      watcher as unknown as { process: (name: string) => Promise<void> }
+    ).process(LOG_NAME);
   };
+  return {
+    received,
+    append,
+    async deliver(bytes: Buffer, size: number): Promise<string[]> {
+      for (let at = 0; at < bytes.length; at += size) {
+        await append(bytes.subarray(at, at + size));
+      }
+      return received;
+    },
+    dispose: () => fs.rmSync(dir, { recursive: true, force: true }),
+  };
+};
+type Recorder = ReturnType<typeof createRecorder>;
 
-  const cleanup = () => fs.rmSync(dir, { recursive: true, force: true });
-  return { seen, append, cleanup };
+const withRecorder = async <T>(
+  run: (recorder: Recorder) => Promise<T>,
+): Promise<T> => {
+  const recorder = createRecorder();
+  try {
+    return await run(recorder);
+  } finally {
+    recorder.dispose();
+  }
 };
 
-const deliver = async (
-  payload: Buffer,
-  chunkSize: number,
-): Promise<string[]> => {
-  const { seen, append, cleanup } = makeHarness();
-
-  try {
-    for (let at = 0; at < payload.length; at += chunkSize) {
-      await append(payload.subarray(at, at + chunkSize));
-    }
-  } finally {
-    cleanup();
-  }
-
-  return seen;
-};
-
-describe.each(['raid_wipe.txt', 'mythic_plus.txt'])('%s', (fixture) => {
-  const payload = loadFixture(fixture);
-  const expected = toLines(payload);
-
-  test.each(CHUNK_SIZES)('LF delivered in %i byte chunks', async (size) => {
-    expect(await deliver(payload, size)).toStrictEqual(expected);
-  });
-
-  test.each(CHUNK_SIZES)('CRLF delivered in %i byte chunks', async (size) => {
-    expect(await deliver(toCrlf(payload), size)).toStrictEqual(expected);
-  });
+const deliveryCases = FIXTURES.flatMap((fixture) => {
+  const payload = readFixture(fixture);
+  const expected = expectedLines(payload);
+  return (['LF', 'CRLF'] as const).flatMap((eol) =>
+    CHUNK_SIZES.map((size) => ({
+      name: `${eol} ${fixture} in ${size}-byte chunks`,
+      input: eol === 'CRLF' ? toCrlf(payload) : payload,
+      expected,
+      size,
+    })),
+  );
 });
 
-test('holds back a partial trailing line until its newline arrives', async () => {
-  const payload = loadFixture('raid_wipe.txt');
-  const expected = toLines(payload);
-  const cut = payload.lastIndexOf(0x0a, payload.length - 2) + 11;
-  const { seen, append, cleanup } = makeHarness();
+describe('chunked combat log ingestion', () => {
+  test.each(deliveryCases)('$name', async ({ input, expected, size }) => {
+    const received = await withRecorder((recorder) =>
+      recorder.deliver(input, size),
+    );
+    expect(received).toStrictEqual(expected);
+  });
 
-  try {
-    await append(payload.subarray(0, cut));
-    expect(seen).toStrictEqual(expected.slice(0, -1));
+  test('buffers a partial trailing line until its newline arrives', async () => {
+    const payload = readFixture('raid_wipe.txt');
+    const expected = expectedLines(payload);
+    const lineStart = payload.lastIndexOf(NEWLINE, payload.length - 2) + 1;
+    await withRecorder(async (recorder) => {
+      await recorder.append(payload.subarray(0, lineStart + 10));
+      expect(recorder.received).toStrictEqual(expected.slice(0, -1));
+      await recorder.append(payload.subarray(lineStart + 10));
+      expect(recorder.received).toStrictEqual(expected);
+    });
+  });
 
-    await append(payload.subarray(cut));
-    expect(seen).toStrictEqual(expected);
-  } finally {
-    cleanup();
-  }
-});
-
-test('a malformed line is logged and does not stop later lines', async () => {
-  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-
-  try {
-    const payload = loadFixture('raid_wipe.txt');
-    let offset = 0;
-
-    for (let i = 0; i < 100; i++) {
-      offset = payload.indexOf(0x0a, offset) + 1;
+  test('logs a malformed line without stopping later lines', async () => {
+    const payload = readFixture('raid_wipe.txt');
+    let insertAt = 0;
+    for (let lines = 0; lines < 100; lines++) {
+      insertAt = payload.indexOf(NEWLINE, insertAt) + 1;
     }
-
-    const bad = Buffer.from('8/3 22:12:05.000  )0000000141,junk\n', 'utf-8');
-
+    const malformedLine = '8/3 22:12:05.000  )0000000141,junk';
     const spliced = Buffer.concat([
-      payload.subarray(0, offset),
-      bad,
-      payload.subarray(offset),
+      payload.subarray(0, insertAt),
+      Buffer.from(`${malformedLine}\n`, 'utf8'),
+      payload.subarray(insertAt),
     ]);
-
-    const seen = await deliver(spliced, 65536);
-
-    expect(seen).toStrictEqual(toLines(spliced));
-    expect(errorSpy).toHaveBeenCalled();
-  } finally {
-    errorSpy.mockRestore();
-  }
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const received = await withRecorder((recorder) =>
+        recorder.deliver(spliced, 65536),
+      );
+      expect(received).toStrictEqual(expectedLines(spliced));
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[CombatLogWatcher] Failed to handle log line:',
+        malformedLine,
+        new Error('Unexpected ). No list is open.'),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

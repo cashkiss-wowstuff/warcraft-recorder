@@ -32,120 +32,125 @@ const mockGetWebhook = getDiscordWebhook as jest.Mock;
 const mockCompress = compressForDiscord as jest.Mock;
 const WEBHOOK =
   'https://discord.com/api/webhooks/123456789/secret-webhook-token';
+const tempDirs: string[] = [];
+
+let fetchMock: jest.Mock;
+let warnSpy: jest.SpyInstance;
+let dir: string;
+let originalPath: string;
+let compressedPath: string;
+
+function response(
+  status: number,
+  body: unknown = null,
+  headers?: HeadersInit,
+): Response {
+  const payload =
+    body === null || typeof body === 'string' ? body : JSON.stringify(body);
+  return new Response(payload, { status, headers });
+}
+
+function fetchCall(index = 0) {
+  const [url, init] = fetchMock.mock.calls[index] as [string, RequestInit];
+  const body = init.body as FormData;
+  return {
+    url,
+    init,
+    payload: JSON.parse(String(body.get('payload_json'))),
+    file: body.get('files[0]') as File,
+  };
+}
+
+function expectFailure(result: unknown, code: string, message: string): void {
+  expect(result).toEqual({ ok: false, code, message });
+}
+
+function expectNoToken(...values: unknown[]): void {
+  expect(JSON.stringify(values)).not.toContain('secret-webhook-token');
+}
+
+beforeEach(() => {
+  mockGetWebhook.mockReset();
+  mockCompress.mockReset();
+  fetchMock = jest.fn();
+  jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock);
+  warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'info').mockImplementation(() => {});
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-discord-'));
+  tempDirs.push(dir);
+  originalPath = path.join(dir, 'clip.mp4');
+  compressedPath = path.join(dir, 'compressed.mp4');
+  fs.writeFileSync(originalPath, 'original video bytes');
+  fs.writeFileSync(compressedPath, 'compressed video bytes');
+  mockGetWebhook.mockReturnValue(WEBHOOK);
+  mockCompress.mockResolvedValue(compressedPath);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  for (const tmp of tempDirs.splice(0)) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 describe('Discord clip upload', () => {
-  let dir: string;
-  let originalPath: string;
-  let compressedPath: string;
-  let fetchMock: jest.Mock;
-  let originalFetch: typeof fetch;
-  let warnSpy: jest.SpyInstance;
-  let infoSpy: jest.SpyInstance;
-
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-discord-upload-'));
-    originalPath = path.join(dir, 'clip.mp4');
-    compressedPath = path.join(dir, 'compressed.mp4');
-    fs.writeFileSync(originalPath, 'original video bytes');
-    fs.writeFileSync(compressedPath, 'compressed video bytes');
-
-    originalFetch = global.fetch;
-    fetchMock = jest.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
-
-    mockGetWebhook.mockReset();
-    mockGetWebhook.mockReturnValue(WEBHOOK);
-    mockCompress.mockReset();
-    mockCompress.mockResolvedValue(compressedPath);
-
-    warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    global.fetch = originalFetch;
-    warnSpy.mockRestore();
-    infoSpy.mockRestore();
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
-
   test('uploads the original untouched when Discord accepts it', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-
+    fetchMock.mockResolvedValue(response(204));
     const result = await uploadFileToDiscord(originalPath);
-
     expect(result).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mockCompress).not.toHaveBeenCalled();
     expect(fs.existsSync(originalPath)).toBe(true);
-
-    const [url, init] = fetchMock.mock.calls[0];
+    const { url, init, payload, file } = fetchCall();
     expect(url).toBe(WEBHOOK);
     expect(init.method).toBe('POST');
-    const body = init.body as FormData;
-    const payload = JSON.parse(String(body.get('payload_json')));
     expect(payload).toEqual({
       attachments: [{ id: 0, filename: 'clip.mp4' }],
     });
     expect(payload.content).toBeUndefined();
-    const file = body.get('files[0]') as File;
     expect(file.name).toBe('clip.mp4');
     expect(await file.text()).toBe('original video bytes');
   });
 
-  test('compresses and retries once when Discord rejects the file size', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: 40005 }), { status: 413 }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toEqual({ ok: true });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(mockCompress).toHaveBeenCalledTimes(1);
-    expect(mockCompress).toHaveBeenCalledWith(originalPath);
-
-    const firstBody = fetchMock.mock.calls[0][1].body as FormData;
-    expect((firstBody.get('files[0]') as File).name).toBe('clip.mp4');
-    const secondBody = fetchMock.mock.calls[1][1].body as FormData;
-    expect((secondBody.get('files[0]') as File).name).toBe('compressed.mp4');
-    expect(
-      JSON.parse(String(secondBody.get('payload_json'))).content,
-    ).toBeUndefined();
-
-    expect(fs.existsSync(originalPath)).toBe(true);
-    expect(fs.existsSync(compressedPath)).toBe(false);
-    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(
-      'secret-webhook-token',
-    );
-  });
-
-  test('maps Discord file-too-large error codes to compression', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: 50045, message: 'too large' }), {
-          status: 400,
-        }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toEqual({ ok: true });
-    expect(mockCompress).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
+  test.each([
+    { name: 'HTTP 413 with code 40005', status: 413, code: 40005 },
+    { name: 'numeric code 40005', status: 400, code: 40005 },
+    { name: 'numeric code 50045', status: 400, code: 50045 },
+    { name: 'string code 40005', status: 400, code: '40005' },
+    { name: 'string code 50045', status: 400, code: '50045' },
+  ])(
+    'compresses and retries once for size rejection: $name',
+    async ({ status, code }) => {
+      fetchMock
+        .mockResolvedValueOnce(response(status, { code }))
+        .mockResolvedValueOnce(response(204));
+      const result = await uploadFileToDiscord(originalPath);
+      expect(result).toEqual({ ok: true });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mockCompress).toHaveBeenCalledTimes(1);
+      expect(mockCompress).toHaveBeenCalledWith(originalPath);
+      const first = fetchCall(0);
+      expect(first.file.name).toBe('clip.mp4');
+      const second = fetchCall(1);
+      expect(second.file.name).toBe('compressed.mp4');
+      expect(second.payload.content).toBeUndefined();
+      expect(fs.existsSync(originalPath)).toBe(true);
+      expect(fs.existsSync(compressedPath)).toBe(false);
+      expectNoToken(warnSpy.mock.calls);
+    },
+  );
 
   test('returns too-large when the compressed retry is still rejected', async () => {
     fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 413 }))
-      .mockResolvedValueOnce(new Response(null, { status: 413 }));
-
+      .mockResolvedValueOnce(response(413))
+      .mockResolvedValueOnce(response(413));
     const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toMatchObject({ ok: false, code: 'too-large' });
+    expectFailure(
+      result,
+      'too-large',
+      'Clip is still too large for Discord after compression.',
+    );
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mockCompress).toHaveBeenCalledTimes(1);
     expect(fs.existsSync(compressedPath)).toBe(false);
@@ -153,191 +158,223 @@ describe('Discord clip upload', () => {
   });
 
   test('returns too-large when compression cannot reach the limit', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 413 }));
+    fetchMock.mockResolvedValue(response(413));
     mockCompress.mockRejectedValue(new DiscordCompressionTooLargeError());
-
     const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toMatchObject({ ok: false, code: 'too-large' });
+    expectFailure(
+      result,
+      'too-large',
+      'Clip is too large to upload to Discord even after compression.',
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mockCompress).toHaveBeenCalledTimes(1);
   });
 
   test('returns compression-failed when ffmpeg errors', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 413 }));
+    fetchMock.mockResolvedValue(response(413));
     mockCompress.mockRejectedValue(new Error('ffmpeg broken'));
-
     const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toMatchObject({ ok: false, code: 'compression-failed' });
+    expectFailure(
+      result,
+      'compression-failed',
+      'Could not compress the clip for Discord.',
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockCompress).toHaveBeenCalledTimes(1);
   });
 
   test('does not compress or retry for other failures', async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ code: 50006 }), { status: 500 }),
+    fetchMock.mockResolvedValue(response(400, { code: 50006 }));
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const result = await uploadFileToDiscord(originalPath, { sleep });
+    expectFailure(
+      result,
+      'http-error',
+      'Discord upload failed (HTTP 400). Try again shortly.',
     );
-
-    const result = await uploadFileToDiscord(originalPath, { maxAttempts: 1 });
-
-    expect(result).toMatchObject({ ok: false, code: 'http-error' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(mockCompress).not.toHaveBeenCalled();
+  });
+
+  test('retries transient HTTP 500 without compressing', async () => {
+    fetchMock.mockResolvedValue(response(500, { code: 50006 }));
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const result = await uploadFileToDiscord(originalPath, { sleep });
+    expectFailure(
+      result,
+      'http-error',
+      'Discord upload failed (HTTP 500). Try again shortly.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
     expect(mockCompress).not.toHaveBeenCalled();
   });
 
   test('includes the caption and avoids ping mentions when provided', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-
+    fetchMock.mockResolvedValue(response(204));
     const result = await uploadFileToDiscord(originalPath, {
       content: '**Thrall** died at 01:23 — local POV (Eric)',
     });
-
     expect(result).toEqual({ ok: true });
-    const body = fetchMock.mock.calls[0][1].body as FormData;
-    const payload = JSON.parse(String(body.get('payload_json')));
+    const { payload } = fetchCall();
     expect(payload.content).toBe('**Thrall** died at 01:23 — local POV (Eric)');
     expect(payload.allowed_mentions).toEqual({ parse: [] });
   });
 
   test('returns no-webhook without attempting an upload', async () => {
     mockGetWebhook.mockReturnValue(undefined);
-
     const result = await uploadFileToDiscord(originalPath);
-
-    expect(result).toMatchObject({ ok: false, code: 'no-webhook' });
-    expect(result.ok === false && result.message).toContain(
-      'Settings → Application → Deaths panel',
+    expectFailure(
+      result,
+      'no-webhook',
+      'Set your Discord webhook URL in Settings → Application → Deaths panel.',
     );
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockCompress).not.toHaveBeenCalled();
   });
 
-  test('returns file-not-found for a missing clip', async () => {
-    const result = await uploadFileToDiscord(path.join(dir, 'missing.mp4'));
-
-    expect(result).toMatchObject({ ok: false, code: 'file-not-found' });
+  test.each([
+    { name: 'missing path', target: 'missing.mp4' },
+    { name: 'directory path', target: '' },
+  ])('returns file-not-found for a $name', async ({ target }) => {
+    const missingPath = target ? path.join(dir, target) : dir;
+    const result = await uploadFileToDiscord(missingPath);
+    expectFailure(
+      result,
+      'file-not-found',
+      'The clip file no longer exists on this computer.',
+    );
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockCompress).not.toHaveBeenCalled();
   });
 
   test('retries once after a 429 and honours retry_after', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ retry_after: 1.5 }), { status: 429 }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(response(429, { retry_after: 1.5 }))
+      .mockResolvedValueOnce(response(204));
     const sleep = jest.fn().mockResolvedValue(undefined);
-
     const result = await uploadFileToDiscord(originalPath, { sleep });
-
     expect(result).toEqual({ ok: true });
+    expect(sleep).toHaveBeenCalledTimes(1);
     expect(sleep).toHaveBeenCalledWith(1500);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   test('returns rate-limit when the single 429 retry is also limited', async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ retry_after: 5 }), { status: 429 }),
-    );
+    fetchMock.mockResolvedValue(response(429, { retry_after: 5 }));
     const sleep = jest.fn().mockResolvedValue(undefined);
-
     const result = await uploadFileToDiscord(originalPath, { sleep });
-
-    expect(result).toMatchObject({ ok: false, code: 'rate-limit' });
-    expect(sleep).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(
-      'secret-webhook-token',
+    expectFailure(
+      result,
+      'rate-limit',
+      'Discord is rate limiting uploads. Try again shortly.',
     );
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(5000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expectNoToken(warnSpy.mock.calls);
   });
 });
 
 describe('Discord webhook client', () => {
-  let dir: string;
-  let filePath: string;
-  let fetchMock: jest.Mock;
-  let originalFetch: typeof fetch;
-  let warnSpy: jest.SpyInstance;
-
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-discord-client-'));
-    filePath = path.join(dir, 'clip.mp4');
-    fs.writeFileSync(filePath, 'video bytes');
-    originalFetch = global.fetch;
-    fetchMock = jest.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
-    warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    fs.writeFileSync(originalPath, 'video bytes');
   });
 
-  afterEach(() => {
-    global.fetch = originalFetch;
-    warnSpy.mockRestore();
-    fs.rmSync(dir, { recursive: true, force: true });
+  test('uses default options when called without them', async () => {
+    fetchMock.mockResolvedValue(response(204));
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath);
+    expect(result).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   test('uses the Retry-After header and caps the wait', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ retry_after: 0 }), {
-          status: 429,
-          headers: { 'Retry-After': '120' },
-        }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(response(429, null, { 'Retry-After': '120' }))
+      .mockResolvedValueOnce(response(204));
     const sleep = jest.fn().mockResolvedValue(undefined);
-
-    const result = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       sleep,
       maxRetryAfterMs: 30000,
     });
-
     expect(result).toEqual({ ok: true });
-    expect(sleep).toHaveBeenCalledWith(0);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(30000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('prefers body retry_after over the Retry-After header', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        response(429, { retry_after: 0 }, { 'Retry-After': '120' }),
+      )
+      .mockResolvedValueOnce(response(204));
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
+      sleep,
+      maxRetryAfterMs: 30000,
+    });
+    expect(result).toEqual({ ok: true });
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(0);
   });
 
   test('uses Retry-After when retry_after is absent', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        new Response('', {
-          status: 429,
-          headers: { 'Retry-After': '2' },
-        }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(response(429, '', { 'Retry-After': '2' }))
+      .mockResolvedValueOnce(response(204));
     const sleep = jest.fn().mockResolvedValue(undefined);
-
-    const result = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       sleep,
     });
-
     expect(result).toEqual({ ok: true });
     expect(sleep).toHaveBeenCalledWith(2000);
   });
 
-  test('maps rejected webhooks to webhook-rejected', async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ code: 50027 }), { status: 401 }),
-    );
+  test.each([401, 403, 404])(
+    'maps HTTP %i webhook rejections to webhook-rejected',
+    async (status) => {
+      fetchMock.mockResolvedValue(response(status, { code: 50027 }));
+      const sleep = jest.fn().mockResolvedValue(undefined);
+      const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
+        sleep,
+      });
+      expectFailure(
+        result,
+        'webhook-rejected',
+        'Discord rejected the webhook. Check the webhook URL in Settings.',
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+      expectNoToken(result);
+    },
+  );
 
-    const result = await sendFileToDiscordWebhook(WEBHOOK, filePath);
-
-    expect(result).toMatchObject({ ok: false, code: 'webhook-rejected' });
-    expect(result.ok === false && result.message).not.toContain(
-      'secret-webhook-token',
-    );
-  });
-
-  test('maps network errors and timeouts without leaking the URL', async () => {
+  test('maps network errors without leaking the URL', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
-    const network = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       maxAttempts: 1,
     });
-    expect(network).toMatchObject({ ok: false, code: 'network-error' });
+    expectFailure(
+      result,
+      'network-error',
+      'Could not reach Discord. Check your connection and try again.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectNoToken(warnSpy.mock.calls, result);
+  });
 
-    fetchMock.mockReset();
-
+  test('maps timeouts without leaking the URL', async () => {
+    jest.useFakeTimers();
+    let fetchStarted = () => {};
+    const started = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
     fetchMock.mockImplementation(
       (_url: string, init: RequestInit) =>
         new Promise((_resolve, reject) => {
+          fetchStarted();
           init.signal?.addEventListener('abort', () => {
             const err = new Error('aborted');
             err.name = 'AbortError';
@@ -345,37 +382,52 @@ describe('Discord webhook client', () => {
           });
         }),
     );
-    const timeout = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+    const pending = sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       timeoutMs: 5,
       maxAttempts: 1,
     });
-    expect(timeout).toMatchObject({ ok: false, code: 'timeout' });
-
-    const logged = JSON.stringify([...warnSpy.mock.calls, network, timeout]);
-    expect(logged).not.toContain('secret-webhook-token');
+    await started;
+    await jest.advanceTimersByTimeAsync(5);
+    const result = await pending;
+    expectFailure(
+      result,
+      'timeout',
+      'Discord did not respond before the upload timed out.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    expectNoToken(warnSpy.mock.calls, result);
   });
 
   test('retries transient server failures with bounded exponential backoff', async () => {
-    fetchMock.mockResolvedValue(new Response('{}', { status: 503 }));
+    fetchMock.mockResolvedValue(response(503, '{}'));
     const sleep = jest.fn().mockResolvedValue(undefined);
-    const exhausted = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       maxAttempts: 5,
       retryBaseDelayMs: 100,
       sleep,
     });
-    expect(exhausted).toMatchObject({ ok: false, code: 'http-error' });
+    expectFailure(
+      result,
+      'http-error',
+      'Discord upload failed (HTTP 503). Try again shortly.',
+    );
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([100, 200, 400, 800]);
+  });
 
-    fetchMock.mockReset();
+  test('recovers after a transient server failure', async () => {
     fetchMock
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    const recovered = await sendFileToDiscordWebhook(WEBHOOK, filePath, {
+      .mockResolvedValueOnce(response(500, '{}'))
+      .mockResolvedValueOnce(response(204));
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const result = await sendFileToDiscordWebhook(WEBHOOK, originalPath, {
       maxAttempts: 5,
       sleep,
     });
-    expect(recovered).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(1000);
   });
 });

@@ -6,7 +6,7 @@ import {
 } from 'main/cues/coverage';
 import { makeCatalogAbility } from 'main/cues/kitCatalog';
 import { buildSurvivalKit } from 'main/cues/survivalKit';
-import type { SurvivalKit } from 'main/cues/types';
+import type { DamageHit, SurvivalKit } from 'main/cues/types';
 import {
   BOSS,
   OWN,
@@ -174,50 +174,36 @@ describe('occurrence coverage', () => {
 describe('press classification', () => {
   it('classifies absorbed, immunized, stopped, healed, legacy-internal, and wasted presses', () => {
     const t = (sec: number) => START + Math.round(sec * 1000);
+    const cast = (at: number, abilityId: number, abilityName: string) =>
+      manualCast({ ts: t(at), at, abilityId, abilityName });
+    const hit = (
+      at: number,
+      overrides: Partial<DamageHit> = {},
+    ): DamageHit => ({
+      ts: t(at),
+      at,
+      sourceGuid: BOSS,
+      sourceName: 'Boss',
+      abilityId: SPELL_BIG_HIT,
+      abilityName: 'Big Hit',
+      amount: 0,
+      overkill: 0,
+      hpAfter: 100,
+      maxHp: 100,
+      targetGuid: OWN,
+      targetName: 'Norm',
+      isOwn: true,
+      ...overrides,
+    });
     const timeline = makeTimeline({
       casts: [
-        manualCast({
-          ts: t(1),
-          at: 1,
-          abilityId: 101,
-          abilityName: 'Absorb Defensive',
-        }),
-        manualCast({
-          ts: t(10),
-          at: 10,
-          abilityId: 102,
-          abilityName: 'Immunity',
-        }),
-        manualCast({
-          ts: t(20),
-          at: 20,
-          abilityId: 103,
-          abilityName: 'Stopper',
-        }),
-        manualCast({
-          ts: t(30),
-          at: 30,
-          abilityId: 104,
-          abilityName: 'Legacy Defensive',
-        }),
-        manualCast({
-          ts: t(40),
-          at: 40,
-          abilityId: 105,
-          abilityName: 'Wasted Defensive',
-        }),
-        manualCast({
-          ts: t(50),
-          at: 50,
-          abilityId: 106,
-          abilityName: 'Healthstone',
-        }),
-        manualCast({
-          ts: t(60),
-          at: 60,
-          abilityId: 107,
-          abilityName: 'Healing Potion',
-        }),
+        cast(1, 101, 'Absorb Defensive'),
+        cast(10, 102, 'Immunity'),
+        cast(20, 103, 'Stopper'),
+        cast(30, 104, 'Legacy Defensive'),
+        cast(40, 105, 'Wasted Defensive'),
+        cast(50, 106, 'Healthstone'),
+        cast(60, 107, 'Healing Potion'),
       ],
       absorbs: [
         {
@@ -250,52 +236,9 @@ describe('press classification', () => {
         },
       ],
       damage: [
-        {
-          ts: t(11),
-          at: 11,
-          sourceGuid: BOSS,
-          sourceName: 'Boss',
-          abilityId: SPELL_BIG_HIT,
-          abilityName: 'Big Hit',
-          amount: 0,
-          overkill: 0,
-          hpAfter: 100,
-          maxHp: 100,
-          targetGuid: OWN,
-          targetName: 'Norm',
-          isOwn: true,
-        },
-        {
-          ts: t(21),
-          at: 21,
-          sourceGuid: BOSS,
-          sourceName: 'Boss',
-          abilityId: SPELL_BIG_HIT,
-          abilityName: 'Big Hit',
-          amount: 0,
-          overkill: 0,
-          hpAfter: 100,
-          maxHp: 100,
-          targetGuid: OWN,
-          targetName: 'Norm',
-          isOwn: true,
-        },
-        {
-          ts: t(31),
-          at: 31,
-          sourceGuid: BOSS,
-          sourceName: 'Boss',
-          abilityId: SPELL_BIG_HIT,
-          abilityName: 'Big Hit',
-          amount: 20,
-          overkill: 0,
-          hpAfter: 60,
-          hpBefore: 80,
-          maxHp: 100,
-          targetGuid: OWN,
-          targetName: 'Norm',
-          isOwn: true,
-        },
+        hit(11),
+        hit(21),
+        hit(31, { amount: 20, hpAfter: 60, hpBefore: 80 }),
       ],
     });
     const kit: SurvivalKit = {

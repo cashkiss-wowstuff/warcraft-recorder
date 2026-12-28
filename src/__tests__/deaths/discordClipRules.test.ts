@@ -1,5 +1,8 @@
 import { VideoCategory } from '../../types/VideoCategory';
-import type { DeathFacts } from '../../main/deaths/types';
+import type {
+  DeathFacts,
+  DiscordDeathUploadFilter,
+} from '../../main/deaths/types';
 import {
   buildCloudCaption,
   buildLocalCaption,
@@ -19,6 +22,8 @@ import {
   selectEligibleDeaths,
   shortPlayerName,
 } from '../../main/deaths/discordClipRules';
+
+const NOW = 1_700_000_000_000;
 
 function death(
   name: string,
@@ -40,25 +45,39 @@ function death(
   };
 }
 
+function names(entries: Array<{ fact: { name: string } }>): string[] {
+  return entries.map((entry) => entry.fact.name);
+}
+
+function eligible(
+  deaths: DeathFacts[],
+  args: {
+    encounterDurationSec?: number;
+    recordingDurationSec?: number;
+    timing?: { clipBeforeSec: number; clipAfterSec: number };
+  } = {},
+) {
+  return selectEligibleDeaths({
+    deaths,
+    encounterDurationSec: 100,
+    recordingDurationSec: 110,
+    ...args,
+  });
+}
+
 describe('Discord death clip rules', () => {
   test('uses 10s before and 5s after by default, with the +2s video sync', () => {
     expect(DEFAULT_DISCORD_CLIP_TIMING).toEqual({
       clipBeforeSec: 10,
       clipAfterSec: 5,
     });
-    const [eligible] = selectEligibleDeaths({
-      deaths: [death('Thrall', 20)],
-      encounterDurationSec: 100,
-      recordingDurationSec: 110,
-    });
-    expect(eligible.clipOffsetSec).toBe(12);
-    expect(eligible.clipDurationSec).toBe(15);
+    const [entry] = eligible([death('Thrall', 20)]);
+    expect(entry.clipOffsetSec).toBe(12);
+    expect(entry.clipDurationSec).toBe(15);
   });
 
   test('uses explicit WCR timing and clamps clips to the recording', () => {
-    const [early, late] = selectEligibleDeaths({
-      deaths: [death('Thrall', 5), death('Jaina', 22)],
-      encounterDurationSec: 100,
+    const [early, late] = eligible([death('Thrall', 5), death('Jaina', 22)], {
       recordingDurationSec: 25,
       timing: { clipBeforeSec: 20, clipAfterSec: 4 },
     });
@@ -76,17 +95,13 @@ describe('Discord death clip rules', () => {
       death('B', 10.2),
     ];
     // Only 2 eligible deaths remain, below the 3-death mass-death threshold.
-    expect(
-      selectEligibleDeaths({
-        deaths,
-        encounterDurationSec: 100,
-        recordingDurationSec: 110,
-      }).map((entry) => entry.fact.name),
-    ).toEqual(['A', 'B']);
+    expect(names(eligible(deaths))).toEqual(['A', 'B']);
   });
 
   test('auto upload defaults to the first 3 eligible deaths and honors a custom cap', () => {
     expect(DEFAULT_MAX_AUTO_UPLOADS_PER_PULL).toBe(3);
+    expect(MIN_AUTO_UPLOADS_PER_PULL).toBe(1);
+    expect(MAX_AUTO_UPLOADS_PER_PULL).toBe(50);
     const deaths = [
       death('Fourth', 40),
       death('Third', 30),
@@ -101,19 +116,20 @@ describe('Discord death clip rules', () => {
       encounterDurationSec: 100,
       recordingDurationSec: 110,
     };
-    expect(
-      selectAutoUploadDeaths(base).map((entry) => entry.fact.name),
-    ).toEqual(['First', 'Second', 'Third']);
-    expect(
-      selectAutoUploadDeaths({ ...base, maxDeaths: 1 }).map(
-        (entry) => entry.fact.name,
-      ),
-    ).toEqual(['First']);
-    expect(
-      selectAutoUploadDeaths({ ...base, maxDeaths: 4 }).map(
-        (entry) => entry.fact.name,
-      ),
-    ).toEqual(['First', 'Second', 'Third', 'Fourth']);
+    expect(names(selectAutoUploadDeaths(base))).toEqual([
+      'First',
+      'Second',
+      'Third',
+    ]);
+    expect(names(selectAutoUploadDeaths({ ...base, maxDeaths: 1 }))).toEqual([
+      'First',
+    ]);
+    expect(names(selectAutoUploadDeaths({ ...base, maxDeaths: 4 }))).toEqual([
+      'First',
+      'Second',
+      'Third',
+      'Fourth',
+    ]);
     expect(
       selectAutoUploadDeaths({
         deaths: Array.from({ length: 55 }, (_, i) =>
@@ -128,11 +144,9 @@ describe('Discord death clip rules', () => {
       selectAutoUploadDeaths({ ...base, maxDeaths: MIN_AUTO_UPLOADS_PER_PULL })
         .length,
     ).toBe(1);
-    expect(
-      selectAutoUploadDeaths({ ...base, maxDeaths: 0 }).map(
-        (entry) => entry.fact.name,
-      ),
-    ).toEqual(['First']);
+    expect(names(selectAutoUploadDeaths({ ...base, maxDeaths: 0 }))).toEqual([
+      'First',
+    ]);
   });
 
   test('filters deaths by configured audience before applying the per-pull cap', () => {
@@ -146,60 +160,28 @@ describe('Discord death clip rules', () => {
       deaths,
       encounterDurationSec: 100,
       recordingDurationSec: 110,
+      maxDeaths: 2,
     };
+    const autoNames = (filter?: DiscordDeathUploadFilter) =>
+      names(selectAutoUploadDeaths({ ...base, filter }));
+
+    expect(autoNames()).toEqual(['Alice-Area52', 'Eric-Realm']);
+    expect(autoNames({ mode: 'own', players: [] })).toEqual(['Eric-Realm']);
     expect(
-      selectAutoUploadDeaths({ ...base, maxDeaths: 2 }).map(
-        (entry) => entry.fact.name,
-      ),
-    ).toEqual(['Alice-Area52', 'Eric-Realm']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: { mode: 'own', players: [] },
-      }).map((entry) => entry.fact.name),
-    ).toEqual(['Eric-Realm']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: {
-          mode: 'specific',
-          players: ['alice', 'CAROL-Realm'],
-        },
-      }).map((entry) => entry.fact.name),
+      autoNames({ mode: 'specific', players: ['alice', 'CAROL-Realm'] }),
     ).toEqual(['Alice-Area52', 'Carol']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: {
-          mode: 'specific',
-          players: ['!Alice'],
-        },
-      }).map((entry) => entry.fact.name),
-    ).toEqual(['Eric-Realm', 'Bob']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: { mode: 'specific', players: ['me'] },
-      }).map((entry) => entry.fact.name),
-    ).toEqual(['Eric-Realm']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: { mode: 'specific', players: ['!me'] },
-      }).map((entry) => entry.fact.name),
-    ).toEqual(['Alice-Area52', 'Bob']);
-    expect(
-      selectAutoUploadDeaths({
-        ...base,
-        maxDeaths: 2,
-        filter: { mode: 'specific', players: [] },
-      }),
-    ).toEqual([]);
+    expect(autoNames({ mode: 'specific', players: ['!Alice'] })).toEqual([
+      'Eric-Realm',
+      'Bob',
+    ]);
+    expect(autoNames({ mode: 'specific', players: ['me'] })).toEqual([
+      'Eric-Realm',
+    ]);
+    expect(autoNames({ mode: 'specific', players: ['!me'] })).toEqual([
+      'Alice-Area52',
+      'Bob',
+    ]);
+    expect(autoNames({ mode: 'specific', players: [] })).toEqual([]);
   });
 
   test('normalizes player names, exclusions, me alias, and legacy filters', () => {
@@ -215,6 +197,7 @@ describe('Discord death clip rules', () => {
         '!',
       ]),
     ).toEqual(['Thrall', '!Jaina', 'me', '!me']);
+    expect(MAX_FILTER_PLAYERS).toBe(100);
     expect(
       normalizeFilterPlayerNames(
         Array.from({ length: MAX_FILTER_PLAYERS + 5 }, (_, i) => `P${i}`),
@@ -244,98 +227,56 @@ describe('Discord death clip rules', () => {
       mode: 'specific',
       players: ['!Thrall', '!Jaina'],
     });
-    expect(
-      deathMatchesUploadFilter(death('Thrall-Area52', 10), {
+
+    const matches = (name: string, players: string[], isOwn = false) =>
+      deathMatchesUploadFilter(death(name, 10, { isOwn }), {
         mode: 'specific',
-        players: ['thrall'],
-      }),
-    ).toBe(true);
-    expect(
-      deathMatchesUploadFilter(death('Thrall', 10), {
-        mode: 'specific',
-        players: ['!thrall'],
-      }),
-    ).toBe(false);
-    expect(
-      deathMatchesUploadFilter(death('Other', 10), {
-        mode: 'specific',
-        players: ['!thrall'],
-      }),
-    ).toBe(true);
-    expect(
-      deathMatchesUploadFilter(death('Other', 10, { isOwn: true }), {
-        mode: 'specific',
-        players: ['me'],
-      }),
-    ).toBe(true);
-    expect(
-      deathMatchesUploadFilter(death('Other', 10), {
-        mode: 'specific',
-        players: ['me'],
-      }),
-    ).toBe(false);
-    expect(
-      deathMatchesUploadFilter(death('Other', 10, { isOwn: true }), {
-        mode: 'specific',
-        players: ['!me'],
-      }),
-    ).toBe(false);
-    expect(
-      deathMatchesUploadFilter(death('Alice', 10), {
-        mode: 'specific',
-        players: ['Alice', '!alice'],
-      }),
-    ).toBe(false);
-    expect(
-      deathMatchesUploadFilter(death('Bob', 10), {
-        mode: 'specific',
-        players: ['Alice', '!alice'],
-      }),
-    ).toBe(false);
+        players,
+      });
+
+    expect(matches('Thrall-Area52', ['thrall'])).toBe(true);
+    expect(matches('Thrall', ['!thrall'])).toBe(false);
+    expect(matches('Other', ['!thrall'])).toBe(true);
+    expect(matches('Other', ['me'], true)).toBe(true);
+    expect(matches('Other', ['me'])).toBe(false);
+    expect(matches('Other', ['!me'], true)).toBe(false);
+    expect(matches('Alice', ['Alice', '!alice'])).toBe(false);
+    expect(matches('Bob', ['Alice', '!alice'])).toBe(false);
   });
 
   test('ignores every death in a 3+ death group spanning at most 3s', () => {
-    const deaths = [
-      death('A', 10),
-      death('B', 11),
-      death('C', 13), // 10..13 is exactly 3s inclusive
-      death('D', 20.1), // outside that group
-    ];
     expect(
-      selectEligibleDeaths({
-        deaths,
-        encounterDurationSec: 100,
-        recordingDurationSec: 110,
-      }).map((entry) => entry.fact.name),
+      names(
+        eligible([
+          death('A', 10),
+          death('B', 11),
+          death('C', 13), // 10..13 is exactly 3s inclusive
+          death('D', 20.1), // outside that group
+        ]),
+      ),
     ).toEqual(['D']);
 
-    const spread = [
-      death('A', 10),
-      death('B', 11),
-      death('C', 13.01), // span 3.01s, not a mass death
-    ];
     expect(
-      selectEligibleDeaths({
-        deaths: spread,
-        encounterDurationSec: 100,
-        recordingDurationSec: 110,
-      }),
+      eligible([
+        death('A', 10),
+        death('B', 11),
+        death('C', 13.01), // span 3.01s, not a mass death
+      ]),
     ).toHaveLength(3);
   });
 
   test('drops deaths in the last 5s of the encounter and outside it', () => {
-    const eligible = selectEligibleDeaths({
-      deaths: [
+    const entries = eligible(
+      [
         death('Before', -0.1),
         death('Early', 94.99),
         death('Edge', 95),
         death('Late', 99),
         death('After', 101),
       ],
-      encounterDurationSec: 100,
-      recordingDurationSec: 120,
-    });
-    expect(eligible.map((entry) => entry.fact.name)).toEqual(['Early']);
+      { recordingDurationSec: 120 },
+    );
+    expect(names(entries)).toEqual(['Early']);
   });
 
   test('formats in-fight time and captions by POV', () => {
@@ -352,34 +293,26 @@ describe('Discord death clip rules', () => {
   });
 
   test('builds deterministic local/cloud jobs and matches only the dead player cloud POV', () => {
-    const now = 1_700_000_000_000;
-    const [entry] = selectEligibleDeaths({
-      deaths: [death('Thrall-Area52-US', 83)],
+    const [entry] = eligible([death('Thrall-Area52-US', 83)], {
       encounterDurationSec: 200,
       recordingDurationSec: 220,
     });
-    const local = createLocalDeathClipJob({
+    const localArgs = {
       pullVideoName: 'Raid 2026-12-22',
       pullUniqueHash: 'pull-hash',
       pullStartMs: 1000,
       pullDurationSec: 220,
-      encounterName: 'Test Boss',
       localVideoPath: 'C:/videos/Raid.mp4',
       localPlayerName: 'Eric',
       death: entry,
-      now,
+    };
+    const local = createLocalDeathClipJob({
+      ...localArgs,
+      encounterName: 'Test Boss',
+      now: NOW,
     });
     expect(local.id).toBe(
-      createLocalDeathClipJob({
-        pullVideoName: 'Raid 2026-12-22',
-        pullUniqueHash: 'pull-hash',
-        pullStartMs: 1000,
-        pullDurationSec: 220,
-        localVideoPath: 'C:/videos/Raid.mp4',
-        localPlayerName: 'Eric',
-        death: entry,
-        now: now + 500,
-      }).id,
+      createLocalDeathClipJob({ ...localArgs, now: NOW + 500 }).id,
     );
     expect(local.status).toBe('pending');
     expect(local.povOwnerName).toBe('Eric');
@@ -398,12 +331,15 @@ describe('Discord death clip rules', () => {
       videoName: 'Jaina Raid',
       player: { _name: 'Jaina' },
     };
-    const wrongCategory = { ...cloudPov, category: VideoCategory.MythicPlus };
+    const wrongCategory = {
+      ...cloudPov,
+      category: VideoCategory.MythicPlus,
+    };
     expect(
       findCloudPovForJob(local, [wrongPlayer, wrongCategory, cloudPov]),
     ).toBe(cloudPov);
 
-    const cloud = createCloudDeathClipJob(local, cloudPov, now);
+    const cloud = createCloudDeathClipJob(local, cloudPov, NOW);
     expect(cloud.status).toBe('available');
     expect(cloud.povSource).toBe('cloud');
     expect(cloud.povOwnerName).toBe('Thrall');

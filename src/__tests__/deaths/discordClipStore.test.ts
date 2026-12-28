@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-jest.mock('electron', () => ({
-  app: { getPath: jest.fn() },
-}));
+jest.mock('electron', () => ({ app: { getPath: jest.fn() } }));
 
 import { app } from 'electron';
 import {
@@ -49,6 +47,8 @@ function job(overrides: Partial<DeathClipJob> = {}): DeathClipJob {
 
 describe('Discord death clip job store', () => {
   let userDataDir: string;
+  const autoFile = () => path.join(userDataDir, 'deaths', 'discord-auto.json');
+  const jobsFile = () => path.join(userDataDir, 'deaths', 'discord-jobs.json');
 
   beforeEach(() => {
     userDataDir = fs.mkdtempSync(
@@ -63,16 +63,13 @@ describe('Discord death clip job store', () => {
   });
 
   test('auto upload, debug, max uploads, and audience default and persist independently', () => {
-    const everyone = {
-      mode: 'everyone',
-      players: [],
-    } as const;
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: false,
       debugLogging: false,
       maxAutoUploadsPerPull: 3,
-      deathUploadFilter: everyone,
+      deathUploadFilter: { mode: 'everyone', players: [] },
     });
+
     setDiscordMaxAutoUploadsPerPull(7);
     setDiscordAutoUploadEnabled(true);
     setDiscordDebugLogging(true);
@@ -90,6 +87,7 @@ describe('Discord death clip job store', () => {
       maxAutoUploadsPerPull: 7,
       deathUploadFilter: savedFilter,
     });
+
     setDiscordAutoUploadEnabled(false);
     expect(getDiscordClipAutoSettings()).toEqual({
       autoUploadEnabled: false,
@@ -100,11 +98,16 @@ describe('Discord death clip job store', () => {
     setDiscordDebugLogging(false);
     expect(getDiscordClipAutoSettings().maxAutoUploadsPerPull).toBe(7);
     expect(getDiscordClipAutoSettings().deathUploadFilter).toEqual(savedFilter);
-    setDiscordMaxAutoUploadsPerPull(5);
-    expect(getDiscordClipAutoSettings().deathUploadFilter).toEqual(savedFilter);
+    expect(setDiscordMaxAutoUploadsPerPull(5)).toBe(5);
+    expect(getDiscordClipAutoSettings()).toEqual({
+      autoUploadEnabled: false,
+      debugLogging: false,
+      maxAutoUploadsPerPull: 5,
+      deathUploadFilter: savedFilter,
+    });
 
     // Invalid stored values fall back to defaults without losing valid fields.
-    const file = path.join(userDataDir, 'deaths', 'discord-auto.json');
+    const file = autoFile();
     fs.writeFileSync(
       file,
       JSON.stringify({
@@ -132,8 +135,24 @@ describe('Discord death clip job store', () => {
     }
   });
 
+  test.each([
+    { name: 'minimum', input: 1, expected: 1 },
+    { name: 'maximum', input: 50, expected: 50 },
+    { name: 'fractional in range floors down', input: 4.9, expected: 4 },
+    { name: 'fractional below minimum', input: 0.5, expected: 3 },
+    { name: 'zero', input: 0, expected: 3 },
+    { name: 'above maximum', input: 51, expected: 3 },
+    { name: 'NaN', input: Number.NaN, expected: 3 },
+    { name: 'positive infinity', input: Number.POSITIVE_INFINITY, expected: 3 },
+    { name: 'negative infinity', input: Number.NEGATIVE_INFINITY, expected: 3 },
+    { name: 'non-number', input: '7' as unknown as number, expected: 3 },
+  ])('normalizes max auto uploads per pull: $name', ({ input, expected }) => {
+    expect(setDiscordMaxAutoUploadsPerPull(input)).toBe(expected);
+    expect(getDiscordClipAutoSettings().maxAutoUploadsPerPull).toBe(expected);
+  });
+
   test('reports unreadable settings so auto-upload fallback can be announced', () => {
-    const file = path.join(userDataDir, 'deaths', 'discord-auto.json');
+    const file = autoFile();
     expect(getDiscordClipAutoSettingsIssue()).toBeUndefined();
 
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -142,21 +161,29 @@ describe('Discord death clip job store', () => {
       `\uFEFF${JSON.stringify({ autoUploadEnabled: true })}`,
       'utf8',
     );
-    expect(getDiscordClipAutoSettingsIssue()).toContain('could not be parsed');
+    expect(getDiscordClipAutoSettingsIssue()).toBe(
+      'The saved Discord auto-upload settings could not be parsed',
+    );
     expect(getDiscordClipAutoSettings().autoUploadEnabled).toBe(false);
 
     fs.writeFileSync(file, '{ broken', 'utf8');
-    expect(getDiscordClipAutoSettingsIssue()).toContain('could not be parsed');
+    expect(getDiscordClipAutoSettingsIssue()).toBe(
+      'The saved Discord auto-upload settings could not be parsed',
+    );
 
     fs.writeFileSync(file, '[]', 'utf8');
-    expect(getDiscordClipAutoSettingsIssue()).toContain('invalid');
+    expect(getDiscordClipAutoSettingsIssue()).toBe(
+      'The saved Discord auto-upload settings are invalid',
+    );
 
     fs.writeFileSync(
       file,
       JSON.stringify({ autoUploadEnabled: 'yes' }),
       'utf8',
     );
-    expect(getDiscordClipAutoSettingsIssue()).toContain('switch is invalid');
+    expect(getDiscordClipAutoSettingsIssue()).toBe(
+      'The saved Discord auto-upload switch is invalid',
+    );
 
     fs.writeFileSync(file, JSON.stringify({ autoUploadEnabled: true }), 'utf8');
     expect(getDiscordClipAutoSettingsIssue()).toBeUndefined();
@@ -177,12 +204,17 @@ describe('Discord death clip job store', () => {
       job({ id: 'uploaded', status: 'uploaded', completedAt: NOW + 1000 }),
     ]);
     const interrupted: DeathClipJob[] = [];
-    const jobs = loadDeathClipJobs(NOW + 5000, (job) => interrupted.push(job));
+    const jobs = loadDeathClipJobs(NOW + 5000, (entry) =>
+      interrupted.push(entry),
+    );
     const byId = Object.fromEntries(jobs.map((entry) => [entry.id, entry]));
     expect(byId.uploading.status).toBe('needs-check');
     expect(interrupted.map((entry) => entry.id)).toEqual(['uploading']);
-    expect(byId.uploading.error).toContain('Check Discord');
+    expect(byId.uploading.error).toBe(
+      'WCR closed during the upload. Check Discord before retrying.',
+    );
     expect(byId.uploading.clippedAt).toBe(NOW + 100);
+    expect(byId['failed-clipped'].status).toBe('failed');
     expect(byId['failed-clipped'].clippedAt).toBe(NOW + 200);
     expect(byId['local-clipping'].status).toBe('pending');
     expect(byId['cloud-clipping'].status).toBe('available');
@@ -191,23 +223,122 @@ describe('Discord death clip job store', () => {
     expect(byId.uploaded.completedAt).toBe(NOW + 1000);
   });
 
+  test('skips malformed rows, preserves optionals, fills timestamps, and sorts by createdAt', () => {
+    const full = job({
+      id: 'full',
+      status: 'failed',
+      pullUniqueHash: 'hash-1',
+      pullStartMs: 12_345,
+      encounterName: 'Boss',
+      cloudVideoName: 'Cloud clip',
+      error: 'Discord rejected the upload',
+      clippedAt: NOW - 500,
+      createdAt: NOW - 3000,
+      updatedAt: NOW - 2000,
+      completedAt: NOW - 1000,
+    });
+    const minimalStored = {
+      id: 'minimal',
+      deathKey: 'death-1',
+      povSource: 'local',
+      povOwnerName: 'Eric',
+      playerName: 'Thrall',
+      playerGuid: 'Player-1-Thrall',
+      deathTimestamp: 83,
+      pullVideoName: 'Raid 2026-12-22',
+      pullDurationSec: 220,
+      clipOffsetSec: 75,
+      clipDurationSec: 15,
+      caption: '**Thrall** died at 01:23 — local POV (Eric)',
+      status: 'pending',
+      pullUniqueHash: null,
+      pullStartMs: null,
+      encounterName: 99,
+      localVideoPath: null,
+      cloudVideoName: false,
+      error: '',
+      clippedAt: 'yesterday',
+      completedAt: null,
+      updatedAt: 'yesterday',
+    };
+    const minimal = job({
+      id: 'minimal',
+      status: 'pending',
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    delete minimal.localVideoPath;
+    const older = job({
+      id: 'older',
+      createdAt: NOW - 1000,
+      updatedAt: NOW - 900,
+    });
+    const newer = job({
+      id: 'newer',
+      createdAt: NOW - 500,
+      updatedAt: NOW - 400,
+    });
+    fs.mkdirSync(path.dirname(jobsFile()), { recursive: true });
+    fs.writeFileSync(
+      jobsFile(),
+      JSON.stringify({
+        version: 1,
+        jobs: [
+          null,
+          'not-an-object',
+          { id: 'missing-fields', status: 'pending' },
+          { ...full, id: 42 },
+          { ...full, id: 'unknown-status', status: 'mystery' },
+          { ...full, id: 'bad-pov', povSource: 'remote' },
+          { ...full, id: 'bad-upload', status: 'uploading', caption: null },
+          minimalStored,
+          older,
+          full,
+          newer,
+        ],
+      }),
+    );
+    const interrupted = jest.fn();
+    expect(loadDeathClipJobs(NOW, interrupted)).toStrictEqual([
+      minimal,
+      newer,
+      older,
+      full,
+    ]);
+    expect(interrupted).not.toHaveBeenCalled();
+  });
+
   test('prunes old ordinary rows but keeps unresolved failures and retries', () => {
-    const old = NOW - DEATH_CLIP_RETENTION_MS - 1;
+    const retention = 90 * 24 * 60 * 60 * 1000;
+    expect(DEATH_CLIP_RETENTION_MS).toBe(retention);
+    const boundary = NOW - retention;
+    const old = boundary - 1;
     const jobs = pruneDeathClipJobs(
       [
         job({ id: 'old-uploaded', status: 'uploaded', createdAt: old }),
-        job({ id: 'old-failed', status: 'failed', createdAt: old }),
-        job({ id: 'old-needs-check', status: 'needs-check', createdAt: old }),
+        job({ id: 'old-failed', status: 'failed', createdAt: old - 2 }),
+        job({
+          id: 'old-needs-check',
+          status: 'needs-check',
+          createdAt: old - 1,
+        }),
+        job({
+          id: 'boundary-uploaded',
+          status: 'uploaded',
+          createdAt: boundary,
+        }),
         job({ id: 'new-uploaded', status: 'uploaded', createdAt: NOW }),
       ],
       NOW,
     );
-    expect(jobs.map((entry) => entry.id).sort()).toEqual([
+    expect(jobs.map((entry) => entry.id)).toEqual([
       'new-uploaded',
-      'old-failed',
+      'boundary-uploaded',
       'old-needs-check',
+      'old-failed',
     ]);
 
+    expect(DEATH_CLIP_MAX_RESOLVED_ROWS).toBe(1000);
     const many = Array.from(
       { length: DEATH_CLIP_MAX_RESOLVED_ROWS + 15 },
       (_, i) =>
@@ -217,8 +348,8 @@ describe('Discord death clip job store', () => {
           createdAt: NOW - i,
         }),
     );
-    expect(pruneDeathClipJobs(many, NOW)).toHaveLength(
-      DEATH_CLIP_MAX_RESOLVED_ROWS,
+    expect(pruneDeathClipJobs(many, NOW).map((entry) => entry.id)).toEqual(
+      Array.from({ length: 1000 }, (_, i) => `job-${i}`),
     );
   });
 });

@@ -17,8 +17,8 @@ describe('cue card feature flag', () => {
   test('only exposes an active cue service while the flag is enabled', () => {
     const fakeService = {} as CueService;
     setActiveCueService(fakeService);
-    expect(getActiveCueService()).toBe(
-      CUE_CARD_FEATURE_ENABLED ? fakeService : undefined,
-    );
+    expect(getActiveCueService()).toBe(fakeService);
+    setActiveCueService(undefined);
+    expect(getActiveCueService()).toBeUndefined();
   });
 });

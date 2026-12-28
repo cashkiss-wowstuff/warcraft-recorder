@@ -1,46 +1,79 @@
-import { Flavour, PlayerDeathType } from '../../main/types';
+jest.mock('electron', () => ({
+  app: {
+    getVersion: () => '1.0.0',
+  },
+}));
+
+jest.mock('config/ConfigService', () => ({
+  __esModule: true,
+  default: {
+    getInstance: () => ({
+      get: (key: string) => {
+        if (key === 'language') return 'English';
+        throw new Error(`Unexpected config key: ${key}`);
+      },
+    }),
+  },
+}));
+
 import Battleground from '../../activitys/Battleground';
+import { Flavour, PlayerDeathType } from '../../main/types';
 import { VideoCategory } from '../../types/VideoCategory';
-import TestConfigService from '../../utils/TestConfigService';
 
-const cfg = new TestConfigService();
+const START_DATE = new Date('2022-12-25T12:00:00.000Z');
+const END_DATE = new Date('2022-12-25T12:10:00.000Z');
 
-const getPlayerDeath = () => {
-  const playerDeath: PlayerDeathType = {
-    name: 'Alexsmite',
-    specId: 253,
-    date: new Date('2022-12-25T12:01:00'),
-    timestamp: 60,
-    friendly: false,
-  };
-
-  return playerDeath;
-};
-
-test('Basic Battleground', () => {
-  const startDate = new Date('2022-12-25T12:00:00');
-
-  const battleground = new Battleground(
-    startDate,
+const createBattleground = () =>
+  new Battleground(
+    new Date(START_DATE),
     VideoCategory.Battlegrounds,
     761,
     Flavour.Retail,
-    cfg,
   );
 
-  const death = getPlayerDeath();
+const getEnemyDeath = (): PlayerDeathType => ({
+  name: 'Alexsmite',
+  specId: 253,
+  date: new Date('2022-12-25T12:01:00.000Z'),
+  timestamp: 60,
+  friendly: false,
+});
 
-  // Add an enemy death so we will estimate the BG is a win.
-  battleground.addDeath(death);
+describe('Battleground', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
 
-  // We dont use the result in BGs so doesn't matter what it is.
-  const endDate = new Date('2022-12-25T12:10:00');
-  battleground.end(endDate, false);
-  const expectedDuration = (endDate.getTime() - startDate.getTime()) / 1000;
-  const overrun = 3;
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
 
-  expect(battleground.duration).toBe(expectedDuration + overrun);
-  expect(battleground.battlegroundName).toBe('The Battle for Gilneas');
-  expect(battleground.getFileName()).toBe('The Battle for Gilneas (Win)');
-  expect(battleground.estimateResult()).toBe(true);
+  test('adds the three second overrun to duration after end', () => {
+    const battleground = createBattleground();
+
+    battleground.end(new Date(END_DATE), false);
+
+    expect(battleground.duration).toBe(603);
+  });
+
+  test('resolves the retail battleground name from zone ID', () => {
+    const battleground = createBattleground();
+
+    expect(battleground.battlegroundName).toBe('The Battle for Gilneas');
+  });
+
+  test('formats a win filename when no player combatant is set', () => {
+    const battleground = createBattleground();
+    battleground.addDeath(getEnemyDeath());
+
+    expect(battleground.getFileName()).toBe('The Battle for Gilneas (Win)');
+  });
+
+  test('estimates a win when the only death is an enemy death', () => {
+    const battleground = createBattleground();
+    battleground.addDeath(getEnemyDeath());
+
+    expect(battleground.estimateResult()).toBe(true);
+  });
 });

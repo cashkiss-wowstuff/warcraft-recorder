@@ -2,7 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CueService } from 'main/cues/cueService';
+import {
+  CueService,
+  type CueServiceOptions,
+  type TimelineParser,
+} from 'main/cues/cueService';
 import { buildAnnotationsFromRecord } from 'main/deaths/deathAnnotations';
 import {
   BOSS,
@@ -38,6 +42,29 @@ function captureArgs(
     logsDir,
     knownOwnDeaths,
   };
+}
+
+function makeService(
+  baseDir: string,
+  options: Partial<CueServiceOptions> = {},
+): CueService {
+  return new CueService({
+    baseDir,
+    settleMs: 0,
+    now: () => START,
+    ...options,
+  });
+}
+
+const failingParser =
+  (message: string): TimelineParser =>
+  async () => {
+    throw new Error(message);
+  };
+
+function pullWindow(id: PullIdentity, specId = id.specId) {
+  const startMs = id.start - 10_000;
+  return { id, specId, startMs, endMs: startMs + 70_000 };
 }
 
 function earlierTimeline(id: PullIdentity): Timeline {
@@ -100,12 +127,7 @@ function earlierTimeline(id: PullIdentity): Timeline {
         id.start,
       ),
     ],
-    {
-      id,
-      specId: id.specId,
-      startMs: id.start - 10_000,
-      endMs: id.start + 60_000,
-    },
+    pullWindow(id),
   );
 }
 
@@ -118,12 +140,7 @@ function currentTimeline(id: PullIdentity): Timeline {
       spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
       diedLine(17.2, OWN, 'Norm', '0', 50),
     ],
-    {
-      id,
-      specId: id.specId,
-      startMs: id.start - 10_000,
-      endMs: id.start + 60_000,
-    },
+    pullWindow(id),
   );
 }
 
@@ -166,11 +183,9 @@ describe('cue service and shared death annotations', () => {
         spellDamage(5.6, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 20),
         diedLine(5.6, OWN, 'Norm', '0', 50),
       ],
-      { id, specId: 64, startMs: START - 10_000, endMs: START + 60_000 },
+      pullWindow(id, 64),
     );
-    const service = new CueService({
-      baseDir: path.join(tmp, 'cues'),
-      settleMs: 0,
+    const service = makeService(path.join(tmp, 'cues'), {
       push: (channel) => pushed.push(channel),
       parseTimeline: async () => template,
     });
@@ -238,9 +253,10 @@ describe('cue service and shared death annotations', () => {
     expect(
       service.attachVideoFromMetadata(id, 'pull.mp4', VideoCategory.Raids),
     ).toBe(true);
-    expect((await service.getLatestPull()).videoName).toBe('pull.mp4');
+    const afterVideo = await service.getLatestPull();
+    expect(afterVideo.videoName).toBe('pull.mp4');
 
-    const latestRecord = (await service.getLatestPull()).record!;
+    const latestRecord = afterVideo.record!;
     const storedCards = service.getCardsForRecord(latestRecord);
     expect(Array.isArray(storedCards)).toBe(true);
     const annotations = buildAnnotationsFromRecord(latestRecord, storedCards);
@@ -259,9 +275,7 @@ describe('cue service and shared death annotations', () => {
     const baseDir = path.join(tmp, 'cues');
     const id = identity();
     const logsDir = path.join(tmp, 'logs');
-    const service = new CueService({
-      baseDir,
-      settleMs: 0,
+    const service = makeService(baseDir, {
       parseTimeline: async () => currentTimeline(id),
     });
 
@@ -324,12 +338,8 @@ describe('cue service and shared death annotations', () => {
 
   it('keeps a missing-log pull as a fallback watch card and never invents defensive states', async () => {
     const id = identity();
-    const service = new CueService({
-      baseDir: path.join(tmp, 'cues'),
-      settleMs: 0,
-      parseTimeline: async () => {
-        throw new Error('worker failed');
-      },
+    const service = makeService(path.join(tmp, 'cues'), {
+      parseTimeline: failingParser('worker failed'),
     });
     const record = await service.capturePull(
       captureArgs(path.join(tmp, 'logs'), id),
@@ -349,16 +359,14 @@ describe('cue service and shared death annotations', () => {
     expect(annotations.deaths).toHaveLength(1);
   });
 
-  it('distinguishes no own death on a readable log from a missing log', async () => {
+  it('reports a readable pull with no own death as complete with no cards and only cueUpdated', async () => {
     const pushed: string[] = [];
     const id = identity();
     const noDeath = timelineFromLines(
       [spellDamage(4, BOSS, SPELL_BIG_HIT, 'Big Hit', 40, 60, 100)],
-      { id, specId: 64, startMs: START - 10_000, endMs: START + 60_000 },
+      pullWindow(id, 64),
     );
-    const service = new CueService({
-      baseDir: path.join(tmp, 'cues'),
-      settleMs: 0,
+    const service = makeService(path.join(tmp, 'cues'), {
       push: (channel) => pushed.push(channel),
       parseTimeline: async () => noDeath,
     });
@@ -371,14 +379,12 @@ describe('cue service and shared death annotations', () => {
     expect(latest.cards).toEqual([]);
     expect(pushed).toContain('cueUpdated');
     expect(pushed).not.toContain('cueGenerated');
+  });
 
-    // Missing log with no known own death also produces no watch card.
-    const missing = new CueService({
-      baseDir: path.join(tmp, 'cues-missing'),
-      settleMs: 0,
-      parseTimeline: async () => {
-        throw new Error('worker failed');
-      },
+  it('returns no cards for a missing log with no known own death', async () => {
+    const id = identity();
+    const missing = makeService(path.join(tmp, 'cues-missing'), {
+      parseTimeline: failingParser('worker failed'),
     });
     const missingRecord = await missing.capturePull(
       captureArgs(path.join(tmp, 'logs'), id, []),
@@ -389,12 +395,8 @@ describe('cue service and shared death annotations', () => {
 
   it('returns cards for a usable pull even if no log file exists when expected and tags unavailable safely', async () => {
     const id = identity();
-    const service = new CueService({
-      baseDir: path.join(tmp, 'cues'),
-      settleMs: 0,
-      parseTimeline: async () => {
-        throw new Error('worker should not run');
-      },
+    const service = makeService(path.join(tmp, 'cues'), {
+      parseTimeline: failingParser('worker should not run'),
     });
     const emptyLogs = path.join(tmp, 'no-logs');
     fs.mkdirSync(emptyLogs, { recursive: true });
@@ -408,12 +410,8 @@ describe('cue service and shared death annotations', () => {
 
   it('attaches an already saved video even when the log is unavailable', async () => {
     const id = identity();
-    const service = new CueService({
-      baseDir: path.join(tmp, 'cues'),
-      settleMs: 0,
-      parseTimeline: async () => {
-        throw new Error('worker failed');
-      },
+    const service = makeService(path.join(tmp, 'cues'), {
+      parseTimeline: failingParser('worker failed'),
       lookupSavedVideo: async () => ({
         videoName: 'wipe.mp4',
         category: VideoCategory.Raids,

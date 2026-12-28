@@ -5,13 +5,9 @@ import path from 'node:path';
 jest.mock('electron', () => ({
   app: { getPath: jest.fn() },
   safeStorage: {
-    isEncryptionAvailable: jest.fn(() => true),
-    encryptString: jest.fn((value: string) =>
-      Buffer.from(`enc:${value}`, 'utf8'),
-    ),
-    decryptString: jest.fn((value: Buffer) =>
-      value.toString('utf8').replace(/^enc:/, ''),
-    ),
+    isEncryptionAvailable: jest.fn(),
+    encryptString: jest.fn(),
+    decryptString: jest.fn(),
   },
 }));
 
@@ -24,72 +20,60 @@ import {
   validateDiscordWebhookUrl,
 } from 'main/discord/webhookStore';
 
-const mockGetPath = app.getPath as jest.Mock;
+const mockGetPath = jest.mocked(app.getPath);
+const mockEncryptionAvailable = jest.mocked(safeStorage.isEncryptionAvailable);
+const mockEncrypt = jest.mocked(safeStorage.encryptString);
+const mockDecrypt = jest.mocked(safeStorage.decryptString);
 
 describe('Discord webhook store', () => {
   let userDataDir: string;
 
   beforeEach(() => {
+    jest.resetAllMocks();
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcr-discord-store-'));
-    mockGetPath.mockReset();
     mockGetPath.mockReturnValue(userDataDir);
-    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(true);
+    mockEncryptionAvailable.mockReturnValue(true);
+    mockEncrypt.mockImplementation((value) =>
+      Buffer.from(`enc:${value}`, 'utf8'),
+    );
+    mockDecrypt.mockImplementation((value) =>
+      value.toString('utf8').replace(/^enc:/, ''),
+    );
   });
 
   afterEach(() => {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
-  test('validates and normalizes Discord webhook URLs', () => {
-    expect(
-      validateDiscordWebhookUrl(
-        'https://discord.com/api/webhooks/123456789012345678/abcDEF-_123',
-      ),
-    ).toBe('https://discord.com/api/webhooks/123456789012345678/abcDEF-_123');
-    expect(
-      validateDiscordWebhookUrl(
-        '  https://discordapp.com/api/webhooks/42/token_ABC/  ',
-      ),
-    ).toBe('https://discord.com/api/webhooks/42/token_ABC');
-    expect(
-      validateDiscordWebhookUrl(
-        'https://www.discord.com/api/webhooks/42/token_ABC',
-      ),
-    ).toBe('https://discord.com/api/webhooks/42/token_ABC');
+  test.each([
+    [
+      'https://discord.com/api/webhooks/123456789012345678/abcDEF-_123',
+      'https://discord.com/api/webhooks/123456789012345678/abcDEF-_123',
+    ],
+    [
+      '  https://discordapp.com/api/webhooks/42/token_ABC/  ',
+      'https://discord.com/api/webhooks/42/token_ABC',
+    ],
+    [
+      'https://www.discord.com/api/webhooks/42/token_ABC',
+      'https://discord.com/api/webhooks/42/token_ABC',
+    ],
+  ])('normalizes %j', (raw, expected) => {
+    expect(validateDiscordWebhookUrl(raw)).toBe(expected);
+  });
 
-    expect(validateDiscordWebhookUrl('')).toBeUndefined();
-    expect(validateDiscordWebhookUrl('not a url')).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl('http://discord.com/api/webhooks/42/token_ABC'),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl(
-        'https://discord.com.evil.test/api/webhooks/42/token_ABC',
-      ),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl('https://evil.test/api/webhooks/42/token_ABC'),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl(
-        'https://discord.com/api/webhooks/abc/token_ABC',
-      ),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl(
-        'https://discord.com/api/webhooks/42/token_ABC?wait=true',
-      ),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl(
-        'https://user:pass@discord.com/api/webhooks/42/token_ABC',
-      ),
-    ).toBeUndefined();
-    expect(
-      validateDiscordWebhookUrl(
-        'https://discord.com/api/v10/webhooks/42/token_ABC',
-      ),
-    ).toBeUndefined();
+  test.each([
+    '',
+    'not a url',
+    'http://discord.com/api/webhooks/42/token_ABC',
+    'https://discord.com.evil.test/api/webhooks/42/token_ABC',
+    'https://evil.test/api/webhooks/42/token_ABC',
+    'https://discord.com/api/webhooks/abc/token_ABC',
+    'https://discord.com/api/webhooks/42/token_ABC?wait=true',
+    'https://user:pass@discord.com/api/webhooks/42/token_ABC',
+    'https://discord.com/api/v10/webhooks/42/token_ABC',
+  ])('rejects %j', (raw) => {
+    expect(validateDiscordWebhookUrl(raw)).toBeUndefined();
   });
 
   test('saves privately, replaces, and clears the webhook', () => {
@@ -128,7 +112,7 @@ describe('Discord webhook store', () => {
   });
 
   test('refuses to save when Windows credential encryption is unavailable', () => {
-    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(false);
+    mockEncryptionAvailable.mockReturnValue(false);
     expect(
       setDiscordWebhook('https://discord.com/api/webhooks/111/token_ABC'),
     ).toBe(false);

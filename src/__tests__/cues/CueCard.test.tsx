@@ -12,16 +12,6 @@ import {
 
 afterEach(cleanup);
 
-jest.mock('renderer/components/Tooltip/Tooltip', () => {
-  const React = require('react');
-  return {
-    Tooltip: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-  };
-});
-
 const SPELL_INFOS: Record<string, SpellInfo> = {
   '45438': {
     id: 45438,
@@ -49,6 +39,30 @@ const SPELL_INFOS: Record<string, SpellInfo> = {
 function recapWith(overrides: Partial<CueRecap> = {}): CueRecap {
   const base = makeCard().recap!;
   return { ...base, ...overrides };
+}
+
+function pointerMove(target: Element, clientX: number) {
+  fireEvent(target, new MouseEvent('pointermove', { bubbles: true, clientX }));
+}
+
+function damageEvents(tooltip: Element) {
+  return Array.from(tooltip.querySelectorAll('[data-damage-event]')).map(
+    (item) => item.textContent,
+  );
+}
+
+function mockTrackRect(): DOMRect {
+  return {
+    left: 0,
+    top: 0,
+    right: 1000,
+    bottom: 24,
+    width: 1000,
+    height: 24,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
 }
 
 describe('CueCard', () => {
@@ -260,24 +274,7 @@ describe('CueCard', () => {
     const hoverTrack = flowRail.querySelector(
       '[data-timeline-hover-track]',
     ) as HTMLElement;
-    hoverTrack.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        right: 1000,
-        bottom: 24,
-        width: 1000,
-        height: 24,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-
-    const pointerMove = (target: Element, clientX: number) =>
-      fireEvent(
-        target,
-        new MouseEvent('pointermove', { bubbles: true, clientX }),
-      );
+    hoverTrack.getBoundingClientRect = mockTrackRect;
 
     const hoverArea = container.querySelector(
       '[data-timeline-hover-area]',
@@ -298,11 +295,7 @@ describe('CueCard', () => {
     );
     expect(chunkTooltip.style.left).toBe('');
     expect(chunkTooltip.style.transform).toBe('');
-    expect(
-      Array.from(chunkTooltip.querySelectorAll('[data-damage-event]')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['0:13.0Big Hit-30']);
+    expect(damageEvents(chunkTooltip)).toEqual(['0:13.0Big Hit-30']);
 
     pointerMove(hoverArea, 700);
     chunkTooltip = screen.getByRole('tooltip');
@@ -320,11 +313,7 @@ describe('CueCard', () => {
     expect(chunkTooltip.style.left).toBe('');
     expect(chunkTooltip.style.transform).toBe('');
     expect(chunkTooltip).toHaveClass('w-48', 'max-w-full');
-    expect(
-      Array.from(chunkTooltip.querySelectorAll('[data-damage-event]')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['0:17.2Big Hit-60']);
+    expect(damageEvents(chunkTooltip)).toEqual(['0:17.2Big Hit-60']);
     expect(hoverTrack.querySelector('[data-hover-cursor]')).toHaveStyle({
       left: '100%',
     });

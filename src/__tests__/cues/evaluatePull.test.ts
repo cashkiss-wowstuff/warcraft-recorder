@@ -52,10 +52,19 @@ function currentTimeline(
   });
 }
 
-function currentLines(options: { castAt?: number } = {}): string[] {
+function currentLines(
+  options: { castAt?: number; castMs?: number } = {},
+): string[] {
   const castAt = options.castAt ?? 8;
   return [
-    castLine(castAt, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+    castLine(
+      castAt,
+      OWN,
+      SPELL_ICE_BLOCK,
+      'Ice Block',
+      'SPELL_CAST_SUCCESS',
+      options.castMs,
+    ),
     spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
     castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
     spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
@@ -63,7 +72,17 @@ function currentLines(options: { castAt?: number } = {}): string[] {
   ];
 }
 
-function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
+function earlierLines(
+  overrides: {
+    blockRemovedAt?: number;
+    meleeHpAfter?: number;
+    bigHitAmount?: number;
+    bigHitHpAfter?: number;
+    base?: number;
+  } = {},
+): string[] {
+  const base = overrides.base ?? EARLIER_START;
+  const meleeHpAfter = overrides.meleeHpAfter ?? 80;
   const lines = [
     castLine(
       5,
@@ -72,7 +91,7 @@ function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
       'Ice Block',
       'SPELL_CAST_SUCCESS',
       0,
-      EARLIER_START,
+      base,
     ),
     auraLine(
       5,
@@ -84,7 +103,7 @@ function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
       'BUFF',
       0,
       'Norm',
-      EARLIER_START,
+      base,
     ),
   ];
   if (overrides.blockRemovedAt !== undefined) {
@@ -99,7 +118,7 @@ function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
         'BUFF',
         0,
         'Norm',
-        EARLIER_START,
+        base,
       ),
     );
   }
@@ -109,13 +128,13 @@ function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
       BOSS,
       SPELL_OTHER_HIT,
       'Melee',
-      20,
-      80,
+      100 - meleeHpAfter,
+      meleeHpAfter,
       100,
       0,
       OWN,
       0,
-      EARLIER_START,
+      base,
     ),
     castLine(
       9.8,
@@ -124,20 +143,20 @@ function earlierLines(overrides: { blockRemovedAt?: number } = {}): string[] {
       'Big Hit',
       'SPELL_CAST_SUCCESS',
       0,
-      EARLIER_START,
+      base,
     ),
     spellDamage(
       10.1,
       BOSS,
       SPELL_BIG_HIT,
       'Big Hit',
-      60,
-      20,
+      overrides.bigHitAmount ?? 60,
+      overrides.bigHitHpAfter ?? 20,
       100,
       0,
       OWN,
       0,
-      EARLIER_START,
+      base,
     ),
   );
   return lines;
@@ -181,30 +200,32 @@ function evaluateCurrent(
   };
 }
 
-describe('evaluatePull death recap', () => {
-  it('always produces a first-pull recap with chronological observations and observed/estimated/unknown defensive states', () => {
-    const lines = [
-      castLine(8, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
-      castLine(13.5, OWN, SPELL_BARRIER, 'Prismatic Barrier'),
-      auraLine(
-        13.5,
-        'SPELL_AURA_APPLIED',
-        OWN,
-        SPELL_BARRIER,
-        'Prismatic Barrier',
-        OWN,
-        'BUFF',
-      ),
-      castLine(12.8, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(13, BOSS, SPELL_BIG_HIT, 'Big Hit', 30, 70, 100),
-      healLine(15.5, ALLY, OWN, 8001, 'Flash Heal', 20, 0, 90, 100),
-      spellDamage(16, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 50, 100),
-      castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-      spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 10),
-      diedLine(17.2, OWN, 'Norm', '0', 50),
-    ];
+function recapLines(): string[] {
+  return [
+    castLine(8, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+    castLine(13.5, OWN, SPELL_BARRIER, 'Prismatic Barrier'),
+    auraLine(
+      13.5,
+      'SPELL_AURA_APPLIED',
+      OWN,
+      SPELL_BARRIER,
+      'Prismatic Barrier',
+      OWN,
+      'BUFF',
+    ),
+    castLine(12.8, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+    spellDamage(13, BOSS, SPELL_BIG_HIT, 'Big Hit', 30, 70, 100),
+    healLine(15.5, ALLY, OWN, 8001, 'Flash Heal', 20, 0, 90, 100),
+    spellDamage(16, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 50, 100),
+    castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+    spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100, 10),
+    diedLine(17.2, OWN, 'Norm', '0', 50),
+  ];
+}
 
-    const { cards } = evaluateCurrent(lines);
+describe('evaluatePull death recap', () => {
+  it('reports the lethal summary on a first-pull recap without causal claims', () => {
+    const { cards } = evaluateCurrent(recapLines());
     expect(cards).toHaveLength(1);
     const card = cards[0];
     const recap = card.recap!;
@@ -213,7 +234,6 @@ describe('evaluatePull death recap', () => {
     expect(recap.nextAction).toBeUndefined();
     expect(card.primary).toBe('Big Hit -60');
     expect(card.primary).not.toMatch(/killed you|Next pull|HP /i);
-
     expect(recap.lethal).toMatchObject({
       abilityId: SPELL_BIG_HIT,
       abilityName: 'Big Hit',
@@ -224,8 +244,12 @@ describe('evaluatePull death recap', () => {
       hpAfterPct: 0,
       observed: true,
     });
+  });
 
-    // Chronological lead-up, never including the lethal tick itself.
+  it('lists chronological lead-up observations once and excludes the lethal tick', () => {
+    const { cards } = evaluateCurrent(recapLines());
+    expect(cards).toHaveLength(1);
+    const recap = cards[0].recap!;
     expect(recap.leadUp.map((item) => item.at)).toEqual([8, 13.5, 15.5, 16]);
     expect(recap.leadUp.map((item) => item.kind)).toEqual([
       'defensive-cast',
@@ -246,26 +270,37 @@ describe('evaluatePull death recap', () => {
           item.kind === 'defensive-aura' && item.abilityId === SPELL_BARRIER,
       ),
     ).toHaveLength(0);
+  });
 
-    expect(recap.incoming.hitCount).toBe(3);
-    expect(recap.incoming.totalAmount).toBe(130);
-    expect(recap.incoming.abilities).toEqual(['Big Hit', 'Shadow Bolt']);
-    expect(recap.incoming.text).toBe(
+  it('summarizes incoming damage in the six seconds before death', () => {
+    const { cards } = evaluateCurrent(recapLines());
+    expect(cards).toHaveLength(1);
+    const incoming = cards[0].recap!.incoming;
+    expect(incoming.hitCount).toBe(3);
+    expect(incoming.totalAmount).toBe(130);
+    expect(incoming.abilities).toEqual(['Big Hit', 'Shadow Bolt']);
+    expect(incoming.text).toBe(
       'Incoming in the 6s before death: 3 hits, 130 damage — Big Hit ×2, Shadow Bolt.',
     );
-    expect(recap.timeline.windowSec).toBe(10);
-    expect(recap.timeline.startAt).toBe(7.2);
-    expect(recap.timeline.endAt).toBe(17.2);
+  });
+
+  it('builds compact damage and defensive timeline lanes for the final ten seconds', () => {
+    const { cards } = evaluateCurrent(recapLines());
+    expect(cards).toHaveLength(1);
+    const timeline = cards[0].recap!.timeline;
+    expect(timeline.windowSec).toBe(10);
+    expect(timeline.startAt).toBe(7.2);
+    expect(timeline.endAt).toBe(17.2);
     expect(
-      recap.timeline.damage.map((hit) => [hit.at, hit.abilityName, hit.amount]),
+      timeline.damage.map((hit) => [hit.at, hit.abilityName, hit.amount]),
     ).toEqual([
       [13, 'Big Hit', 30],
       [16, 'Shadow Bolt', 40],
       [17.2, 'Big Hit', 60],
     ]);
-    expect('healing' in recap.timeline).toBe(false);
+    expect('healing' in timeline).toBe(false);
     expect(
-      recap.timeline.defensives.map((entry) => ({
+      timeline.defensives.map((entry) => ({
         name: entry.abilityName,
         pressedAt: entry.pressedAt,
         active: [entry.activeFrom, entry.activeTo, entry.activeCertainty],
@@ -282,7 +317,12 @@ describe('evaluatePull death recap', () => {
         active: [13.5, 17.2, 'observed'],
       },
     ]);
+  });
 
+  it('distinguishes observed, estimated, and unknown defensive states', () => {
+    const { cards } = evaluateCurrent(recapLines());
+    expect(cards).toHaveLength(1);
+    const card = cards[0];
     const iceBlock = stateFor(card, 'Ice Block');
     expect(iceBlock).toMatchObject({
       state: 'cooldown',
@@ -312,7 +352,12 @@ describe('evaluatePull death recap', () => {
       expect(state.basis).toBe('none');
       expect(state.text).toContain('no cast or aura logged in the window');
     }
-    expect(recap.notes).toEqual([]);
+  });
+
+  it('reports no notes for a complete survival kit', () => {
+    const { cards } = evaluateCurrent(recapLines());
+    expect(cards).toHaveLength(1);
+    expect(cards[0].recap!.notes).toEqual([]);
   });
 
   it('summarizes stacked damage from multiple sources without inventing causality', () => {
@@ -492,7 +537,7 @@ describe('evaluatePull death recap', () => {
 });
 
 describe('evaluatePull optional timing cue', () => {
-  it('suggests one concrete later press when the same defensive expired before the lethal hit and an earlier comparable pull covered it', () => {
+  it('suggests delaying a cast-duration defensive that expired before the lethal hit', () => {
     const earlier = makeEarlierRecord();
     const { cards, timeline } = evaluateCurrent(currentLines(), {
       previousPulls: [earlier],
@@ -590,132 +635,260 @@ describe('evaluatePull optional timing cue', () => {
     );
   });
 
-  it('does not attach a cue for ambiguous or mismatched evidence', () => {
-    const mismatchCases: Array<{
-      name: string;
-      previousPulls: () => PullRecord[];
-      current?: string[];
-    }> = [
-      {
-        name: 'earlier pull with no observed cover at the earlier hit',
-        previousPulls: () => [
-          makeEarlierRecord(earlierLines({ blockRemovedAt: 6 })),
-        ],
+  const mismatchCases: Array<{
+    name: string;
+    previousPulls: () => PullRecord[];
+    current?: string[];
+  }> = [
+    {
+      name: 'earlier pull with no observed cover at the earlier hit',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ blockRemovedAt: 6 })),
+      ],
+    },
+    {
+      name: 'different difficulty',
+      previousPulls: () => [makeEarlierRecord(undefined, { difficultyId: 17 })],
+    },
+    {
+      name: 'different encounter',
+      previousPulls: () => [
+        makeEarlierRecord(undefined, { encounterId: 9999 }),
+      ],
+    },
+    {
+      name: 'different spec',
+      previousPulls: () => [makeEarlierRecord(undefined, { specId: 63 })],
+    },
+    {
+      name: 'unavailable earlier log',
+      previousPulls: () => [
+        makeEarlierRecord(undefined, {}, { logStatus: 'unavailable' }),
+      ],
+    },
+    {
+      name: 'earlier log capture error',
+      previousPulls: () => {
+        const record = makeEarlierRecord();
+        return [
+          {
+            ...record,
+            timeline: { ...record.timeline, error: 'log parse failed' },
+          },
+        ];
       },
-      {
-        name: 'different difficulty',
-        previousPulls: () => [
-          makeEarlierRecord(undefined, { difficultyId: 17 }),
-        ],
-      },
-      {
-        name: 'different encounter',
-        previousPulls: () => [
-          makeEarlierRecord(undefined, { encounterId: 9999 }),
-        ],
-      },
-      {
-        name: 'different spec',
-        previousPulls: () => [makeEarlierRecord(undefined, { specId: 63 })],
-      },
-      {
-        name: 'unavailable earlier log',
-        previousPulls: () => [
-          makeEarlierRecord(undefined, {}, { logStatus: 'unavailable' }),
-        ],
-      },
-      {
-        name: 'earlier log capture error',
-        previousPulls: () => {
-          const record = makeEarlierRecord();
-          return [
-            {
-              ...record,
-              timeline: { ...record.timeline, error: 'log parse failed' },
-            },
-          ];
-        },
-      },
-      {
-        name: 'earlier damage is not comparable',
-        previousPulls: () => [
-          makeEarlierRecord(
-            earlierLines().map((line) =>
-              line.includes('Big Hit') && line.includes('SPELL_DAMAGE')
-                ? spellDamage(
-                    10.1,
-                    BOSS,
-                    SPELL_BIG_HIT,
-                    'Big Hit',
-                    10,
-                    70,
-                    100,
-                    0,
-                    OWN,
-                    0,
-                    EARLIER_START,
-                  )
-                : line,
-            ),
+    },
+    {
+      name: 'earlier damage is not comparable',
+      previousPulls: () => [
+        makeEarlierRecord(
+          earlierLines().map((line) =>
+            line.includes('Big Hit') && line.includes('SPELL_DAMAGE')
+              ? spellDamage(
+                  10.1,
+                  BOSS,
+                  SPELL_BIG_HIT,
+                  'Big Hit',
+                  10,
+                  70,
+                  100,
+                  0,
+                  OWN,
+                  0,
+                  EARLIER_START,
+                )
+              : line,
           ),
-        ],
-      },
-      {
-        name: 'earlier HP context is not comparable',
-        previousPulls: () => [
-          makeEarlierRecord(
-            earlierLines().map((line) =>
-              line.includes('Melee')
-                ? spellDamage(
-                    7,
-                    BOSS,
-                    SPELL_OTHER_HIT,
-                    'Melee',
-                    5,
-                    95,
-                    100,
-                    0,
-                    OWN,
-                    0,
-                    EARLIER_START,
-                  )
-                : line,
-            ),
+        ),
+      ],
+    },
+    {
+      name: 'earlier HP context is not comparable',
+      previousPulls: () => [
+        makeEarlierRecord(
+          earlierLines().map((line) =>
+            line.includes('Melee')
+              ? spellDamage(
+                  7,
+                  BOSS,
+                  SPELL_OTHER_HIT,
+                  'Melee',
+                  5,
+                  95,
+                  100,
+                  0,
+                  OWN,
+                  0,
+                  EARLIER_START,
+                )
+              : line,
           ),
-        ],
+        ),
+      ],
+    },
+    {
+      name: 'future pull is not earlier evidence',
+      previousPulls: () => [
+        makeEarlierRecord(undefined, { start: START + 60_000 }),
+      ],
+    },
+    {
+      name: 'current defensive still covered the lethal hit by cast duration',
+      previousPulls: () => [makeEarlierRecord()],
+      current: [
+        castLine(10, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
+        spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
+        castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
+        spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
+        diedLine(17.2, OWN, 'Norm', '0', 50),
+      ],
+    },
+    {
+      name: 'current defensive expired too long before the lethal hit',
+      previousPulls: () => [makeEarlierRecord()],
+      current: currentLines({ castAt: 2 }),
+    },
+    {
+      name: 'different player GUID',
+      previousPulls: () => {
+        const record = makeEarlierRecord();
+        return [
+          {
+            ...record,
+            identity: { ...record.identity, playerGuid: 'Player-2-00000000' },
+          },
+        ];
       },
-      {
-        name: 'future pull is not earlier evidence',
-        previousPulls: () => [
-          makeEarlierRecord(undefined, { start: START + 60_000 }),
-        ],
-      },
-      {
-        name: 'current defensive still covered the lethal hit by cast duration',
-        previousPulls: () => [makeEarlierRecord()],
-        current: [
-          castLine(10, OWN, SPELL_ICE_BLOCK, 'Ice Block'),
-          spellDamage(10, BOSS, SPELL_OTHER_HIT, 'Shadow Bolt', 40, 60, 100),
-          castLine(17, BOSS, SPELL_BIG_HIT, 'Big Hit'),
-          spellDamage(17.2, BOSS, SPELL_BIG_HIT, 'Big Hit', 60, 0, 100),
-          diedLine(17.2, OWN, 'Norm', '0', 50),
-        ],
-      },
-      {
-        name: 'current defensive expired too long before the lethal hit',
-        previousPulls: () => [makeEarlierRecord()],
-        current: currentLines({ castAt: 2 }),
-      },
-    ];
+    },
+    {
+      name: 'cast-duration expiry 0.499s before the lethal hit',
+      previousPulls: () => [makeEarlierRecord()],
+      current: currentLines({ castMs: 701 }),
+    },
+    {
+      name: 'cast-duration expiry 6.001s before the lethal hit',
+      previousPulls: () => [makeEarlierRecord()],
+      current: currentLines({ castAt: 3, castMs: 199 }),
+    },
+    {
+      name: 'current lethal damage just below half the earlier occurrence',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ bigHitAmount: 121 })),
+      ],
+    },
+    {
+      name: 'earlier occurrence damage just below half the current lethal hit',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ bigHitAmount: 29 })),
+      ],
+    },
+    {
+      name: 'earlier HP context differs by 26 points',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ meleeHpAfter: 86 })),
+      ],
+    },
+  ];
 
-    for (const testCase of mismatchCases) {
-      const [card] = evaluateCurrent(testCase.current ?? currentLines(), {
-        previousPulls: testCase.previousPulls(),
+  it.each(mismatchCases)(
+    'does not attach a cue for ambiguous or mismatched evidence: $name',
+    ({ previousPulls, current }) => {
+      const [card] = evaluateCurrent(current ?? currentLines(), {
+        previousPulls: previousPulls(),
       }).cards;
       expect(card.recap!.nextAction).toBeUndefined();
       expect(card.finding).toBe('recap');
       expect(card.primary).not.toContain('Next pull');
-    }
+    },
+  );
+
+  const acceptedBoundaryCases: Array<{
+    name: string;
+    previousPulls: () => PullRecord[];
+    current?: string[];
+    evidence: Record<string, unknown>;
+    shiftSec: number;
+  }> = [
+    {
+      name: 'expiry gap 0.5s',
+      previousPulls: () => [makeEarlierRecord()],
+      current: currentLines({ castMs: 700 }),
+      evidence: {
+        coverageBasis: 'cast-duration',
+        coverageEndAt: 16.7,
+        gapSec: 0.5,
+      },
+      shiftSec: 1,
+    },
+    {
+      name: 'expiry gap 6.0s',
+      previousPulls: () => [makeEarlierRecord()],
+      current: currentLines({ castAt: 3, castMs: 200 }),
+      evidence: {
+        coverageBasis: 'cast-duration',
+        coverageEndAt: 11.2,
+        gapSec: 6,
+      },
+      shiftSec: 7,
+    },
+    {
+      name: 'damage ratio 0.5',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ bigHitAmount: 120 })),
+      ],
+      evidence: { occurrenceDamage: 120 },
+      shiftSec: 2,
+    },
+    {
+      name: 'damage ratio 2.0',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ bigHitAmount: 30 })),
+      ],
+      evidence: { occurrenceDamage: 30 },
+      shiftSec: 2,
+    },
+    {
+      name: 'HP difference 25 points',
+      previousPulls: () => [
+        makeEarlierRecord(earlierLines({ meleeHpAfter: 85 })),
+      ],
+      evidence: { occurrenceHpBeforePct: 85 },
+      shiftSec: 2,
+    },
+  ];
+
+  it.each(acceptedBoundaryCases)(
+    'accepts inclusive timing and comparability boundary: $name',
+    ({ previousPulls, current, evidence, shiftSec }) => {
+      const [card] = evaluateCurrent(current ?? currentLines(), {
+        previousPulls: previousPulls(),
+      }).cards;
+      const action = card.recap!.nextAction!;
+      expect(card.finding).toBe('timingCue');
+      expect(action.kind).toBe('delayDefensive');
+      expect(action.evidence).toMatchObject(evidence);
+      expect(action.shiftSec).toBe(shiftSec);
+    },
+  );
+
+  it('selects the newest eligible previous pull and leaves the input array unmodified', () => {
+    const olderStart = EARLIER_START - 60_000;
+    const older = makeEarlierRecord(earlierLines({ base: olderStart }), {
+      start: olderStart,
+    });
+    const newer = makeEarlierRecord();
+    const previousPulls = [older, newer];
+    const [card] = evaluateCurrent(currentLines(), { previousPulls }).cards;
+    const action = card.recap!.nextAction!;
+    expect(action.evidence).toMatchObject({
+      earlierPullKey: newer.pullKey,
+      earlierPullNumber: 2,
+      earlierPullsAgo: 1,
+      earlierPullStart: EARLIER_START,
+    });
+    expect(previousPulls).toHaveLength(2);
+    expect(previousPulls[0]).toBe(older);
+    expect(previousPulls[1]).toBe(newer);
   });
 
   it('skips the timing cue when the current spec is unknown', () => {

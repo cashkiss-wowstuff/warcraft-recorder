@@ -18,16 +18,6 @@ import {
   makeTimeline,
 } from 'testFixtures/cueFixtures';
 
-jest.mock('renderer/components/Tooltip/Tooltip', () => {
-  const React = require('react');
-  return {
-    Tooltip: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    TooltipProvider: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-  };
-});
-
 const makeLatest = (
   overrides: Partial<LatestPullResponse> = {},
 ): LatestPullResponse => {
@@ -52,6 +42,7 @@ const makeIpc = () => ({
 });
 
 let ipc: ReturnType<typeof makeIpc>;
+const initialElectron = Object.getOwnPropertyDescriptor(window, 'electron');
 
 beforeEach(() => {
   ipc = makeIpc();
@@ -66,7 +57,16 @@ beforeEach(() => {
   (window as unknown as { electron: unknown }).electron = { ipcRenderer: ipc };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+  if (initialElectron) {
+    Object.defineProperty(window, 'electron', initialElectron);
+  } else {
+    Reflect.deleteProperty(window, 'electron');
+  }
+});
 
 const renderPage = (refreshToken = 0) =>
   render(<LatestPullPage refreshToken={refreshToken} />);
