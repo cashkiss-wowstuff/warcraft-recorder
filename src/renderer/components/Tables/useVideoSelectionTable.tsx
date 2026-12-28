@@ -8,7 +8,7 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { RendererVideo, AppState, RendererClip, DialogType } from 'main/types';
+import { RendererVideo, AppState } from 'main/types';
 import {
   Dispatch,
   SetStateAction,
@@ -32,15 +32,10 @@ import {
   populateDurationCell,
   populateDateCell,
   populateViewpointCell,
-  populateDetailsCell,
   populateMapCell,
   populateLevelCell,
   populateActivityCell,
   populateAffixesCell,
-  populateSourceCell,
-  populateDiscordCell,
-  populateCopyClipCell,
-  populateKillVideoCell,
 } from './Cells';
 import {
   EncounterHeader,
@@ -54,7 +49,6 @@ import {
   LevelHeader,
   TypeHeader,
   ActivityHeader,
-  DetailsHeader,
   AffixesHeader,
   ClippedAtHeader,
 } from './Headers';
@@ -63,26 +57,22 @@ import {
   durationSort,
   viewPointCountSort,
   levelSort,
-  detailSort,
   clipActivitySort,
-  killVideoCreatorSort,
 } from './Sorting';
-import { getLocaleCategoryLabel } from 'localisation/translations';
+import {
+  getLocaleCategoryLabel,
+  getLocalePhrase,
+} from 'localisation/translations';
+import { Phrase } from 'localisation/phrases';
+import SelectionCheckbox from './SelectionCheckbox';
 
 const useVideoSelectionTable = (
   videoState: Array<RendererVideo>,
   parentLookupMap: Map<string, RendererVideo>,
   appState: AppState,
   setAppState: Dispatch<SetStateAction<AppState>>,
-  setVideoState: Dispatch<SetStateAction<RendererVideo[]>>,
-  getClipParent: (clip: RendererClip) => RendererVideo | undefined,
-  goToClipParent: (clip: RendererClip) => void,
-  setDialog: Dispatch<SetStateAction<DialogType>>,
-  setLockDialogVideoTargetId: Dispatch<SetStateAction<string | null>>,
-  setTagDialogVideoTargetId: Dispatch<SetStateAction<string | null>>,
-  setKillDialogVideoTargetId: Dispatch<SetStateAction<string | null>>,
 ) => {
-  const { category, language, cloudStatus, selectedVideos } = appState;
+  const { category, language, selectedVideos } = appState;
 
   const getInitialSelection = useCallback(() => {
     const [selected] = selectedVideos;
@@ -119,27 +109,40 @@ const useVideoSelectionTable = (
     pageSize: 100,
   });
 
+  const selectColumn: ColumnDef<typeof stockFeatures, RendererVideo, unknown> =
+    {
+      id: 'Select',
+      size: 32,
+      accessorFn: (v) => v,
+      enableSorting: false,
+      header: (ctx) => {
+        const { table: headerTable } = ctx;
+        const allSelected = headerTable.getIsAllRowsSelected();
+
+        return (
+          <SelectionCheckbox
+            checked={allSelected}
+            indeterminate={!allSelected && headerTable.getIsSomeRowsSelected()}
+            ariaLabel={getLocalePhrase(language, Phrase.SelectAll)}
+            onChange={(event) =>
+              headerTable.toggleAllRowsSelected(event.target.checked)
+            }
+          />
+        );
+      },
+      cell: (ctx) => (
+        <SelectionCheckbox
+          checked={ctx.row.getIsSelected()}
+          ariaLabel="Select row"
+          onChange={() => ctx.row.toggleSelected()}
+        />
+      ),
+    };
+
   // Tanstack table relies on stable references, so while we have the React
   // compiler enabled we still need useMemo here or weird stuff will happen.
   const raidColumns: ColumnDef<typeof stockFeatures, RendererVideo, unknown>[] =
     [
-      {
-        id: 'Details',
-        size: 80,
-        accessorFn: (v) => v,
-        sortFn: (a, b) => detailSort(a, b),
-        header: DetailsHeader,
-        cell: (ctx) =>
-          populateDetailsCell(
-            ctx,
-            language,
-            cloudStatus,
-            setVideoState,
-            setDialog,
-            setLockDialogVideoTargetId,
-            setTagDialogVideoTargetId,
-          ),
-      },
       {
         id: 'Encounter',
         size: 300,
@@ -187,20 +190,6 @@ const useVideoSelectionTable = (
         cell: (v) => populateViewpointCell(v, language),
         sortFn: viewPointCountSort,
       },
-      {
-        id: 'Kill Video Creator',
-        size: 50,
-        accessorFn: (v) => v,
-        sortFn: (a, b) => killVideoCreatorSort(a, b),
-        header: DetailsHeader,
-        cell: (ctx) =>
-          populateKillVideoCell(
-            ctx,
-            language,
-            setDialog,
-            setKillDialogVideoTargetId,
-          ),
-      },
     ];
 
   /**
@@ -212,23 +201,6 @@ const useVideoSelectionTable = (
     RendererVideo,
     unknown
   >[] = [
-    {
-      id: 'Details',
-      size: 80,
-      accessorFn: (v) => v,
-      sortFn: (a, b) => detailSort(a, b),
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateDetailsCell(
-          ctx,
-          language,
-          cloudStatus,
-          setVideoState,
-          setDialog,
-          setLockDialogVideoTargetId,
-          setTagDialogVideoTargetId,
-        ),
-    },
     {
       id: 'Map',
       size: 300,
@@ -276,23 +248,6 @@ const useVideoSelectionTable = (
     RendererVideo,
     unknown
   >[] = [
-    {
-      id: 'Details',
-      size: 80,
-      accessorFn: (v) => v,
-      sortFn: (a, b) => detailSort(a, b),
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateDetailsCell(
-          ctx,
-          language,
-          cloudStatus,
-          setVideoState,
-          setDialog,
-          setLockDialogVideoTargetId,
-          setTagDialogVideoTargetId,
-        ),
-    },
     {
       id: 'Map',
       size: 300,
@@ -355,23 +310,6 @@ const useVideoSelectionTable = (
     unknown
   >[] = [
     {
-      id: 'Details',
-      size: 80,
-      accessorFn: (v) => v,
-      sortFn: (a, b) => detailSort(a, b),
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateDetailsCell(
-          ctx,
-          language,
-          cloudStatus,
-          setVideoState,
-          setDialog,
-          setLockDialogVideoTargetId,
-          setTagDialogVideoTargetId,
-        ),
-    },
-    {
       id: 'Map',
       size: 300,
       accessorKey: 'zoneName',
@@ -419,23 +357,6 @@ const useVideoSelectionTable = (
     unknown
   >[] = [
     {
-      id: 'Details',
-      size: 80,
-      accessorFn: (v) => v,
-      sortFn: (a, b) => detailSort(a, b),
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateDetailsCell(
-          ctx,
-          language,
-          cloudStatus,
-          setVideoState,
-          setDialog,
-          setLockDialogVideoTargetId,
-          setTagDialogVideoTargetId,
-        ),
-    },
-    {
       id: 'Type',
       accessorKey: 'parentCategory',
       header: () => TypeHeader(language),
@@ -473,31 +394,6 @@ const useVideoSelectionTable = (
       cell: (v) => populateViewpointCell(v, language),
       sortFn: viewPointCountSort,
     },
-    {
-      id: 'Source',
-      size: 50,
-      accessorFn: (v) => v,
-      enableSorting: false,
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateSourceCell(ctx, language, getClipParent, goToClipParent),
-    },
-    {
-      id: 'Copy',
-      size: 50,
-      accessorFn: (v) => v,
-      enableSorting: false,
-      header: DetailsHeader,
-      cell: (ctx) => populateCopyClipCell(ctx, language),
-    },
-    {
-      id: 'Discord',
-      size: 50,
-      accessorFn: (v) => v,
-      enableSorting: false,
-      header: DetailsHeader,
-      cell: (ctx) => populateDiscordCell(ctx, language),
-    },
   ];
 
   const manualColumns: ColumnDef<
@@ -505,23 +401,6 @@ const useVideoSelectionTable = (
     RendererVideo,
     unknown
   >[] = [
-    {
-      id: 'Details',
-      size: 80,
-      accessorFn: (v) => v,
-      sortFn: (a, b) => detailSort(a, b),
-      header: DetailsHeader,
-      cell: (ctx) =>
-        populateDetailsCell(
-          ctx,
-          language,
-          cloudStatus,
-          setVideoState,
-          setDialog,
-          setLockDialogVideoTargetId,
-          setTagDialogVideoTargetId,
-        ),
-    },
     {
       id: 'Type',
       accessorFn: (v) => v,
@@ -544,30 +423,37 @@ const useVideoSelectionTable = (
     },
   ];
 
+  const orderColumns = (
+    categoryColumns: ColumnDef<typeof stockFeatures, RendererVideo, unknown>[],
+  ): ColumnDef<typeof stockFeatures, RendererVideo, unknown>[] => [
+    selectColumn,
+    ...categoryColumns,
+  ];
+
   let columns;
 
   switch (category) {
     case VideoCategory.Raids:
-      columns = raidColumns;
+      columns = orderColumns(raidColumns);
       break;
     case VideoCategory.MythicPlus:
-      columns = dungeonColumns;
+      columns = orderColumns(dungeonColumns);
       break;
     case VideoCategory.Battlegrounds:
-      columns = battlegroundColumns;
+      columns = orderColumns(battlegroundColumns);
       break;
     case VideoCategory.Clips:
-      columns = clipsColumns;
+      columns = orderColumns(clipsColumns);
       break;
     case VideoCategory.TwoVTwo:
     case VideoCategory.ThreeVThree:
     case VideoCategory.FiveVFive:
     case VideoCategory.Skirmish:
     case VideoCategory.SoloShuffle:
-      columns = arenaColumns;
+      columns = orderColumns(arenaColumns);
       break;
     case VideoCategory.Manual:
-      columns = manualColumns;
+      columns = orderColumns(manualColumns);
       break;
     default:
       throw new Error('Unrecognized category');

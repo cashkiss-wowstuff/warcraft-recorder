@@ -1,7 +1,7 @@
 import { ConfigurationSchema, configSchema } from 'config/configSchema';
 import React, { Dispatch, FC, SetStateAction, useEffect, useRef } from 'react';
 import { AppState, CombatLoggingStatus, RecStatus } from 'main/types';
-import { FolderOpen, Info } from 'lucide-react';
+import { FolderOpen, X } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues } from './useSettings';
 import { pathSelect } from './rendererutils';
@@ -12,6 +12,7 @@ import { Tooltip } from './components/Tooltip/Tooltip';
 import TextBanner from './components/TextBanner/TextBanner';
 import { Phrase } from 'localisation/phrases';
 import { Button } from './components/Button/Button';
+import SettingsInfo from './SettingsInfo';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -21,7 +22,66 @@ interface IProps {
   combatLoggingStatus: CombatLoggingStatus;
 }
 
+type LogPathKey =
+  | 'retailLogPath'
+  | 'classicLogPath'
+  | 'eraLogPath'
+  | 'retailPtrLogPath'
+  | 'classicPtrLogPath'
+  | 'foreverLogPath';
+
+type RecordFlagKey =
+  | 'recordRetail'
+  | 'recordClassic'
+  | 'recordEra'
+  | 'recordRetailPtr'
+  | 'recordClassicPtr'
+  | 'recordForever';
+
 const ipc = window.electron.ipcRenderer;
+
+export const FlavourHeaderToggles: FC<
+  Pick<IProps, 'recorderStatus' | 'config' | 'setConfig' | 'appState'>
+> = ({ recorderStatus, config, setConfig, appState }) => {
+  const { language } = appState;
+
+  if (
+    recorderStatus === RecStatus.Recording ||
+    recorderStatus === RecStatus.Overrunning
+  ) {
+    return null;
+  }
+
+  return (
+    <div className="settings-card-toggles">
+      <div className="settings-card-toggle">
+        <Label
+          htmlFor="validateLogPaths"
+          className="settings-label flex items-center"
+        >
+          {getLocalePhrase(language, Phrase.ValidateLogPathLabel)}
+          <SettingsInfo
+            content={getLocalePhrase(
+              language,
+              configSchema.validateLogPaths.description,
+            )}
+          />
+        </Label>
+        <Switch
+          id="validateLogPaths"
+          name="validateLogPaths"
+          checked={Boolean(config.validateLogPaths)}
+          onCheckedChange={(checked) =>
+            setConfig((prevState) => ({
+              ...prevState,
+              validateLogPaths: checked,
+            }))
+          }
+        />
+      </div>
+    </div>
+  );
+};
 
 const FlavourSettings: FC<IProps> = (props: IProps) => {
   const { recorderStatus, config, setConfig, appState, combatLoggingStatus } =
@@ -29,7 +89,6 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
   const { language } = appState;
 
   const initialRender1 = useRef(true);
-  const initialRender2 = useRef(true);
 
   useEffect(() => {
     if (initialRender1.current) {
@@ -76,17 +135,6 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
     config.foreverLogPath,
   ]);
 
-  useEffect(() => {
-    if (initialRender2.current) {
-      initialRender2.current = false;
-      return;
-    }
-
-    setConfigValues({
-      showAllGamesLogPathSettings: config.showAllGamesLogPathSettings,
-    });
-  }, [config.showAllGamesLogPathSettings]);
-
   const isComponentDisabled = () => {
     const isRecording = recorderStatus === RecStatus.Recording;
     const isOverrunning = recorderStatus === RecStatus.Overrunning;
@@ -105,60 +153,12 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
     );
   };
 
-  const getSwitch = (
-    preference: keyof ConfigurationSchema,
-    changeFn: (checked: boolean) => void,
-  ) => (
-    <Switch
-      checked={Boolean(config[preference])}
-      name={preference}
-      onCheckedChange={changeFn}
-    />
-  );
-
-  const setRecordRetail = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordRetail: checked,
-      };
-    });
-  };
-
-  const setRecordClassic = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordClassic: checked,
-      };
-    });
-  };
-
-  const setRetailLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.retailLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        retailLogPath: newPath,
-      };
-    });
-  };
-
   const getLastLogAgeDisplay = (
     path: string,
     key: keyof CombatLoggingStatus,
   ) => {
     if (!path) {
-      return <></>;
+      return null;
     }
 
     let ageDays;
@@ -203,6 +203,7 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
       );
     } else {
       ageClassName = 'text-success opacity-80';
+
       ageHumanReadable = getLocalePhrase(
         language,
         Phrase.LatestCombatLogFileLessThanADayOld,
@@ -211,61 +212,115 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
 
     return (
       <>
-        {path && (
-          <div className="inline-flex ml-2 text-xs font-normal gap-1 text-foreground">
-            {getLocalePhrase(language, Phrase.LatestCombatLogFileText)}
-            <div className={ageClassName}>{ageHumanReadable}</div>
-          </div>
-        )}
+        <span>{getLocalePhrase(language, Phrase.LatestCombatLogFileText)}</span>
+        <span className={ageClassName}>{ageHumanReadable}</span>
       </>
     );
   };
 
-  const getRetailSettings = () => {
+  const setFlavourLogPath = (
+    pathKey: LogPathKey,
+    recordKey: RecordFlagKey,
+    value: string,
+  ) => {
+    setConfig(
+      (prevState) =>
+        ({
+          ...prevState,
+          [pathKey]: value,
+          [recordKey]: value.trim() !== '',
+        }) as ConfigurationSchema,
+    );
+  };
+
+  const pickFlavourLogPath = async (
+    pathKey: LogPathKey,
+    recordKey: RecordFlagKey,
+    currentPath: string,
+  ) => {
     if (isComponentDisabled()) {
-      return <></>;
+      return;
     }
+    const newPath = await pathSelect(currentPath);
+    if (newPath === '') {
+      return;
+    }
+    setFlavourLogPath(pathKey, recordKey, newPath);
+  };
+
+  const clearFlavourLogPath = (
+    pathKey: LogPathKey,
+    recordKey: RecordFlagKey,
+  ) => {
+    if (isComponentDisabled()) {
+      return;
+    }
+    setFlavourLogPath(pathKey, recordKey, '');
+  };
+
+  const renderFlavourSetting = ({
+    pathLabel,
+    pathDescription,
+    pathId,
+    pathValue,
+    statusKey,
+    onPickPath,
+    onClearPath,
+  }: {
+    pathLabel: Phrase;
+    pathDescription: string;
+    pathId: string;
+    pathValue: string;
+    statusKey: keyof CombatLoggingStatus;
+    onPickPath: () => Promise<void>;
+    onClearPath: () => void;
+  }) => {
+    const hasPath = pathValue.trim() !== '';
 
     return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordRetail" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordRetailLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordRetail.description,
-              )}
-              side="top"
+      <div className="settings-frow settings-frow-connected">
+        <div className="settings-connected-head">
+          <div className="settings-copy">
+            <Label
+              htmlFor={pathId}
+              className="settings-label flex items-center"
             >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordRetail', setRecordRetail)}
+              {getLocalePhrase(language, pathLabel)}
+              <SettingsInfo content={pathDescription} />
+            </Label>
+            <div className="settings-flavour-status">
+              {hasPath ? (
+                getLastLogAgeDisplay(pathValue, statusKey)
+              ) : (
+                <span className="settings-flavour-inactive">
+                  {getLocalePhrase(language, Phrase.NotRecordingLabel)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-        {config.recordRetail && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="retailLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.RetailLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.retailLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.retailLogPath, 'retail')}
-            </Label>
-            <div className="flex">
+        <div className="settings-connected-body">
+          {hasPath && !combatLoggingStatus[statusKey].advanced && (
+            <span className="settings-help settings-field-error">
+              {getLocalePhrase(
+                language,
+                Phrase.AdvancedCombatLoggingDisabledWarning,
+              )}
+            </span>
+          )}
+          <div className="settings-ctl settings-ctl-path">
+            <div className="settings-path-group">
               <Input
-                value={config.retailLogPath}
-                onClick={setRetailLogPath}
+                id={pathId}
+                className="settings-input settings-input-readonly"
+                value={pathValue}
+                placeholder={getLocalePhrase(
+                  language,
+                  Phrase.LogPathPlaceholder,
+                )}
+                title={pathValue}
+                onClick={() => void onPickPath()}
                 readOnly
-                required
               />
               <Tooltip
                 content={getLocalePhrase(
@@ -276,701 +331,176 @@ const FlavourSettings: FC<IProps> = (props: IProps) => {
               >
                 <Button
                   variant="ghost"
-                  disabled={!config.retailLogPath}
-                  onClick={() => ipc.openSystemExplorer(config.retailLogPath)}
+                  size="icon"
+                  className="settings-icon-btn"
+                  aria-label={getLocalePhrase(
+                    language,
+                    Phrase.OpenFolderButtonTooltip,
+                  )}
+                  disabled={!hasPath}
+                  onClick={() => ipc.openSystemExplorer(pathValue)}
                 >
-                  <FolderOpen size={20} />
+                  <FolderOpen size={18} aria-hidden="true" />
+                </Button>
+              </Tooltip>
+              <Tooltip
+                content={getLocalePhrase(language, Phrase.RemoveLogPathTooltip)}
+                side="top"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="settings-icon-btn"
+                  aria-label={getLocalePhrase(
+                    language,
+                    Phrase.RemoveLogPathTooltip,
+                  )}
+                  disabled={!hasPath || isComponentDisabled()}
+                  onClick={onClearPath}
+                >
+                  <X size={18} aria-hidden="true" />
                 </Button>
               </Tooltip>
             </div>
-            {config.retailLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidRetailLogPathText)}
-              </span>
-            )}
-            {!combatLoggingStatus.retail.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
           </div>
-        )}
+        </div>
       </div>
     );
   };
 
-  const setClassicLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.classicLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        classicLogPath: newPath,
-      };
+  const getRetailSettings = () => {
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.RetailLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.retailLogPath.description,
+      ),
+      pathId: 'retailLogPath',
+      pathValue: config.retailLogPath,
+      statusKey: 'retail',
+      onPickPath: () =>
+        pickFlavourLogPath(
+          'retailLogPath',
+          'recordRetail',
+          config.retailLogPath,
+        ),
+      onClearPath: () => clearFlavourLogPath('retailLogPath', 'recordRetail'),
     });
   };
 
   const getClassicSettings = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordClassic" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordClassicLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordClassic.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordClassic', setRecordClassic)}
-          </div>
-        </div>
-        {config.recordClassic && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="classicLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.ClassicLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.classicLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.classicLogPath, 'classic')}
-            </Label>
-            <div className="flex">
-              <Input
-                value={config.classicLogPath}
-                onClick={setClassicLogPath}
-                readOnly
-                required
-              />
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  Phrase.OpenFolderButtonTooltip,
-                )}
-                side="top"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={!config.classicLogPath}
-                  onClick={() => ipc.openSystemExplorer(config.classicLogPath)}
-                >
-                  <FolderOpen size={20} />
-                </Button>
-              </Tooltip>
-            </div>
-            {config.classicLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidClassicLogPathText)}
-              </span>
-            )}
-            {!combatLoggingStatus.classic.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const setRecordEra = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordEra: checked,
-      };
-    });
-  };
-
-  const setEraLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.eraLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        eraLogPath: newPath,
-      };
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.ClassicLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.classicLogPath.description,
+      ),
+      pathId: 'classicLogPath',
+      pathValue: config.classicLogPath,
+      statusKey: 'classic',
+      onPickPath: () =>
+        pickFlavourLogPath(
+          'classicLogPath',
+          'recordClassic',
+          config.classicLogPath,
+        ),
+      onClearPath: () => clearFlavourLogPath('classicLogPath', 'recordClassic'),
     });
   };
 
   const getEraSettings = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordEra" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordClassicEraLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordEra.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordEra', setRecordEra)}
-          </div>
-        </div>
-        {config.recordEra && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="eraLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.ClassicEraLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.eraLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.eraLogPath, 'era')}
-            </Label>
-            <div className="flex">
-              <Input
-                value={config.eraLogPath}
-                onClick={setEraLogPath}
-                readOnly
-                required
-              />
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  Phrase.OpenFolderButtonTooltip,
-                )}
-                side="top"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={!config.eraLogPath}
-                  onClick={() => ipc.openSystemExplorer(config.eraLogPath)}
-                >
-                  <FolderOpen size={20} />
-                </Button>
-              </Tooltip>
-            </div>
-            {config.eraLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidClassicEraLogPathText)}
-              </span>
-            )}
-            {!combatLoggingStatus.era.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const setRecordRetailPtr = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordRetailPtr: checked,
-      };
-    });
-  };
-
-  const setRetailPtrLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.retailPtrLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        retailPtrLogPath: newPath,
-      };
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.ClassicEraLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.eraLogPath.description,
+      ),
+      pathId: 'eraLogPath',
+      pathValue: config.eraLogPath,
+      statusKey: 'era',
+      onPickPath: () =>
+        pickFlavourLogPath('eraLogPath', 'recordEra', config.eraLogPath),
+      onClearPath: () => clearFlavourLogPath('eraLogPath', 'recordEra'),
     });
   };
 
   const getRetailPtrSettings = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordRetailPtr" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordRetailPtrLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordRetailPtr.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordRetailPtr', setRecordRetailPtr)}
-          </div>
-        </div>
-        {config.recordRetailPtr && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="retailPtrLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.RetailPtrLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.retailPtrLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.retailPtrLogPath, 'retailPtr')}
-            </Label>
-            <div className="flex">
-              <Input
-                value={config.retailPtrLogPath}
-                onClick={setRetailPtrLogPath}
-                readOnly
-                required
-              />
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  Phrase.OpenFolderButtonTooltip,
-                )}
-                side="top"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={!config.retailPtrLogPath}
-                  onClick={() =>
-                    ipc.openSystemExplorer(config.retailPtrLogPath)
-                  }
-                >
-                  <FolderOpen size={20} />
-                </Button>
-              </Tooltip>
-            </div>
-            {config.retailPtrLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidRetailPtrLogPathText)}
-              </span>
-            )}
-            {!combatLoggingStatus.retailPtr.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    );
-
-    //classic ptr
-  };
-
-  const setRecordClassicPtr = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordClassicPtr: checked,
-      };
-    });
-  };
-
-  const setClassicPtrLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.classicPtrLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        classicPtrLogPath: newPath,
-      };
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.RetailPtrLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.retailPtrLogPath.description,
+      ),
+      pathId: 'retailPtrLogPath',
+      pathValue: config.retailPtrLogPath,
+      statusKey: 'retailPtr',
+      onPickPath: () =>
+        pickFlavourLogPath(
+          'retailPtrLogPath',
+          'recordRetailPtr',
+          config.retailPtrLogPath,
+        ),
+      onClearPath: () =>
+        clearFlavourLogPath('retailPtrLogPath', 'recordRetailPtr'),
     });
   };
 
   const getClassicPtrSettings = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordClassicPtr" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordClassicPtrLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordClassicPtr.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordClassicPtr', setRecordClassicPtr)}
-          </div>
-        </div>
-        {config.recordClassicPtr && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="classicPtrLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.ClassicPtrLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.classicPtrLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.classicPtrLogPath, 'classicPtr')}
-            </Label>
-            <div className="flex">
-              <Input
-                value={config.classicPtrLogPath}
-                onClick={setClassicPtrLogPath}
-                readOnly
-                required
-              />
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  Phrase.OpenFolderButtonTooltip,
-                )}
-                side="top"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={!config.classicPtrLogPath}
-                  onClick={() =>
-                    ipc.openSystemExplorer(config.classicPtrLogPath)
-                  }
-                >
-                  <FolderOpen size={20} />
-                </Button>
-              </Tooltip>
-            </div>
-            {config.classicPtrLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidClassicPtrLogPathText)}
-              </span>
-            )}
-            {!combatLoggingStatus.classicPtr.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const setValidateLogPaths = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        validateLogPaths: checked,
-      };
-    });
-  };
-
-  const getValidateLogPathSwitch = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="validateLogPath" className="flex items-center">
-            {getLocalePhrase(language, Phrase.ValidateLogPathLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.validateLogPaths.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('validateLogPaths', setValidateLogPaths)}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const setShowAllGamesLogPathSettings = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        showAllGamesLogPathSettings: checked,
-      };
-    });
-  };
-
-  const getShowAllGamesLogPathSettingsSwitch = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label
-            htmlFor="showAllGamesLogPathSettings"
-            className="flex items-center"
-          >
-            {getLocalePhrase(language, Phrase.ShowAllGamesLogPathSettingsLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.showAllGamesLogPathSettings.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch(
-              'showAllGamesLogPathSettings',
-              setShowAllGamesLogPathSettings,
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const setRecordForever = (checked: boolean) => {
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        recordForever: checked,
-      };
-    });
-  };
-
-  const setForeverLogPath = async () => {
-    if (isComponentDisabled()) {
-      return;
-    }
-
-    const newPath = await pathSelect(config.foreverLogPath);
-
-    if (newPath === '') {
-      return;
-    }
-
-    setConfig((prevState) => {
-      return {
-        ...prevState,
-        foreverLogPath: newPath,
-      };
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.ClassicPtrLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.classicPtrLogPath.description,
+      ),
+      pathId: 'classicPtrLogPath',
+      pathValue: config.classicPtrLogPath,
+      statusKey: 'classicPtr',
+      onPickPath: () =>
+        pickFlavourLogPath(
+          'classicPtrLogPath',
+          'recordClassicPtr',
+          config.classicPtrLogPath,
+        ),
+      onClearPath: () =>
+        clearFlavourLogPath('classicPtrLogPath', 'recordClassicPtr'),
     });
   };
 
   const getForeverSettings = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col w-[160px]">
-          <Label htmlFor="recordForever" className="flex items-center">
-            {getLocalePhrase(language, Phrase.RecordForeverLabel)}
-            <Tooltip
-              content={getLocalePhrase(
-                language,
-                configSchema.recordForever.description,
-              )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
-          </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordForever', setRecordForever)}
-          </div>
-        </div>
-        {config.recordForever && (
-          <div className="flex flex-col w-1/2">
-            <Label htmlFor="foreverLogPath" className="flex items-center">
-              {getLocalePhrase(language, Phrase.ForeverLogPathLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.foreverLogPath.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-              {getLastLogAgeDisplay(config.foreverLogPath, 'forever')}
-            </Label>
-            <div className="flex">
-              <Input
-                value={config.foreverLogPath}
-                onClick={setForeverLogPath}
-                readOnly
-                required
-              />
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  Phrase.OpenFolderButtonTooltip,
-                )}
-                side="top"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={!config.foreverLogPath}
-                  onClick={() => ipc.openSystemExplorer(config.foreverLogPath)}
-                >
-                  <FolderOpen size={20} />
-                </Button>
-              </Tooltip>
-            </div>
-            {config.foreverLogPath === '' && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(language, Phrase.InvalidForeverLogPath)}
-              </span>
-            )}
-            {!combatLoggingStatus.forever.advanced && (
-              <span className="text-error text-xs mt-2">
-                {getLocalePhrase(
-                  language,
-                  Phrase.AdvancedCombatLoggingDisabledWarning,
-                )}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const getHiddenSettingsWarning = () => {
-    if (isComponentDisabled()) {
-      return <></>;
-    }
-
-    const {
-      showAllGamesLogPathSettings,
-      recordClassic,
-      recordEra,
-      recordClassicPtr,
-      recordRetailPtr,
-    } = config;
-
-    const showWarning =
-      !showAllGamesLogPathSettings &&
-      (recordClassic || recordEra || recordClassicPtr || recordRetailPtr);
-
-    if (showWarning) {
-      return (
-        <span className="text-warning opacity-80 text-xs mt-2">
-          {getLocalePhrase(language, Phrase.HiddenFlavourSettingsWarning)}
-        </span>
-      );
-    }
+    if (isComponentDisabled()) return <></>;
+    return renderFlavourSetting({
+      pathLabel: Phrase.ForeverLogPathLabel,
+      pathDescription: getLocalePhrase(
+        language,
+        configSchema.foreverLogPath.description,
+      ),
+      pathId: 'foreverLogPath',
+      pathValue: config.foreverLogPath,
+      statusKey: 'forever',
+      onPickPath: () =>
+        pickFlavourLogPath(
+          'foreverLogPath',
+          'recordForever',
+          config.foreverLogPath,
+        ),
+      onClearPath: () => clearFlavourLogPath('foreverLogPath', 'recordForever'),
+    });
   };
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <div className="flex flex-row gap-x-6">
-        {getShowAllGamesLogPathSettingsSwitch()}
-        {getValidateLogPathSwitch()}
-      </div>
-
+    <div className="settings-form">
       {getDisabledText()}
       {getRetailSettings()}
       {getForeverSettings()}
-
-      {config.showAllGamesLogPathSettings && (
-        <>
-          {getClassicSettings()}
-          {getEraSettings()}
-          {getRetailPtrSettings()}
-          {getClassicPtrSettings()}
-        </>
-      )}
-
-      {getHiddenSettingsWarning()}
+      {getClassicSettings()}
+      {getEraSettings()}
+      {getRetailPtrSettings()}
+      {getClassicPtrSettings()}
     </div>
   );
 };

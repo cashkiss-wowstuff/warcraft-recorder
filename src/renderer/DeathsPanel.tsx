@@ -9,7 +9,7 @@
  * plays from a few seconds before the death so the lead-up context shows.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -28,6 +28,15 @@ import type {
   WclState,
 } from 'main/deaths/types';
 import { loadSpellInfos } from './spellInfoClient';
+import { Button } from './components/Button/Button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './components/Dialog/Dialog';
+import { Input } from './components/Input/Input';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DefensiveIcon from './DefensiveIcon';
 import DefensiveTooltipContent from './DefensiveTooltipContent';
@@ -501,6 +510,94 @@ function DeathRow({
   );
 }
 
+type WclLinkDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+function WclLinkDialog({ open, onOpenChange }: WclLinkDialogProps) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = url.trim();
+    if (!trimmed) {
+      return;
+    }
+    setSaving(true);
+    setError(undefined);
+    try {
+      const result =
+        await window.electron.ipcRenderer.setDeathsWclReport(trimmed);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setUrl('');
+      onOpenChange(false);
+      window.dispatchEvent(new Event('deaths-settings-changed'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) {
+          onOpenChange(next);
+        }
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Link Warcraft Logs report</DialogTitle>
+          <DialogDescription>
+            Paste a Warcraft Logs report URL to link this pull.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+          <label
+            htmlFor="deaths-wcl-link-url"
+            className="text-xs text-foreground-lighter"
+          >
+            Report URL
+          </label>
+          <Input
+            id="deaths-wcl-link-url"
+            type="text"
+            value={url}
+            spellCheck={false}
+            aria-label="Warcraft Logs report URL"
+            placeholder="https://www.warcraftlogs.com/reports/..."
+            onChange={(event) => setUrl(event.target.value)}
+          />
+          {error && <p className="text-xs text-error">{error}</p>}
+          <div className="mt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={saving || !url.trim()}>
+              {saving ? 'Linking...' : 'Link report'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function DeathsPanel({
   video,
   onSeek,
@@ -509,6 +606,7 @@ export default function DeathsPanel({
   onCueJumpHandled,
 }: IProps) {
   const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [wclLinkOpen, setWclLinkOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<{
     key: string;
     ids: Set<string>;
@@ -752,6 +850,18 @@ export default function DeathsPanel({
   const wclCurrent = wclResult?.key === wclRequestKey ? wclResult : undefined;
   const wclState = wclCurrent?.state;
   const wclError = wclState?.error ?? wclCurrent?.error;
+  const wclNoGuildReport = Boolean(
+    wclError && /no guild report/i.test(wclError),
+  );
+  const wclHasReport = Boolean(wclState?.reportUrl);
+  const wclShowButton = wclHasReport || wclNoGuildReport;
+  const wclButtonTitle = wclNoGuildReport
+    ? 'no guild report found'
+    : wclState?.fightMatched
+      ? `Open Warcraft Logs report${
+          wclState.reportTitle ? `: ${wclState.reportTitle}` : ''
+        }`
+      : 'Open Warcraft Logs report';
   const wclLinks = wclState?.links ?? {};
   const ownDeaths = useMemo(
     () =>
@@ -867,6 +977,7 @@ export default function DeathsPanel({
       return;
     }
     cueJumpHandledRef.current = cueJump.requestId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     jumpToTargetDeath(cueJump.guid, cueJump.timestamp);
     onCueJumpHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -895,68 +1006,69 @@ export default function DeathsPanel({
   }
 
   if (panelCollapsed) {
+    const label = 'Deaths';
     return (
-      <div className="flex h-full w-8 shrink-0 flex-col items-center border-l border-border bg-background pt-12">
-        <button
-          type="button"
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={() => setPanelCollapsed(false)}
-          title="Show deaths"
-        >
+      <button
+        type="button"
+        className="group flex h-full w-8 shrink-0 flex-col items-center border-l border-border bg-background pt-1.5 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+        onClick={() => setPanelCollapsed(false)}
+        title="Show deaths"
+        aria-label={label}
+      >
+        <span className="rounded p-1 text-muted-foreground transition-colors group-hover:bg-muted group-hover:text-foreground">
           <ChevronLeft size={14} />
-        </button>
+        </span>
         <span
           className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
           style={{ writingMode: 'vertical-rl' }}
         >
-          Deaths{deaths.length > 0 ? ` (${deaths.length})` : ''}
+          {label}
         </span>
-      </div>
+      </button>
     );
   }
 
   return (
     <div className="flex h-full w-[22rem] shrink-0 flex-col border-l border-border bg-background text-foreground">
-      <div className="flex items-center gap-1 border-b border-border py-2 pl-2 pr-10">
+      <div className="flex h-7 items-center border-b border-border hover:bg-background-higher">
         <button
           type="button"
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1.5 pr-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
           onClick={() => setPanelCollapsed(true)}
           title="Collapse deaths panel"
         >
-          <ChevronRight size={14} />
+          <span className="rounded p-1 text-muted-foreground">
+            <ChevronRight size={14} />
+          </span>
+          <span className="text-sm font-semibold text-foreground-lighter">
+            Deaths
+            {deaths.length > 0 && (
+              <span className="ml-1 font-normal text-muted-foreground">
+                ({deaths.length})
+              </span>
+            )}
+          </span>
         </button>
-        <div className="text-sm font-semibold text-foreground-lighter">
-          Deaths
-          {deaths.length > 0 && (
-            <span className="ml-1 font-normal text-muted-foreground">
-              ({deaths.length})
-            </span>
-          )}
-        </div>
-        {wclState?.reportUrl && (
+        {wclShowButton && (
           <button
             type="button"
             onClick={() => {
-              if (wclState.reportUrl) {
+              if (wclNoGuildReport) {
+                setWclLinkOpen(true);
+                return;
+              }
+              if (wclState?.reportUrl) {
                 window.electron.ipcRenderer.sendMessage('openURL', [
                   wclState.reportUrl,
                 ]);
               }
             }}
-            title={
-              wclState.fightMatched
-                ? `Open Warcraft Logs report${
-                    wclState.reportTitle ? `: ${wclState.reportTitle}` : ''
-                  }`
-                : (wclError ?? 'Open Warcraft Logs report')
-            }
-            className={`ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${
-              wclState.fightMatched && !wclError
-                ? 'text-primary hover:bg-primary/10'
-                : wclError
-                  ? 'text-warning hover:bg-muted'
-                  : 'text-foreground-lighter hover:bg-muted hover:text-foreground'
+            title={wclButtonTitle}
+            aria-label={wclButtonTitle}
+            className={`mr-1.5 inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary ${
+              wclNoGuildReport
+                ? 'text-red-400 hover:bg-red-500/10'
+                : 'text-foreground-lighter hover:bg-muted'
             }`}
           >
             <Link2 size={11} />
@@ -964,12 +1076,6 @@ export default function DeathsPanel({
           </button>
         )}
       </div>
-
-      {wclError && video.encounterID && !loading && !error && (
-        <div className="border-b border-border bg-card/30 px-4 py-1.5 text-[10px] leading-4 text-warning">
-          {wclError}
-        </div>
-      )}
 
       <div
         ref={listRef}
@@ -1077,6 +1183,7 @@ export default function DeathsPanel({
           );
         })}
       </div>
+      {wclLinkOpen && <WclLinkDialog open onOpenChange={setWclLinkOpen} />}
     </div>
   );
 }

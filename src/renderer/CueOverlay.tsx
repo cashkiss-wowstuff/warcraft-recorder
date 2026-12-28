@@ -26,9 +26,11 @@ const NAV_BUTTON =
   'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border bg-background text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:cursor-default disabled:opacity-35';
 
 const ACTIONABLE_TOGGLE =
-  'border-amber-400/80 bg-amber-400 text-slate-950 shadow-lg hover:bg-amber-300';
+  'border-amber-400/80 bg-amber-400 text-slate-950 hover:bg-amber-300';
 const QUIET_TOGGLE =
-  'border-border bg-background text-foreground-lighter shadow-lg hover:bg-card hover:text-foreground';
+  'border-border bg-background text-foreground-lighter hover:bg-card hover:text-foreground';
+const CUE_GLOW =
+  'shadow-[0_0_0_1px_rgba(251,191,36,0.45),0_0_18px_4px_rgba(251,191,36,0.5)]';
 
 const OPEN_TOGGLE =
   'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-bl-md rounded-tr-lg border-0 border-s border-b px-3 text-[11px] font-semibold transition-colors';
@@ -47,7 +49,8 @@ const CueOverlay = ({
   onJump,
 }: IProps) => {
   const titleId = useId();
-  const [minimized, setMinimized] = useState(compact);
+  const [minimized, setMinimized] = useState(true);
+  const [glowVisible, setGlowVisible] = useState(true);
 
   useEffect(() => {
     if (compact) {
@@ -81,10 +84,14 @@ const CueOverlay = ({
           data-cue-toggle
           data-actionable={hasActionableInsight ? 'true' : 'false'}
           aria-expanded="false"
-          onClick={() => setMinimized(false)}
+          data-cue-glow={glowVisible ? 'true' : 'false'}
+          onClick={() => {
+            setGlowVisible(false);
+            setMinimized(false);
+          }}
           className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[11px] font-semibold transition-colors ${
             hasActionableInsight ? ACTIONABLE_TOGGLE : QUIET_TOGGLE
-          }`}
+          } ${glowVisible ? CUE_GLOW : ''}`}
         >
           <ChevronDown size={13} aria-hidden="true" />
           Show cue

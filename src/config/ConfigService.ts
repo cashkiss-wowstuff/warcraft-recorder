@@ -77,6 +77,7 @@ export default class ConfigService
     super();
 
     this.cleanupStore();
+    this.reconcileFlavourPaths();
 
     const loggable = this._store.store;
 
@@ -228,6 +229,42 @@ export default class ConfigService
       '[Config Service] Deleted deprecated keys from configuration store',
       keysToDelete,
     );
+  }
+
+  /**
+   * Keep the legacy recording flags in sync with the log paths.
+   * An empty log path means the flavour is not recorded; a configured path
+   * means it is recorded. Clear mismatched legacy configs once on startup.
+   */
+  private reconcileFlavourPaths(): void {
+    const pairs: [keyof ConfigurationSchema, keyof ConfigurationSchema][] = [
+      ['recordRetail', 'retailLogPath'],
+      ['recordClassic', 'classicLogPath'],
+      ['recordEra', 'eraLogPath'],
+      ['recordRetailPtr', 'retailPtrLogPath'],
+      ['recordClassicPtr', 'classicPtrLogPath'],
+      ['recordForever', 'foreverLogPath'],
+    ];
+
+    pairs.forEach(([recordKey, pathKey]) => {
+      const logPath = String(this._store.get(pathKey) ?? '').trim();
+      const recordEnabled = Boolean(this._store.get(recordKey));
+
+      if (!logPath && recordEnabled) {
+        this._store.set(
+          recordKey,
+          false as ConfigurationSchema[typeof recordKey],
+        );
+        console.info(
+          `[Config Service] Disabled ${String(recordKey)} because ${String(pathKey)} is empty`,
+        );
+      } else if (logPath && !recordEnabled) {
+        this._store.set(pathKey, '' as ConfigurationSchema[typeof pathKey]);
+        console.info(
+          `[Config Service] Cleared ${String(pathKey)} because ${String(recordKey)} is disabled`,
+        );
+      }
+    });
   }
 
   /**

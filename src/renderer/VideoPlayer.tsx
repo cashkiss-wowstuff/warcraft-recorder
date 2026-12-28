@@ -33,6 +33,7 @@ import {
   convertNumToDeathMarkers,
   getAllDeathMarkers,
   getEncounterMarkers,
+  getFriendlyCodecName,
   getOwnDeathMarkers,
   getRoundMarkers,
   isClip,
@@ -42,10 +43,13 @@ import { Button } from './components/Button/Button';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import { DrawingOverlay } from './components/DrawingOverlay/DrawingOverlay';
 import {
+  Check,
   CloudDownload,
   CloudUpload,
+  Ellipsis,
   FolderOpen,
   Link,
+  MessageSquare,
   Pencil,
   RotateCw,
 } from 'lucide-react';
@@ -71,6 +75,7 @@ import { VideoCategory } from 'types/VideoCategory';
 import DeathsPanel from './DeathsPanel';
 import CueOverlay from './CueOverlay';
 import type { CueSurfaceControls } from './cueJump';
+import ViewpointsOverlay from './components/Viewpoints/ViewpointsOverlay';
 
 interface IProps {
   videos: RendererVideo[];
@@ -82,6 +87,10 @@ interface IProps {
   appState: AppState;
   setAppState: React.Dispatch<React.SetStateAction<AppState>>;
   cue?: CueSurfaceControls;
+  viewpointVideo?: RendererVideo;
+  viewpointsOpen?: boolean;
+  onViewpointsOpenChange?: (open: boolean) => void;
+  onOpenChat?: () => void;
 }
 
 const ipc = window.electron.ipcRenderer;
@@ -103,6 +112,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     filteredState,
     instantReplay,
     cue,
+    viewpointVideo,
+    viewpointsOpen = false,
+    onViewpointsOpenChange,
+    onOpenChat,
   } = props;
 
   const { playing, multiPlayerMode, language, selectedVideos, storageFilter } =
@@ -162,6 +175,37 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   const [clipMode, setClipMode] = useState<boolean>(false);
   const [clipStartValue, setClipStartValue] = useState<number>(0);
   const [clipStopValue, setClipStopValue] = useState<number>(100);
+  const [moreControlsOpen, setMoreControlsOpen] = useState<boolean>(false);
+  const moreControlsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreControlsOpen) {
+      return;
+    }
+
+    const handleMenuMouseDown = (event: MouseEvent) => {
+      if (
+        moreControlsRef.current &&
+        !moreControlsRef.current.contains(event.target as Node)
+      ) {
+        setMoreControlsOpen(false);
+      }
+    };
+
+    const handleMenuKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreControlsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleMenuMouseDown);
+    document.addEventListener('keydown', handleMenuKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handleMenuMouseDown);
+      document.removeEventListener('keydown', handleMenuKeyDown);
+    };
+  }, [moreControlsOpen]);
 
   // This exists to force a re-render on resizing of the window, so that
   // the coloring of the progress slider remains correct across a resize.
@@ -887,67 +931,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   };
 
   /**
-   * Render the download button.
-   */
-  const renderDownloadButton = () => {
-    const disabled = storageFilter !== StorageFilter.BOTH;
-    const tooltip = disabled
-      ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
-      : getLocalePhrase(language, Phrase.DownloadButtonTooltip);
-
-    return (
-      <Tooltip content={tooltip}>
-        <div>
-          <Button
-            onClick={downloadVideo}
-            variant="ghost"
-            size="xs"
-            disabled={disabled}
-          >
-            <CloudDownload size={20} color="white" />
-          </Button>
-        </div>
-      </Tooltip>
-    );
-  };
-
-  /**
-   * Render the upload button.
-   */
-  const renderUploadButton = () => {
-    const disabled = storageFilter !== StorageFilter.BOTH;
-    const tooltip = disabled
-      ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
-      : getLocalePhrase(language, Phrase.UploadButtonTooltip);
-
-    return (
-      <Tooltip content={tooltip}>
-        <div>
-          <Button
-            onClick={uploadVideo}
-            variant="ghost"
-            size="xs"
-            disabled={disabled}
-          >
-            <CloudUpload size={20} color="white" />
-          </Button>
-        </div>
-      </Tooltip>
-    );
-  };
-
-  /**
-   * Return the no cloud icon.
-   */
-  const getNoCloudIcon = () => {
-    return (
-      <Button disabled variant="ghost" size="xs">
-        <CloudOffIcon sx={{ height: '20px', width: '20px' }} />
-      </Button>
-    );
-  };
-
-  /**
    * Set the selected videos.
    */
   const setSelectedVideos = (v: RendererVideo | undefined) => {
@@ -971,92 +954,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         playing,
       };
     });
-  };
-
-  /**
-   * Return the cloud icon.
-   */
-  const getCloudIcon = () => {
-    const isSelected = cloudVideo?.uniqueId === videos[0].uniqueId;
-    const color = cloudVideo ? 'white' : 'gray';
-    const opacity = isSelected ? 1 : 0.3;
-
-    if (!cloudVideo && !config.cloudUpload) {
-      return getNoCloudIcon();
-    }
-
-    if (!cloudVideo && config.cloudUpload) {
-      return renderUploadButton();
-    }
-
-    const disableDueToFilter =
-      !isSelected && storageFilter !== StorageFilter.BOTH;
-
-    let tooltip = getLocalePhrase(language, Phrase.CloudButtonTooltip);
-
-    if (disableDueToFilter) {
-      tooltip = getLocalePhrase(language, Phrase.DisabledDueToFilter);
-    }
-
-    return (
-      <Tooltip content={tooltip}>
-        <div>
-          <Button
-            disabled={!cloudVideo || disableDueToFilter}
-            onClick={() => setSelectedVideos(cloudVideo)}
-            variant="ghost"
-            size="xs"
-          >
-            <CloudIcon sx={{ height: '20px', width: '20px', color, opacity }} />
-          </Button>
-        </div>
-      </Tooltip>
-    );
-  };
-
-  /**
-   * Return the disk icon.
-   */
-  const getDiskIcon = () => {
-    const isSelected = diskVideo?.uniqueId === videos[0].uniqueId;
-    const color = diskVideo ? 'white' : 'gray';
-    const opacity = isSelected ? 1 : 0.3;
-
-    if (!diskVideo && cloudVideo) {
-      return renderDownloadButton();
-    }
-
-    let tooltip = getLocalePhrase(language, Phrase.DiskButtonTooltip);
-
-    const disableDueToFilter =
-      !isSelected && storageFilter !== StorageFilter.BOTH;
-
-    if (disableDueToFilter) {
-      tooltip = getLocalePhrase(language, Phrase.DisabledDueToFilter);
-    }
-
-    return (
-      <Tooltip content={tooltip}>
-        <Button
-          value="disk"
-          disabled={!diskVideo || disableDueToFilter}
-          onClick={() => setSelectedVideos(diskVideo)}
-          variant="ghost"
-          size="xs"
-        >
-          <SaveIcon sx={{ height: '20px', width: '20px', color, opacity }} />
-        </Button>
-      </Tooltip>
-    );
-  };
-
-  const renderVideoSourceToggle = () => {
-    return (
-      <div className="flex flex-row items-center">
-        {getCloudIcon()}
-        {getDiskIcon()}
-      </div>
-    );
   };
 
   /**
@@ -1143,36 +1040,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         duration: 5000,
       });
     }
-  };
-
-  /**
-   * Render the get link button.
-   */
-  const renderGetLinkButton = () => {
-    let disabled = false;
-    let tooltip = getLocalePhrase(language, Phrase.ShareLinkButtonTooltip);
-
-    if (storageFilter === StorageFilter.DISK) {
-      disabled = true;
-      tooltip = getLocalePhrase(language, Phrase.DisabledDueToFilter);
-    } else if (!cloudVideo) {
-      disabled = true;
-    }
-
-    return (
-      <Tooltip content={tooltip}>
-        <div>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={getShareableLink}
-            disabled={disabled}
-          >
-            <Link size={20} color="white" />
-          </Button>
-        </div>
-      </Tooltip>
-    );
   };
 
   /**
@@ -1286,6 +1153,213 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     </Tooltip>
   );
 
+  const renderMoreControls = () => {
+    const showSourceControls = !multiPlayerMode && !clipMode && !instantReplay;
+    const infoVideo =
+      !instantReplay && videos.length === 1 ? videos[0] : undefined;
+    const appVersion = infoVideo?.appVersion;
+    const encoder = infoVideo?.encoder;
+    const showInfo = Boolean(appVersion || encoder);
+    const showChat = Boolean(onOpenChat);
+
+    if (!showSourceControls && !showInfo && !showChat) {
+      return null;
+    }
+
+    const renderItem = (
+      key: string,
+      icon: React.ReactNode,
+      label: string,
+      onClick: () => void,
+      options?: { disabled?: boolean; title?: string; selected?: boolean },
+    ) => (
+      <button
+        key={key}
+        type="button"
+        role="menuitem"
+        disabled={options?.disabled}
+        title={options?.title}
+        onClick={() => {
+          if (options?.disabled) {
+            return;
+          }
+
+          setMoreControlsOpen(false);
+          onClick();
+        }}
+        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-sans text-xs text-popover-foreground outline-none transition-colors hover:bg-white/10 focus-visible:bg-white/10 disabled:pointer-events-none disabled:opacity-40"
+      >
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+          {icon}
+        </span>
+        <span className="flex-1 truncate">{label}</span>
+        {options?.selected && (
+          <Check size={14} className="shrink-0" aria-hidden="true" />
+        )}
+      </button>
+    );
+
+    let cloudItem: React.ReactNode = null;
+    let diskItem: React.ReactNode = null;
+    let shareItem: React.ReactNode = null;
+
+    if (showSourceControls) {
+      if (!cloudVideo && !config.cloudUpload) {
+        cloudItem = renderItem(
+          'cloud',
+          <CloudOffIcon sx={{ fontSize: 16 }} />,
+          getLocalePhrase(language, Phrase.CloudButtonTooltip),
+          () => {},
+          { disabled: true },
+        );
+      } else if (!cloudVideo && config.cloudUpload) {
+        const disabled = storageFilter !== StorageFilter.BOTH;
+
+        cloudItem = renderItem(
+          'upload',
+          <CloudUpload size={16} />,
+          getLocalePhrase(language, Phrase.UploadButtonTooltip),
+          uploadVideo,
+          {
+            disabled,
+            title: disabled
+              ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
+              : undefined,
+          },
+        );
+      } else {
+        const isSelected = cloudVideo?.uniqueId === videos[0].uniqueId;
+        const disableDueToFilter =
+          !isSelected && storageFilter !== StorageFilter.BOTH;
+
+        cloudItem = renderItem(
+          'cloud',
+          <CloudIcon sx={{ fontSize: 16 }} />,
+          getLocalePhrase(language, Phrase.CloudButtonTooltip),
+          () => setSelectedVideos(cloudVideo),
+          {
+            disabled: !cloudVideo || disableDueToFilter,
+            title: disableDueToFilter
+              ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
+              : undefined,
+            selected: isSelected,
+          },
+        );
+      }
+
+      if (!diskVideo && cloudVideo) {
+        const disabled = storageFilter !== StorageFilter.BOTH;
+
+        diskItem = renderItem(
+          'download',
+          <CloudDownload size={16} />,
+          getLocalePhrase(language, Phrase.DownloadButtonTooltip),
+          downloadVideo,
+          {
+            disabled,
+            title: disabled
+              ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
+              : undefined,
+          },
+        );
+      } else {
+        const isSelected = diskVideo?.uniqueId === videos[0].uniqueId;
+        const disableDueToFilter =
+          !isSelected && storageFilter !== StorageFilter.BOTH;
+
+        diskItem = renderItem(
+          'disk',
+          <SaveIcon sx={{ fontSize: 16 }} />,
+          getLocalePhrase(language, Phrase.DiskButtonTooltip),
+          () => setSelectedVideos(diskVideo),
+          {
+            disabled: !diskVideo || disableDueToFilter,
+            title: disableDueToFilter
+              ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
+              : undefined,
+            selected: isSelected,
+          },
+        );
+      }
+
+      const shareDisabled = storageFilter === StorageFilter.DISK || !cloudVideo;
+
+      shareItem = renderItem(
+        'share',
+        <Link size={16} />,
+        getLocalePhrase(language, Phrase.ShareLinkButtonTooltip),
+        () => {
+          void getShareableLink(null);
+        },
+        {
+          disabled: shareDisabled,
+          title:
+            storageFilter === StorageFilter.DISK
+              ? getLocalePhrase(language, Phrase.DisabledDueToFilter)
+              : undefined,
+        },
+      );
+    }
+
+    const chatItem = onOpenChat
+      ? renderItem('chat', <MessageSquare size={16} />, 'Chat', onOpenChat)
+      : null;
+
+    const hasItemsBeforeInfo = showSourceControls || showChat;
+
+    return (
+      <div ref={moreControlsRef} className="relative flex items-center">
+        <Tooltip content="More controls">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label="More controls"
+            aria-haspopup="menu"
+            aria-expanded={moreControlsOpen}
+            onClick={() => setMoreControlsOpen((prev) => !prev)}
+          >
+            <Ellipsis size={20} color="white" />
+          </Button>
+        </Tooltip>
+
+        {moreControlsOpen && (
+          <div
+            role="menu"
+            className="absolute bottom-full right-0 z-[60] mb-2 w-56 rounded-md border border-popover-border bg-card p-1 font-sans text-xs text-popover-foreground shadow-md"
+          >
+            {cloudItem}
+            {diskItem}
+            {shareItem}
+            {showSourceControls && showChat && (
+              <div className="my-1 border-t border-border" />
+            )}
+            {chatItem}
+            {showInfo && (
+              <div
+                className={`px-2 pb-1 pt-1.5 text-[10px] leading-4 text-foreground-lighter ${
+                  hasItemsBeforeInfo ? 'mt-1 border-t border-border' : ''
+                }`}
+              >
+                {appVersion && (
+                  <div>
+                    {getLocalePhrase(language, Phrase.RecordedAt)} v{appVersion}
+                    .
+                  </div>
+                )}
+                {encoder && (
+                  <div>
+                    {getLocalePhrase(language, Phrase.EncodedWith)}{' '}
+                    {getFriendlyCodecName(encoder)}.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   /**
    * Returns the entire video control component.
    */
@@ -1305,34 +1379,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
           duration={duration}
           unknownDuration={refreshingInstantReplay}
         />
-        {!multiPlayerMode && !clipMode && !instantReplay && (
-          <Separator className="mx-2" orientation="vertical" />
-        )}
-        {!multiPlayerMode &&
-          !clipMode &&
-          !instantReplay &&
-          renderVideoSourceToggle()}
-        {!multiPlayerMode && !clipMode && !instantReplay && (
-          <Separator className="mx-2" orientation="vertical" />
-        )}
-        {!multiPlayerMode &&
-          !clipMode &&
-          !instantReplay &&
-          renderOpenFolderButton()}
-        {!multiPlayerMode &&
-          !clipMode &&
-          !instantReplay &&
-          renderGetLinkButton()}
-        <Separator className="mx-2" orientation="vertical" />
-        {instantReplay && (
-          <>
-            {renderInstantReplayRefreshButton()}
-            <Separator className="mx-2" orientation="vertical" />
-          </>
-        )}
-        {renderDrawingButton()}
-        {renderClipButton()}
-        {!clipMode && <Separator className="mx-2" orientation="vertical" />}
         {!clipMode && (
           <PlaybackRateButton
             rate={playbackRate}
@@ -1343,6 +1389,22 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         {!clipMode && (
           <FullscreenButton onClick={toggleFullscreen} language={language} />
         )}
+        {!multiPlayerMode && !clipMode && !instantReplay && (
+          <Separator className="mx-2" orientation="vertical" />
+        )}
+        {!multiPlayerMode &&
+          !clipMode &&
+          !instantReplay &&
+          renderOpenFolderButton()}
+        {instantReplay && (
+          <>
+            {renderInstantReplayRefreshButton()}
+            <Separator className="mx-2" orientation="vertical" />
+          </>
+        )}
+        {renderDrawingButton()}
+        {renderClipButton()}
+        {renderMoreControls()}
         {clipMode && renderClipFinishedButton()}
         {clipMode && renderClipCancelButton()}
       </ControlBar>
@@ -1591,6 +1653,16 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
                 isCuePull={cueMatchesVideo}
                 onSelectCard={(card) => setSelectedCueCardId(card.id)}
                 onJump={cue.onJump}
+              />
+            )}
+            {viewpointVideo && onViewpointsOpenChange && (
+              <ViewpointsOverlay
+                video={viewpointVideo}
+                appState={appState}
+                setAppState={setAppState}
+                persistentProgressRef={persistentProgressRef}
+                open={viewpointsOpen}
+                onOpenChange={onViewpointsOpenChange}
               />
             )}
           </div>

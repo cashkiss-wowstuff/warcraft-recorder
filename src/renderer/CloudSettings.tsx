@@ -9,7 +9,6 @@ import {
   Check,
   Cloud,
   Eraser,
-  Info,
   MonitorPlay,
   Pencil,
   PlusIcon,
@@ -22,6 +21,7 @@ import { setConfigValue, setConfigValues } from './useSettings';
 import Switch from './components/Switch/Switch';
 import Label from './components/Label/Label';
 import { Tooltip } from './components/Tooltip/Tooltip';
+import SettingsInfo from './SettingsInfo';
 import { Input } from './components/Input/Input';
 import Progress from './components/Progress/Progress';
 import {
@@ -31,12 +31,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from './components/Select/Select';
-import Separator from './components/Separator/Separator';
 import { Phrase } from 'localisation/phrases';
 import {
   ChangeEvent,
   Dispatch,
-  ReactNode,
   SetStateAction,
   useEffect,
   useRef,
@@ -60,10 +58,6 @@ const raidDifficultyOptions = [
 ];
 
 let debounceTimer: NodeJS.Timeout | undefined;
-
-const CategoryHeading = ({ children }: { children: ReactNode }) => (
-  <h2 className="text-foreground-lighter font-bold">{children}</h2>
-);
 
 interface IProps {
   appState: AppState;
@@ -154,29 +148,26 @@ const CloudSettings = (props: IProps) => {
     };
 
     return (
-      <div className={fitLabel ? 'flex flex-col' : 'flex flex-col w-[140px]'}>
-        <Label
-          htmlFor={preference}
-          className={
-            fitLabel
-              ? 'flex items-center whitespace-nowrap'
-              : 'flex items-center'
-          }
-        >
-          {getLocalePhrase(language, label)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema[preference].description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor={preference}
+            className={
+              fitLabel
+                ? 'settings-label flex items-center whitespace-nowrap'
+                : 'settings-label flex items-center'
+            }
           >
-            <Info size={20} className="inline-flex ml-2 shrink-0" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
-          {getSwitch(preference, changeFn)}
+            {getLocalePhrase(language, label)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema[preference].description,
+              )}
+            />
+          </Label>
         </div>
+        <div className="settings-ctl">{getSwitch(preference, changeFn)}</div>
       </div>
     );
   };
@@ -198,40 +189,41 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label
-          htmlFor="cloudUploadRaidMinDifficulty"
-          className="flex items-center"
-        >
-          {getLocalePhrase(language, Phrase.UploadDifficultyThresholdLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadRaidMinDifficulty.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadRaidMinDifficulty"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Select
-          onValueChange={setMinRaidThreshold}
-          disabled={!config.cloudUploadRaids}
-          value={config.cloudUploadRaidMinDifficulty}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue
-              placeholder={getLocalePhrase(language, Phrase.SelectDifficulty)}
+            {getLocalePhrase(language, Phrase.UploadDifficultyThresholdLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadRaidMinDifficulty.description,
+              )}
             />
-          </SelectTrigger>
-          <SelectContent>
-            {raidDifficultyOptions.map((difficulty) => (
-              <SelectItem key={difficulty.name} value={difficulty.name}>
-                {getLocalePhrase(language, difficulty.phrase)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          </Label>
+        </div>
+        <div className="settings-ctl settings-ctl-select">
+          <Select
+            onValueChange={setMinRaidThreshold}
+            disabled={!config.cloudUploadRaids}
+            value={config.cloudUploadRaidMinDifficulty}
+          >
+            <SelectTrigger className="settings-select-trigger">
+              <SelectValue
+                placeholder={getLocalePhrase(language, Phrase.SelectDifficulty)}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {raidDifficultyOptions.map((difficulty) => (
+                <SelectItem key={difficulty.name} value={difficulty.name}>
+                  {getLocalePhrase(language, difficulty.phrase)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     );
   };
@@ -266,34 +258,36 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label
-          htmlFor="cloudUploadDungeonMinLevel"
-          className="flex items-center"
-        >
-          {getLocalePhrase(language, Phrase.UploadLevelThresholdLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadDungeonMinLevel.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadDungeonMinLevel"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          value={
-            config.cloudUploadDungeonMinLevel >= 0
-              ? config.cloudUploadDungeonMinLevel
-              : ''
-          }
-          name="cloudUploadDungeonMinLevel"
-          disabled={!config.cloudUploadDungeons}
-          onChange={setMinKeystoneLevel}
-          type="numeric"
-          min={2}
-        />
+            {getLocalePhrase(language, Phrase.UploadLevelThresholdLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadDungeonMinLevel.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            value={
+              config.cloudUploadDungeonMinLevel >= 0
+                ? config.cloudUploadDungeonMinLevel
+                : ''
+            }
+            name="cloudUploadDungeonMinLevel"
+            disabled={!config.cloudUploadDungeons}
+            onChange={setMinKeystoneLevel}
+            type="numeric"
+            min={2}
+          />
+        </div>
       </div>
     );
   };
@@ -361,20 +355,22 @@ const CloudSettings = (props: IProps) => {
 
   const getCloudSwitch = () => {
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudStorage" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudPlaybackLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudStorage.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudStorage"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CloudPlaybackLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudStorage.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudStorage', setCloudStorage)}
         </div>
       </div>
@@ -387,20 +383,22 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudUpload" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudUploadLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUpload.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUpload"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CloudUploadLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUpload.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudUpload', setCloudUpload)}
         </div>
       </div>
@@ -413,20 +411,22 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudUploadRetail" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudUploadRetailLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadRetail.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadRetail"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CloudUploadRetailLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadRetail.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudUploadRetail', setCloudUploadRetail)}
         </div>
       </div>
@@ -439,20 +439,22 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudUploadClassic" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudUploadClassicLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadClassic.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadClassic"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CloudUploadClassicLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadClassic.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudUploadClassic', setCloudUploadClassic)}
         </div>
       </div>
@@ -465,20 +467,22 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudUploadForever" className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudUploadForeverLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadForever.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadForever"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.CloudUploadForeverLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadForever.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudUploadForever', setCloudUploadForever)}
         </div>
       </div>
@@ -502,20 +506,22 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="cloudUploadRateLimit" className="flex items-center">
-          {getLocalePhrase(language, Phrase.UploadRateLimitToggleLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadRateLimit.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadRateLimit"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(language, Phrase.UploadRateLimitToggleLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadRateLimit.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('cloudUploadRateLimit', setCloudUploadRateLimit)}
         </div>
       </div>
@@ -537,31 +543,36 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-60 max-w-80">
-        <Label htmlFor="cloudAccountName" className="flex items-center">
-          {getLocalePhrase(language, Phrase.UserEmailLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudAccountName.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudAccountName"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="cloudAccountName"
-          value={config.cloudAccountName}
-          onChange={setCloudAccountName}
-          spellCheck={false}
-          required
-        />
-        {config.cloudAccountName === '' && (
-          <span className="text-error text-xs font-semibold mt-1">
-            {getLocalePhrase(language, Phrase.CannotBeEmpty)}
-          </span>
-        )}
+            {getLocalePhrase(language, Phrase.UserEmailLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudAccountName.description,
+              )}
+            />
+          </Label>
+          {config.cloudAccountName === '' && (
+            <span className="settings-help settings-field-error">
+              {getLocalePhrase(language, Phrase.CannotBeEmpty)}
+            </span>
+          )}
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input"
+            name="cloudAccountName"
+            value={config.cloudAccountName}
+            onChange={setCloudAccountName}
+            spellCheck={false}
+            required
+          />
+        </div>
       </div>
     );
   };
@@ -581,32 +592,37 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-60 max-w-80">
-        <Label htmlFor="cloudAccountPassword" className="flex items-center">
-          {getLocalePhrase(language, Phrase.PasswordLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudAccountPassword.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudAccountPassword"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="cloudAccountPassword"
-          value={config.cloudAccountPassword}
-          onChange={setCloudPassword}
-          spellCheck={false}
-          type="password"
-          required
-        />
-        {config.cloudAccountPassword === '' && (
-          <span className="text-error text-xs font-semibold mt-1">
-            {getLocalePhrase(language, Phrase.CannotBeEmpty)}
-          </span>
-        )}
+            {getLocalePhrase(language, Phrase.PasswordLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudAccountPassword.description,
+              )}
+            />
+          </Label>
+          {config.cloudAccountPassword === '' && (
+            <span className="settings-help settings-field-error">
+              {getLocalePhrase(language, Phrase.CannotBeEmpty)}
+            </span>
+          )}
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input"
+            name="cloudAccountPassword"
+            value={config.cloudAccountPassword}
+            onChange={setCloudPassword}
+            spellCheck={false}
+            type="password"
+            required
+          />
+        </div>
       </div>
     );
   };
@@ -632,22 +648,24 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-60 max-w-80">
-        <Label htmlFor="cloudGuildName" className="flex items-center">
-          {getLocalePhrase(language, Phrase.GuildNameLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudGuildName.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudGuildName"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex flex-row gap-x-2">
+            {getLocalePhrase(language, Phrase.GuildNameLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudGuildName.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl settings-path-group">
           <Select onValueChange={setCloudGuild} value={config.cloudGuildName}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="settings-select-trigger">
               <SelectValue
                 placeholder={getLocalePhrase(language, Phrase.SelectGuild)}
               />
@@ -666,6 +684,7 @@ const CloudSettings = (props: IProps) => {
             <Button
               variant="ghost"
               size="icon"
+              className="settings-icon-btn"
               onClick={refreshGuildList}
               disabled={!authenticated}
             >
@@ -720,41 +739,43 @@ const CloudSettings = (props: IProps) => {
     const { read, write, del } = appState.cloudStatus;
 
     return (
-      <div className="flex-col">
-        <Label className="flex items-center">
-          {getLocalePhrase(language, Phrase.PermissionLabel)}
-          <Tooltip
-            content={getLocalePhrase(language, Phrase.PermissionDescription)}
-          >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label className="settings-label flex items-center">
+            {getLocalePhrase(language, Phrase.PermissionLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(language, Phrase.PermissionDescription)}
+            />
+          </Label>
+        </div>
 
-        <div className="flex flex-row gap-x-4">
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              Phrase.PermissionReadDescription,
-            )}
-          >
-            {getPermissionDetails(Phrase.PermissionReadLabel, read)}
-          </Tooltip>
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              Phrase.PermissionWriteDescription,
-            )}
-          >
-            {getPermissionDetails(Phrase.PermissionWriteLabel, write)}
-          </Tooltip>
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              Phrase.PermissionDeleteDescription,
-            )}
-          >
-            {getPermissionDetails(Phrase.PermissionDeleteLabel, del)}
-          </Tooltip>
+        <div className="settings-ctl">
+          <div className="flex flex-row gap-x-4 items-center">
+            <Tooltip
+              content={getLocalePhrase(
+                language,
+                Phrase.PermissionReadDescription,
+              )}
+            >
+              {getPermissionDetails(Phrase.PermissionReadLabel, read)}
+            </Tooltip>
+            <Tooltip
+              content={getLocalePhrase(
+                language,
+                Phrase.PermissionWriteDescription,
+              )}
+            >
+              {getPermissionDetails(Phrase.PermissionWriteLabel, write)}
+            </Tooltip>
+            <Tooltip
+              content={getLocalePhrase(
+                language,
+                Phrase.PermissionDeleteDescription,
+              )}
+            >
+              {getPermissionDetails(Phrase.PermissionDeleteLabel, del)}
+            </Tooltip>
+          </div>
         </div>
       </div>
     );
@@ -767,21 +788,25 @@ const CloudSettings = (props: IProps) => {
     const perc = Math.round((100 * usage) / limit);
 
     return (
-      <div className="flex-col">
-        <Label className="flex items-center">
-          {getLocalePhrase(language, Phrase.CloudUsageDescription)}
-        </Label>
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label className="settings-label flex items-center">
+            {getLocalePhrase(language, Phrase.CloudUsageDescription)}
+          </Label>
+        </div>
 
-        <div className="flex flex-row items-center justify-start w-1/3 min-w-80 max-w-120 gap-x-2">
-          <Tooltip
-            content={getLocalePhrase(language, Phrase.CloudUsageDescription)}
-          >
-            <Cloud size={24} className="text-foreground-lighter" />
-          </Tooltip>
-          <Progress value={perc} className="h-3" />
-          <span className="text-[11px] text-foreground font-semibold whitespace-nowrap">
-            {Math.round(usageGB)}GB / {Math.round(limitGB)}GB
-          </span>
+        <div className="settings-ctl">
+          <div className="settings-cloud-usage">
+            <Tooltip
+              content={getLocalePhrase(language, Phrase.CloudUsageDescription)}
+            >
+              <Cloud size={24} className="text-foreground-lighter" />
+            </Tooltip>
+            <Progress value={perc} className="h-3" />
+            <span className="text-[11px] text-foreground font-semibold whitespace-nowrap">
+              {Math.round(usageGB)}GB / {Math.round(limitGB)}GB
+            </span>
+          </div>
         </div>
       </div>
     );
@@ -790,44 +815,30 @@ const CloudSettings = (props: IProps) => {
   const getCloudUploadCategorySettings = () => {
     return (
       <>
-        <div className="flex flex-row gap-x-6">
-          {getSwitchForm('cloudUploadRaids', Phrase.UploadRaidsLabel)}
-          {config.cloudUploadRaids &&
-            getSwitchForm(
-              'uploadCurrentRaidEncountersOnly',
-              Phrase.UploadCurrentRaidsOnlyLabel,
-            )}
-          {getMinRaidDifficultySelect()}
-        </div>
-
-        <div className="flex flex-row gap-x-6">
-          {getSwitchForm('cloudUploadDungeons', Phrase.UploadMythicPlusLabel)}
-          {getMinKeystoneLevelField()}
-        </div>
-
-        <div className="flex flex-row gap-x-6">
-          {getSwitchForm('cloudUpload2v2', Phrase.Upload2v2Label)}
-          {getSwitchForm('cloudUpload3v3', Phrase.Upload3v3Label)}
-          {getSwitchForm('cloudUpload5v5', Phrase.Upload5v5Label)}
-          {getSwitchForm('cloudUploadSkirmish', Phrase.UploadSkirmishLabel)}
-          {getSwitchForm(
-            'cloudUploadSoloShuffle',
-            Phrase.UploadSoloShuffleLabel,
+        {getSwitchForm('cloudUploadRaids', Phrase.UploadRaidsLabel)}
+        {config.cloudUploadRaids &&
+          getSwitchForm(
+            'uploadCurrentRaidEncountersOnly',
+            Phrase.UploadCurrentRaidsOnlyLabel,
           )}
-          {getSwitchForm(
-            'cloudUploadBattlegrounds',
-            Phrase.UploadBattlgroundsLabel,
-          )}
-        </div>
-
-        <div className="flex flex-row gap-x-6">
-          {getSwitchForm('manualRecordUpload', Phrase.ManualRecordUploadLabel)}
-          {getSwitchForm(
-            'cloudUploadCalibrationChamber',
-            Phrase.UploadCalibrationChamberLabel,
-          )}
-          {getSwitchForm('cloudUploadClips', Phrase.UploadClipsLabel)}
-        </div>
+        {getMinRaidDifficultySelect()}
+        {getSwitchForm('cloudUploadDungeons', Phrase.UploadMythicPlusLabel)}
+        {getMinKeystoneLevelField()}
+        {getSwitchForm('cloudUpload2v2', Phrase.Upload2v2Label)}
+        {getSwitchForm('cloudUpload3v3', Phrase.Upload3v3Label)}
+        {getSwitchForm('cloudUpload5v5', Phrase.Upload5v5Label)}
+        {getSwitchForm('cloudUploadSkirmish', Phrase.UploadSkirmishLabel)}
+        {getSwitchForm('cloudUploadSoloShuffle', Phrase.UploadSoloShuffleLabel)}
+        {getSwitchForm(
+          'cloudUploadBattlegrounds',
+          Phrase.UploadBattlgroundsLabel,
+        )}
+        {getSwitchForm('manualRecordUpload', Phrase.ManualRecordUploadLabel)}
+        {getSwitchForm(
+          'cloudUploadCalibrationChamber',
+          Phrase.UploadCalibrationChamberLabel,
+        )}
+        {getSwitchForm('cloudUploadClips', Phrase.UploadClipsLabel)}
       </>
     );
   };
@@ -856,31 +867,36 @@ const CloudSettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-60 max-w-80">
-        <Label htmlFor="cloudUploadRateLimitMbps" className="flex items-center">
-          {getLocalePhrase(language, Phrase.UploadRateLimitValueLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              language,
-              configSchema.cloudUploadRateLimitMbps.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="cloudUploadRateLimitMbps"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          name="cloudUploadRateLimitMbps"
-          value={config.cloudUploadRateLimitMbps}
-          onChange={setUploadRateLimit}
-          spellCheck={false}
-          type="numeric"
-        />
-        {config.cloudUploadRateLimitMbps < 1 && (
-          <span className="text-error text-xs font-semibold mt-1">
-            {getLocalePhrase(language, Phrase.OneOrGreater)}
-          </span>
-        )}
+            {getLocalePhrase(language, Phrase.UploadRateLimitValueLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                language,
+                configSchema.cloudUploadRateLimitMbps.description,
+              )}
+            />
+          </Label>
+          {config.cloudUploadRateLimitMbps < 1 && (
+            <span className="settings-help settings-field-error">
+              {getLocalePhrase(language, Phrase.OneOrGreater)}
+            </span>
+          )}
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            name="cloudUploadRateLimitMbps"
+            value={config.cloudUploadRateLimitMbps}
+            onChange={setUploadRateLimit}
+            spellCheck={false}
+            type="numeric"
+          />
+        </div>
       </div>
     );
   };
@@ -888,11 +904,9 @@ const CloudSettings = (props: IProps) => {
   const getPossiblyHiddenFields = () => {
     return (
       <>
-        <div className="flex flex-row gap-4 flex-wrap">
-          {getCloudAccountNameField()}
-          {getCloudAccountPasswordField()}
-          {getCloudGuildField()}
-        </div>
+        {getCloudAccountNameField()}
+        {getCloudAccountPasswordField()}
+        {getCloudGuildField()}
       </>
     );
   };
@@ -900,7 +914,6 @@ const CloudSettings = (props: IProps) => {
   const renderCharacterFilterRow = (
     filter: CharacterFilter,
     known: Map<string, Character>,
-    index: number,
   ) => {
     const character = known.get(`${filter.name}:${filter.realm}`);
     let specIcon = specImages[0];
@@ -923,18 +936,10 @@ const CloudSettings = (props: IProps) => {
       }
     }
 
-    let bgClass = '';
-
-    if (index % 2 === 0) {
-      bgClass += 'bg-secondary/20 ';
-    } else {
-      bgClass += 'bg-secondary/60 ';
-    }
-
     return (
       <tr
         key={`${filter.name}-${filter.realm}`}
-        className={`rounded-md ${bgClass}`}
+        className="settings-filter-row"
       >
         <td>
           <div className="flex items-center gap-x-1">
@@ -955,7 +960,11 @@ const CloudSettings = (props: IProps) => {
         </td>
         <td>
           <div className="flex items-center justify-center">
-            <Button variant="ghost" size="icon" className="h-7 w-7">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="settings-icon-btn h-7 w-7"
+            >
               <X
                 className="text-red-500 opacity-70"
                 onClick={() => clearCharacterFilter(index)}
@@ -970,14 +979,14 @@ const CloudSettings = (props: IProps) => {
   const renderCharacterFilterHelpText = () => {
     if (config.characterUploadFilters.length > 0) {
       return (
-        <div className="flex flex-col text-sm text-foreground">
+        <div className="settings-help">
           {getLocalePhrase(language, Phrase.CharacterFilterActive)}
         </div>
       );
     }
 
     return (
-      <div className="flex flex-col text-sm text-foreground">
+      <div className="settings-help">
         {getLocalePhrase(language, Phrase.CharacterFilterNone)}
       </div>
     );
@@ -1017,11 +1026,11 @@ const CloudSettings = (props: IProps) => {
 
   const getCharacterFilterSettings = () => {
     return (
-      <div className="flex flex-col gap-y-2">
+      <div className="settings-cloud-filters">
         {renderCharacterFilterHelpText()}
         {config.characterUploadFilters.length > 0 && (
-          <table className="m-2 w-fit">
-            <thead className="border-b border-t border-video-border">
+          <table className="settings-filter-table">
+            <thead>
               <tr>
                 <th className="text-left w-[250px]">
                   {getLocalePhrase(language, Phrase.Character)}
@@ -1033,26 +1042,30 @@ const CloudSettings = (props: IProps) => {
               </tr>
             </thead>
             <tbody>
-              {config.characterUploadFilters.map((filter, index) =>
-                renderCharacterFilterRow(filter, knownPlayers, index),
+              {config.characterUploadFilters.map((filter) =>
+                renderCharacterFilterRow(filter, knownPlayers),
               )}
             </tbody>
           </table>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <CharacterFilterDialog
             appState={appState}
             videoState={videoState}
             config={config}
             setConfig={setConfig}
           >
-            <Button variant="outline">
+            <Button variant="outline" className="settings-btn">
               <PlusIcon className="mr-1" />
               {getLocalePhrase(language, Phrase.CharacterAdd)}
             </Button>
           </CharacterFilterDialog>
-          <Button onClick={clearCharacterFilters} variant="outline">
+          <Button
+            onClick={clearCharacterFilters}
+            variant="outline"
+            className="settings-btn"
+          >
             <Eraser className="mr-2" size={20} />
             {getLocalePhrase(language, Phrase.Clear)}
           </Button>
@@ -1062,8 +1075,8 @@ const CloudSettings = (props: IProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-y-4 flex-wrap">
-      <div className="flex flex-row">{getCloudSwitch()}</div>
+    <div className="settings-form">
+      {getCloudSwitch()}
       {getPossiblyHiddenFields()}
 
       {config.cloudStorage && (
@@ -1071,46 +1084,29 @@ const CloudSettings = (props: IProps) => {
           {getCloudUsageBar()}
           {getCloudPermissions()}
 
-          <div>
-            <CategoryHeading>
-              {getLocalePhrase(language, Phrase.CloudUploadSettingsLabel)}
-            </CategoryHeading>
-            <Separator className="mt-2 mb-4" />
-            <div className="flex flex-row gap-x-6">
-              {getCloudUploadSwitch()}
-              {getRetailUploadSwitch()}
-              {getForeverUploadSwitch()}
-              {getClassicUploadSwitch()}
-              {getCloudUploadRateLimitSwitch()}
-              {getRateLimitField()}
-            </div>
+          <div className="settings-group-title">
+            {getLocalePhrase(language, Phrase.CloudUploadSettingsLabel)}
           </div>
+          {getCloudUploadSwitch()}
+          {getRetailUploadSwitch()}
+          {getForeverUploadSwitch()}
+          {getClassicUploadSwitch()}
+          {getCloudUploadRateLimitSwitch()}
+          {getRateLimitField()}
 
           {config.cloudUpload && (
             <>
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(language, Phrase.CloudFilterSettingsLabel)}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                {config.cloudUpload && (
-                  <div className="flex flex-col gap-4">
-                    {getCloudUploadCategorySettings()}
-                  </div>
+              <div className="settings-group-title">
+                {getLocalePhrase(language, Phrase.CloudFilterSettingsLabel)}
+              </div>
+              {getCloudUploadCategorySettings()}
+              <div className="settings-group-title">
+                {getLocalePhrase(
+                  language,
+                  Phrase.CloudAdvancedFilterSettingsLabel,
                 )}
               </div>
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(
-                    language,
-                    Phrase.CloudAdvancedFilterSettingsLabel,
-                  )}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <div className="flex flex-col gap-4">
-                  {getCharacterFilterSettings()}
-                </div>
-              </div>
+              {getCharacterFilterSettings()}
             </>
           )}
         </>

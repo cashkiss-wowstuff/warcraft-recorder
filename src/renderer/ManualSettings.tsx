@@ -7,10 +7,9 @@ import { setConfigValues } from './useSettings';
 import Switch from './components/Switch/Switch';
 import Label from './components/Label/Label';
 import { Phrase } from 'localisation/phrases';
-import { Tooltip } from './components/Tooltip/Tooltip';
-import { Info } from 'lucide-react';
 import HotKeyInput from './HotKeyInput';
 import TextBanner from './components/TextBanner/TextBanner';
+import SettingsInfo from './SettingsInfo';
 
 interface IProps {
   activityStatus: ActivityStatus | null;
@@ -64,22 +63,22 @@ const ManualSettings = (props: IProps) => {
     changeFn: (checked: boolean) => void,
   ) => {
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor={preference} className="flex items-center">
-          {getLocalePhrase(appState.language, label)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema[preference].description,
-            )}
-            side="right"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor={preference}
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
-          {getSwitch(preference, changeFn)}
+            {getLocalePhrase(appState.language, label)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema[preference].description,
+              )}
+            />
+          </Label>
         </div>
+        <div className="settings-ctl">{getSwitch(preference, changeFn)}</div>
       </div>
     );
   };
@@ -111,7 +110,7 @@ const ManualSettings = (props: IProps) => {
   }
 
   return (
-    <div className="flex flex-row flex-wrap gap-x-4 gap-y-2">
+    <div className="settings-form">
       {getSwitchForm(
         'manualRecord',
         Phrase.ManualRecordSwitchLabel,
@@ -126,26 +125,70 @@ const ManualSettings = (props: IProps) => {
         )}
 
       {config.manualRecord && (
-        <div className="flex flex-row gap-x-6">
-          <HotKeyInput
-            appState={appState}
-            config={config}
-            setConfig={setConfig}
-            keyField="manualRecordHotKey"
-            modifiersField="manualRecordHotKeyModifiers"
-            label={Phrase.ManualRecordHotKeyLabel}
-            description={Phrase.ManualRecordHotKeyDescription}
-          />
-          <HotKeyInput
-            appState={appState}
-            config={config}
-            setConfig={setConfig}
-            keyField="startFromReplayBufferHotKey"
-            modifiersField="startFromReplayBufferHotKeyModifiers"
-            label={Phrase.StartFromReplayBufferHotKeyLabel}
-            description={Phrase.StartFromReplayBufferHotKeyDescription}
-          />
-        </div>
+        <>
+          <div className="settings-frow">
+            <div className="settings-copy">
+              <Label
+                htmlFor="manualRecordHotKey"
+                className="settings-label flex items-center"
+              >
+                {getLocalePhrase(
+                  appState.language,
+                  Phrase.ManualRecordHotKeyLabel,
+                )}
+                <SettingsInfo
+                  content={getLocalePhrase(
+                    appState.language,
+                    Phrase.ManualRecordHotKeyDescription,
+                  )}
+                />
+              </Label>
+            </div>
+            <div className="settings-ctl settings-ctl-hotkey">
+              <HotKeyInput
+                appState={appState}
+                config={config}
+                setConfig={setConfig}
+                keyField="manualRecordHotKey"
+                modifiersField="manualRecordHotKeyModifiers"
+                label={Phrase.ManualRecordHotKeyLabel}
+                description={Phrase.ManualRecordHotKeyDescription}
+                settingsStyled
+              />
+            </div>
+          </div>
+          <div className="settings-frow">
+            <div className="settings-copy">
+              <Label
+                htmlFor="startFromReplayBufferHotKey"
+                className="settings-label flex items-center"
+              >
+                {getLocalePhrase(
+                  appState.language,
+                  Phrase.StartFromReplayBufferHotKeyLabel,
+                )}
+                <SettingsInfo
+                  content={getLocalePhrase(
+                    appState.language,
+                    Phrase.StartFromReplayBufferHotKeyDescription,
+                  )}
+                />
+              </Label>
+            </div>
+            <div className="settings-ctl settings-ctl-hotkey">
+              <HotKeyInput
+                appState={appState}
+                config={config}
+                setConfig={setConfig}
+                keyField="startFromReplayBufferHotKey"
+                modifiersField="startFromReplayBufferHotKeyModifiers"
+                label={Phrase.StartFromReplayBufferHotKeyLabel}
+                description={Phrase.StartFromReplayBufferHotKeyDescription}
+                settingsStyled
+              />
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

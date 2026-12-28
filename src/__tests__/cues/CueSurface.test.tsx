@@ -61,7 +61,7 @@ const second = makeCard({
 afterEach(cleanup);
 
 describe('CueOverlay', () => {
-  it('renders the cue card as an opaque overlay over the video, open by default', () => {
+  it('starts minimized with a glow and opens into an opaque overlay over the video', () => {
     const { container } = render(
       <CueOverlay
         cards={[first, second]}
@@ -70,6 +70,12 @@ describe('CueOverlay', () => {
         onJump={jest.fn()}
       />,
     );
+
+    expect(container.querySelector('[data-cue-overlay]')).toBeNull();
+    const show = screen.getByRole('button', { name: 'Show cue' });
+    expect(show).toHaveAttribute('data-cue-glow', 'true');
+    expect(show).not.toHaveClass('animate-cue-glow');
+    fireEvent.click(show);
 
     const overlay = container.querySelector('[data-cue-overlay]');
     expect(overlay).not.toBeNull();
@@ -131,6 +137,7 @@ describe('CueOverlay', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show cue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous death' }));
     expect(onSelectCard).toHaveBeenCalledWith(first);
 
@@ -151,17 +158,22 @@ describe('CueOverlay', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hide cue' }));
-    expect(document.querySelector('[data-cue-overlay]')).toBeNull();
-
     const toggle = screen.getByRole('button', { name: 'Show cue' });
     expect(toggle).toHaveAttribute('data-cue-toggle');
     expect(toggle).toHaveAttribute('data-actionable', 'false');
+    expect(toggle).toHaveAttribute('data-cue-glow', 'true');
     expect(toggle).toHaveClass('bg-background');
 
     fireEvent.click(toggle);
     expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
     expect(document.querySelector('[data-cue-card="death-1"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide cue' }));
+    expect(document.querySelector('[data-cue-overlay]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show cue' })).toHaveAttribute(
+      'data-cue-glow',
+      'false',
+    );
   });
 
   it('turns the cue toggle amber when a card has an actionable insight', () => {
@@ -174,16 +186,15 @@ describe('CueOverlay', () => {
       />,
     );
 
-    const hide = screen.getByRole('button', { name: 'Hide cue' });
-    expect(hide).toHaveAttribute('data-actionable', 'true');
-    expect(hide).toHaveClass('bg-amber-400');
-
-    fireEvent.click(hide);
     const toggle = screen.getByRole('button', { name: 'Show cue' });
     expect(toggle).toHaveAttribute('data-actionable', 'true');
+    expect(toggle).toHaveAttribute('data-cue-glow', 'true');
     expect(toggle).toHaveClass('bg-amber-400');
 
     fireEvent.click(toggle);
+    const hide = screen.getByRole('button', { name: 'Hide cue' });
+    expect(hide).toHaveAttribute('data-actionable', 'true');
+    expect(hide).toHaveClass('bg-amber-400');
     expect(
       document.querySelector('[data-next-action="delayDefensive"]'),
     ).not.toBeNull();
@@ -198,6 +209,7 @@ describe('CueOverlay', () => {
         onJump={jest.fn()}
       />,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Show cue' }));
     expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
 
     rerender(
@@ -228,6 +240,7 @@ describe('CueOverlay', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show cue' }));
     expect(document.querySelector('[data-cue-overlay]')).not.toBeNull();
     expect(
       screen.getByText('This cue is for the latest pull.'),
@@ -242,6 +255,7 @@ describe('CueOverlay', () => {
     render(
       <CueOverlay cards={[first]} videoAttached={false} onJump={jest.fn()} />,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Show cue' }));
     expect(
       screen.getByRole('button', { name: 'Video not attached yet' }),
     ).toBeDisabled();

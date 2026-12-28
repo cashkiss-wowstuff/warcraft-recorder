@@ -22,10 +22,14 @@ import {
   LockOpen,
   CloudUpload,
   CloudDownload,
-  ArrowLeftFromLine,
-  ArrowRightToLine,
-  Cloud,
+  Clapperboard,
+  Copy,
+  ExternalLink,
+  MessageSquare,
+  MessageSquareMore,
 } from 'lucide-react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faDiscord } from '@fortawesome/free-brands-svg-icons';
 import { getLocalePhrase } from 'localisation/translations';
 import { VideoCategory } from '../types/VideoCategory';
 import SearchBar from './SearchBar';
@@ -33,7 +37,7 @@ import VideoMarkerToggles from './VideoMarkerToggles';
 import { useSettings } from './useSettings';
 import {
   findClipParent,
-  getFriendlyCodecName,
+  getKillVideoSources,
   getVideoCategoryFilter,
   getVideoParent,
   getVideoStorageFilter,
@@ -50,7 +54,6 @@ import { Direction } from 're-resizable/lib/resizer';
 import VideoPlayer, { VideoPlayerRef } from './VideoPlayer';
 import { FilterLabel } from './components/Label/Label';
 import { ResizeHandle } from './components/ResizeHandle/ResizeHandle';
-import ViewpointSelection from './components/Viewpoints/ViewpointSelection';
 import useVideoSelectionTable from './components/Tables/useVideoSelectionTable';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DateRangePicker from './DateRangePicker';
@@ -58,14 +61,20 @@ import StorageFilterToggle from './StorageFilterToggle';
 import VideoCorrelator from './VideoCorrelator';
 import { Phrase } from 'localisation/phrases';
 import BulkTransferDialog from './BulkTransferDialog';
-import VideoChat from './VideoChat';
-import ConfirmChatNamePrompt from './ConfirmChatNamePrompt';
+import VideoChatDialog from './VideoChatDialog';
 import LockDialog from './LockDialog';
 import TagDialog from './TagDialog';
 import KillVideoDialog from './components/KillVideo/KillVideoDialog';
 import useVideoActions from './useVideoActions';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { CueSurfaceControls } from './cueJump';
+import type { RowContextMenuAction } from './components/Tables/RowContextMenu';
+import {
+  copyClipToClipboard,
+  isLocalCopyClip,
+  uploadClipToDiscord,
+} from './clipActions';
+import { isLocalDiscordClip } from './discord';
 
 interface IProps {
   category: VideoCategory;
@@ -131,7 +140,11 @@ const CategoryPage = (props: IProps) => {
   const [killDialogVideoTargetId, setKillDialogVideoTargetId] = useState<
     string | null
   >(null);
+  const [deleteDialogTargetIds, setDeleteDialogTargetIds] = useState<string[]>(
+    [],
+  );
   const [isResizingPlayer, setIsResizingPlayer] = useState(false);
+  const [viewpointsOpen, setViewpointsOpen] = useState(false);
   const [, setPlayerResizeTick] = useState(0);
 
   // The category state, recalculated only when required.
@@ -196,7 +209,7 @@ const CategoryPage = (props: IProps) => {
           multiPlayerMode: false,
           playing: false,
           videoFilterTags: [],
-          storageFilter: StorageFilter.BOTH,
+          storageFilter: StorageFilter.DISK,
           dateRangeFilter: {
             startDate: null,
             endDate: null,
@@ -212,14 +225,175 @@ const CategoryPage = (props: IProps) => {
     parentLookupMap,
     appState,
     setAppState,
-    setVideoState,
-    getClipParent,
-    goToClipParent,
-    setDialog,
-    setLockDialogVideoTargetId,
-    setTagDialogVideoTargetId,
-    setKillDialogVideoTargetId,
   );
+
+  const getRowActions = (video: RendererVideo): RowContextMenuAction[] => {
+    const group = [video, ...video.multiPov];
+    const isGroup = group.length > 1;
+    const allProtected = group.every((v) => v.isProtected);
+    const lock = !allProtected;
+    const lockNoPermission = isGroup
+      ? false
+      : (!write && Boolean(video.cloud)) ||
+        (!del && Boolean(video.cloud) && video.isProtected);
+    const lockPending = isPending(isGroup ? group : [video]);
+    const foundTag = group.map((v) => v.tag).find((t) => t);
+    const tagNoPermission = !isGroup && !write && Boolean(video.cloud);
+    const tagTitle = foundTag
+      ? foundTag.length > 50
+        ? `${foundTag.slice(0, 50)}...`
+        : foundTag
+      : getLocalePhrase(language, Phrase.TagButtonTooltip);
+    const sources = getKillVideoSources(group);
+    const killDisabled = sources.length < 2;
+    const deleteNoPermission = !del && group.some((v) => v.cloud);
+
+    const clipActions: RowContextMenuAction[] = [];
+
+    if (video.category === VideoCategory.Clips) {
+      const clip = video as RendererClip;
+      const sourceDisabled = getClipParent(clip) === undefined;
+      const copyDisabled = !isLocalCopyClip(clip);
+      const discordDisabled = !isLocalDiscordClip(clip);
+
+      const copyLabel = getLocalePhrase(language, Phrase.CopyClipTooltip);
+      const sourceLabel = getLocalePhrase(language, Phrase.ClipSourceTooltip);
+      const discordLabel = getLocalePhrase(
+        language,
+        Phrase.DiscordUploadTooltip,
+      );
+
+      clipActions.push(
+        {
+          key: 'copy-clip',
+          label: copyLabel,
+          icon: <Copy size={14} aria-hidden="true" />,
+          disabled: copyDisabled,
+          title: copyDisabled
+            ? getLocalePhrase(language, Phrase.CopyClipUnavailableTooltip)
+            : copyLabel,
+          onSelect: () => {
+            void copyClipToClipboard(clip);
+          },
+        },
+        {
+          key: 'go-to-source',
+          label: sourceLabel,
+          icon: <ExternalLink size={14} aria-hidden="true" />,
+          disabled: sourceDisabled,
+          title: sourceDisabled
+            ? getLocalePhrase(language, Phrase.ClipSourceUnavailableTooltip)
+            : sourceLabel,
+          onSelect: () => goToClipParent(clip),
+        },
+        {
+          key: 'upload-to-discord',
+          label: discordLabel,
+          icon: (
+            <FontAwesomeIcon
+              icon={faDiscord}
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            />
+          ),
+          disabled: discordDisabled,
+          title: discordDisabled
+            ? getLocalePhrase(language, Phrase.DiscordUploadUnavailableTooltip)
+            : discordLabel,
+          onSelect: () => {
+            void uploadClipToDiscord(clip);
+          },
+        },
+      );
+    }
+
+    return [
+      ...clipActions,
+      {
+        key: 'lock',
+        label: getLocalePhrase(
+          language,
+          lock ? Phrase.StarSelected : Phrase.UnstarSelected,
+        ),
+        icon: lock ? (
+          <LockKeyhole size={14} aria-hidden="true" />
+        ) : (
+          <LockOpen size={14} aria-hidden="true" />
+        ),
+        disabled: lockNoPermission || lockPending,
+        title: lockNoPermission
+          ? getLocalePhrase(language, Phrase.GuildNoPermission)
+          : undefined,
+        onSelect: () => {
+          if (isGroup) {
+            setLockDialogVideoTargetId(video.uniqueId);
+            setDialog(DialogType.LOCK);
+          } else {
+            run({ type: 'protect', value: lock }, [video]);
+          }
+        },
+      },
+      {
+        key: 'tag',
+        label: getLocalePhrase(language, Phrase.TableHeaderTag),
+        icon: foundTag ? (
+          <MessageSquareMore size={14} aria-hidden="true" />
+        ) : (
+          <MessageSquare size={14} aria-hidden="true" />
+        ),
+        disabled: tagNoPermission,
+        title: tagNoPermission
+          ? getLocalePhrase(language, Phrase.GuildNoPermission)
+          : tagTitle,
+        onSelect: () => {
+          setTagDialogVideoTargetId(video.uniqueId);
+          setDialog(DialogType.TAG);
+        },
+      },
+      {
+        key: 'video-editor',
+        label: getLocalePhrase(language, Phrase.KillVideoCreatorTitle),
+        icon: <Clapperboard size={14} aria-hidden="true" />,
+        disabled: killDisabled,
+        title: getLocalePhrase(
+          language,
+          killDisabled
+            ? Phrase.KillVideoCreatorTooltipNotEnoughPov
+            : Phrase.KillVideoCreatorTooltip,
+        ),
+        onSelect: () => {
+          setKillDialogVideoTargetId(video.uniqueId);
+          setDialog(DialogType.KILL);
+        },
+      },
+      {
+        key: 'delete',
+        label: getLocalePhrase(language, Phrase.DeleteButtonTooltip),
+        icon: <Trash size={14} aria-hidden="true" />,
+        disabled: deleteNoPermission,
+        title: deleteNoPermission
+          ? getLocalePhrase(language, Phrase.GuildNoPermission)
+          : getLocalePhrase(language, Phrase.DeleteButtonTooltip),
+        variant: 'destructive',
+        onSelect: () => {
+          setDeleteDialogTargetIds([video.uniqueId]);
+          setDialog(DialogType.DELETE);
+        },
+      },
+    ];
+  };
+
+  const selectedRows = table.getSelectedRowModel().rows;
+  const activeParentVideo =
+    selectedRows[0]?.original ?? filteredState[0] ?? undefined;
+
+  // Only try to find a chat video if we have a video with cloud storage,
+  // a start time and a hash, else we cannot find the chat correlator.
+  const chatVideo = activeParentVideo
+    ? [activeParentVideo, ...activeParentVideo.multiPov].find(
+        (rv) => rv.cloud && rv.uniqueHash && rv.start,
+      )
+    : undefined;
 
   const haveVideos = categoryState.length > 0;
   const isClips = category === VideoCategory.Clips;
@@ -254,37 +428,6 @@ const CategoryPage = (props: IProps) => {
     };
   }, [playerHeightRef]);
 
-  const renderChat = (video: RendererVideo | undefined) => {
-    if (!video) {
-      return (
-        <div className="flex-1 flex flex-col items-center justify-center text-foreground text-sm font-bold">
-          <Cloud size={35} className="mb-2" />
-          {getLocalePhrase(language, Phrase.ChatUploadToCloudText)}
-        </div>
-      );
-    }
-
-    if (config.cloudAccountName !== config.chatUserNameAgreed) {
-      return (
-        <ConfirmChatNamePrompt
-          cloudAccountName={config.cloudAccountName}
-          setConfig={setConfig}
-          language={language}
-        />
-      );
-    }
-
-    return (
-      <VideoChat
-        key={video.videoName}
-        videoPlayerRef={videoPlayerRef}
-        video={video}
-        language={language}
-        deletePermissions={del}
-      />
-    );
-  };
-
   /**
    * Handle a resize event.
    */
@@ -295,99 +438,6 @@ const CategoryPage = (props: IProps) => {
   ) => {
     const height = element.clientHeight;
     playerHeightRef.current = height;
-  };
-
-  const renderDrawerOpen = (
-    appVersion: string | undefined,
-    encoder: string | undefined,
-  ) => {
-    // Only the first row in the selection is relevant for the drawer display.
-    const selectedRows = table.getSelectedRowModel().rows;
-    const selectedRow = selectedRows[0];
-    let activeParentVideo = null;
-
-    if (selectedRow) {
-      activeParentVideo = selectedRow.original;
-    } else if (filteredState.length > 0) {
-      activeParentVideo = filteredState[0];
-    }
-
-    // Only try to find a chat video if we have a video with cloud storage,
-    // a start time and a hash, else we cannot find the chat correlator.
-    let chatVideo: RendererVideo | undefined = undefined;
-
-    if (activeParentVideo) {
-      chatVideo = [activeParentVideo, ...activeParentVideo.multiPov].find(
-        (rv) => rv.cloud && rv.uniqueHash && rv.start,
-      );
-    }
-
-    if (activeParentVideo) {
-      chatVideo = [activeParentVideo, ...activeParentVideo.multiPov].find(
-        (rv) => rv.cloud && rv.uniqueHash && rv.start,
-      );
-    }
-    const renderTextDescr = () => {
-      return (
-        <div className="flex items-center justify-start w-full h-[40px] pt-2 mx-2 text-sm font-bold text-foreground">
-          {appVersion && (
-            <>
-              {getLocalePhrase(language, Phrase.RecordedAt)} v{appVersion}.{' '}
-            </>
-          )}
-          {encoder && (
-            <>
-              {getLocalePhrase(language, Phrase.EncodedWith)}{' '}
-              {getFriendlyCodecName(encoder)}.
-            </>
-          )}
-        </div>
-      );
-    };
-
-    return (
-      <div className="max-w-[500px] min-w-[500px] h-full bg-background-higher flex flex-col mx-2 gap-y-2">
-        <div className="flex items-start">
-          <Button
-            onClick={() =>
-              setAppState((prev) => ({ ...prev, chatOpen: false }))
-            }
-            variant="ghost"
-            className="mt-2"
-            size="xs"
-          >
-            <ArrowRightToLine size={18} />
-          </Button>
-          {renderTextDescr()}
-        </div>
-        <div className="flex items-center justify-center w-full">
-          {activeParentVideo && (
-            <ViewpointSelection
-              video={activeParentVideo}
-              appState={appState}
-              setAppState={setAppState}
-              persistentProgressRef={persistentProgressRef}
-            />
-          )}
-        </div>
-        {renderChat(chatVideo)}
-      </div>
-    );
-  };
-
-  const renderDrawerClosed = () => {
-    return (
-      <div className="h-full relative">
-        <Button
-          onClick={() => setAppState((prev) => ({ ...prev, chatOpen: true }))}
-          variant="ghost"
-          className="absolute top-0 right-0 m-2"
-          size="xs"
-        >
-          <ArrowLeftFromLine size={18} />
-        </Button>
-      </div>
-    );
   };
 
   /**
@@ -404,14 +454,8 @@ const CategoryPage = (props: IProps) => {
     const videosToPlay =
       selectedVideos.length > 0 ? selectedVideos : povs.slice(0, 1);
 
-    const selectedVideoAppVersion =
-      videosToPlay.length > 1 ? undefined : videosToPlay[0].appVersion;
-
-    const selectedVideoEncoder =
-      videosToPlay.length > 1 ? undefined : videosToPlay[0].encoder;
-
     const resizeLabel = getLocalePhrase(language, Phrase.ResizePlayerTooltip);
-    const minPlayerHeight = chatOpen ? 500 : 160;
+    const minPlayerHeight = 160;
     const maxPlayerHeight = Math.max(minPlayerHeight, window.innerHeight - 96);
 
     const applyPlayerHeight = (height: number) => {
@@ -492,8 +536,9 @@ const CategoryPage = (props: IProps) => {
             left: 0,
             top: 'auto',
             height: '6px',
-            bottom: 0,
+            bottom: '-3px',
             position: 'absolute',
+            zIndex: 30,
           },
         }}
         handleComponent={{
@@ -513,24 +558,24 @@ const CategoryPage = (props: IProps) => {
           ),
         }}
       >
-        <div className="flex h-full w-full">
-          <VideoPlayer
-            ref={videoPlayerRef}
-            instantReplay={null}
-            key={videosToPlay.map((rv) => rv.videoName + rv.cloud).join(', ')}
-            videos={videosToPlay}
-            filteredState={filteredState}
-            persistentProgressRef={persistentProgressRef}
-            config={config}
-            appState={appState}
-            setAppState={setAppState}
-            cue={cue}
-          />
-
-          {chatOpen &&
-            renderDrawerOpen(selectedVideoAppVersion, selectedVideoEncoder)}
-          {!chatOpen && renderDrawerClosed()}
-        </div>
+        <VideoPlayer
+          ref={videoPlayerRef}
+          instantReplay={null}
+          key={videosToPlay.map((rv) => rv.videoName + rv.cloud).join(', ')}
+          videos={videosToPlay}
+          filteredState={filteredState}
+          persistentProgressRef={persistentProgressRef}
+          config={config}
+          appState={appState}
+          setAppState={setAppState}
+          cue={cue}
+          viewpointVideo={activeParentVideo}
+          viewpointsOpen={viewpointsOpen}
+          onViewpointsOpenChange={setViewpointsOpen}
+          onOpenChat={() =>
+            setAppState((prev) => ({ ...prev, chatOpen: true }))
+          }
+        />
       </Resizable>
     );
   };
@@ -659,28 +704,19 @@ const CategoryPage = (props: IProps) => {
       return (
         <Tooltip content={tooltip}>
           <div>
-            <DeleteDialog
-              open={dialog === DialogType.DELETE}
-              onOpenChange={setDeleteDialog}
-              targetVideoIds={ids}
-              parentLookupMap={parentLookupMap}
-              setVideoState={setVideoState}
-              language={language}
-              appState={appState}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={disabled}
+              aria-label={getLocalePhrase(language, Phrase.DeleteButtonTooltip)}
+              className={bulkButtonClass}
+              onClick={() => {
+                setDeleteDialogTargetIds(ids);
+                setDialog(DialogType.DELETE);
+              }}
             >
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={disabled}
-                aria-label={getLocalePhrase(
-                  language,
-                  Phrase.DeleteButtonTooltip,
-                )}
-                className={bulkButtonClass}
-              >
-                <Trash size={13} aria-hidden="true" />
-              </Button>
-            </DeleteDialog>
+              <Trash size={13} aria-hidden="true" />
+            </Button>
           </div>
         </Tooltip>
       );
@@ -771,20 +807,15 @@ const CategoryPage = (props: IProps) => {
     return (
       <>
         <div className="relative z-20 flex w-full flex-wrap items-end gap-x-2 gap-y-1 border-y border-video-border/70 bg-background px-4 py-0.5">
-          <MultiPovPlaybackToggles
-            appState={appState}
-            setAppState={setAppState}
-            allowMultiPlayer={allowMultiPlayer}
-            opts={multiPlayerOpts}
-          />
-          {!isClips && (
-            <VideoMarkerToggles
-              category={category}
-              config={config}
-              setConfig={setConfig}
-              appState={appState}
-            />
-          )}
+          <div className="flex shrink-0 flex-col">
+            {renderSelectionLabel()}
+            <div className="flex h-6 items-center gap-x-1">
+              {config.cloudUpload && renderBulkTransferButton(true)}
+              {config.cloudStorage && renderBulkTransferButton(false)}
+              {renderBulkLockButton()}
+              {renderBulkDeleteButton()}
+            </div>
+          </div>
 
           <div className="flex min-w-[260px] flex-[2] items-end gap-x-1.5">
             <div className="min-w-[180px] flex-1">
@@ -813,14 +844,21 @@ const CategoryPage = (props: IProps) => {
             </div>
           </div>
 
-          <div className="ml-auto flex shrink-0 flex-col">
-            {renderSelectionLabel()}
-            <div className="flex h-6 items-center gap-x-1">
-              {config.cloudUpload && renderBulkTransferButton(true)}
-              {config.cloudStorage && renderBulkTransferButton(false)}
-              {renderBulkLockButton()}
-              {renderBulkDeleteButton()}
-            </div>
+          <div className="ml-auto flex shrink-0 items-end gap-x-2">
+            <MultiPovPlaybackToggles
+              appState={appState}
+              setAppState={setAppState}
+              allowMultiPlayer={allowMultiPlayer}
+              opts={multiPlayerOpts}
+            />
+            {!isClips && (
+              <VideoMarkerToggles
+                category={category}
+                config={config}
+                setConfig={setConfig}
+                appState={appState}
+              />
+            )}
           </div>
         </div>
         <div className="w-full h-full overflow-hidden">
@@ -849,12 +887,22 @@ const CategoryPage = (props: IProps) => {
             parentLookupMap={parentLookupMap}
             language={language}
           />
+          <DeleteDialog
+            open={dialog === DialogType.DELETE}
+            onOpenChange={setDeleteDialog}
+            targetVideoIds={deleteDialogTargetIds}
+            parentLookupMap={parentLookupMap}
+            setVideoState={setVideoState}
+            language={language}
+            appState={appState}
+          />
           <VideoSelectionTable
             table={table}
             appState={appState}
             setAppState={setAppState}
             persistentProgressRef={persistentProgressRef}
             dialogOpen={dialog !== DialogType.NONE}
+            getRowActions={getRowActions}
           />
         </div>
       </>
@@ -903,6 +951,18 @@ const CategoryPage = (props: IProps) => {
       <div className="flex flex-col h-full w-full bg-background-higher pt-[32px]">
         {getVideoPlayer()}
         {getVideoSelection()}
+        <VideoChatDialog
+          open={chatOpen}
+          onOpenChange={(open) =>
+            setAppState((prev) => ({ ...prev, chatOpen: open }))
+          }
+          video={chatVideo}
+          config={config}
+          setConfig={setConfig}
+          language={language}
+          deletePermissions={del}
+          videoPlayerRef={videoPlayerRef}
+        />
       </div>
     );
   };

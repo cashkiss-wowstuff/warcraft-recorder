@@ -15,7 +15,6 @@ import {
   Sword,
   Swords,
   CirclePlay,
-  ListChecks,
   ChevronRight,
 } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -58,14 +57,11 @@ import { getCategoryIndex } from './rendererutils';
 import Menu from './components/Menu';
 import Separator from './components/Separator/Separator';
 import TestButton from './TestButton';
-import { CUE_CARD_FEATURE_ENABLED } from '../types/featureFlags';
-import DiscordButton from './DiscordButton';
 import ApplicationStatusCard from './containers/ApplicationStatusCard/ApplicationStatusCard';
 import { ScrollArea } from './components/ScrollArea/ScrollArea';
 import UpdateNotifier from './containers/UpdateNotifier/UpdateNotifier';
 import CloudStatusCard from './containers/ApplicationStatusCard/CloudStatusCard';
 import { Phrase } from 'localisation/phrases';
-import PatreonButton from './PatreonButton';
 import { Button } from './components/Button/Button';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DiagnosticsDialog from './DiagnosticsDialog';
@@ -73,6 +69,8 @@ import { cn } from './components/utils';
 import { ResizeHandle } from './components/ResizeHandle/ResizeHandle';
 
 const ipc = window.electron.ipcRenderer;
+
+const SIDEBAR_ICON_SIZE = 18;
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -199,11 +197,11 @@ const SideMenu = (props: IProps) => {
       return <></>;
     }
 
-    let icon = <CirclePlay size={20} />;
+    let icon = <CirclePlay size={SIDEBAR_ICON_SIZE} />;
     let tooltip = getLocalePhrase(language, Phrase.StartManualRecordingTooltip);
 
     if (recorderStatus === RecStatus.Recording) {
-      icon = <CircleStop size={20} />;
+      icon = <CircleStop size={SIDEBAR_ICON_SIZE} />;
       tooltip = getLocalePhrase(language, Phrase.StopManualRecordingTooltip);
     }
 
@@ -259,7 +257,7 @@ const SideMenu = (props: IProps) => {
             ipc.startManualFromReplayBuffer();
           }}
         >
-          <CircleFadingPlay size={20} />
+          <CircleFadingPlay size={SIDEBAR_ICON_SIZE} />
         </Button>
       </Tooltip>
     );
@@ -326,7 +324,7 @@ const SideMenu = (props: IProps) => {
           >
             {/* Duration sits under the icon to leave the width for the label. */}
             <span className="flex flex-col items-center shrink-0 w-6">
-              <ClockArrowDown size={20} />
+              <ClockArrowDown size={SIDEBAR_ICON_SIZE} />
               {!disabled && (
                 <span className="text-[10px] leading-none opacity-75 font-mono tabular-nums mt-0.5">
                   {formatBufferDuration(replayBufferSeconds)}
@@ -364,17 +362,18 @@ const SideMenu = (props: IProps) => {
     return (
       <Menu.Item value={tabCategory} className="py-[4px]">
         <Menu.Item.Icon>
-          {typeof tabIcon === 'string' ? (
-            <img
-              src={tabIcon}
-              alt={tabCategory}
-              width="25"
-              height="25"
-              style={{ transform: 'translate(-15px, 0px)' }}
-            />
-          ) : (
-            tabIcon
-          )}
+          <span className="flex h-full w-full items-center justify-center">
+            {typeof tabIcon === 'string' ? (
+              <img
+                src={tabIcon}
+                alt={tabCategory}
+                width={SIDEBAR_ICON_SIZE}
+                height={SIDEBAR_ICON_SIZE}
+              />
+            ) : (
+              tabIcon
+            )}
+          </span>
         </Menu.Item.Icon>
         {getLocaleCategoryLabel(language, tabCategory)}
         {tabCategory === VideoCategory.Manual && renderManualStopStartButton()}
@@ -383,42 +382,6 @@ const SideMenu = (props: IProps) => {
           value={numCategoryVideos}
           pulse={videoPulses[tabCategory]}
         />
-      </Menu.Item>
-    );
-  };
-
-  const renderLatestPullTab = () => {
-    if (!CUE_CARD_FEATURE_ENABLED) {
-      return null;
-    }
-    return (
-      <Menu.Item value={Pages.LatestPull} className="py-[4px]">
-        <Menu.Item.Icon>
-          <ListChecks />
-        </Menu.Item.Icon>
-        Pull cue settings
-      </Menu.Item>
-    );
-  };
-
-  const renderSettingsTab = () => {
-    return (
-      <Menu.Item value={Pages.Settings} className="py-[4px]">
-        <Menu.Item.Icon>
-          <Cog />
-        </Menu.Item.Icon>
-        {getLocalePhrase(language, Phrase.GeneralButtonText)}
-      </Menu.Item>
-    );
-  };
-
-  const renderSceneTab = () => {
-    return (
-      <Menu.Item value={Pages.SceneEditor} className="py-[4px]">
-        <Menu.Item.Icon>
-          <MonitorCog />
-        </Menu.Item.Icon>
-        {getLocalePhrase(language, Phrase.SceneButtonText)}
       </Menu.Item>
     );
   };
@@ -451,7 +414,10 @@ const SideMenu = (props: IProps) => {
         <Tooltip content={tooltip}>
           <span className="flex min-w-0 flex-1 items-center">
             <span className="mr-4 flex h-6 w-6 shrink-0 items-center justify-center">
-              <Radio className={cn('shrink-0', radioClassName)} />
+              <Radio
+                size={SIDEBAR_ICON_SIZE}
+                className={cn('shrink-0', radioClassName)}
+              />
             </span>
             <span className={textClassName}>
               {getLocalePhrase(language, Phrase.InstantReplayLabel)}
@@ -579,152 +545,207 @@ const SideMenu = (props: IProps) => {
     onSidebarWidthChange(sidebarDefaultWidth, true);
   };
 
-  const mythicPlusIcon = <FontAwesomeIcon icon={faDungeon} size="xl" />;
-  const raidsIcon = <FontAwesomeIcon icon={faDragon} size="lg" />;
+  const mythicPlusIcon = (
+    <FontAwesomeIcon
+      icon={faDungeon}
+      style={{ width: SIDEBAR_ICON_SIZE, height: SIDEBAR_ICON_SIZE }}
+    />
+  );
+  const raidsIcon = (
+    <FontAwesomeIcon
+      icon={faDragon}
+      style={{ width: SIDEBAR_ICON_SIZE, height: SIDEBAR_ICON_SIZE }}
+    />
+  );
   const resizeLabel = getLocalePhrase(language, Phrase.ResizeSidebarTooltip);
+  const generalSettingsLabel = getLocalePhrase(
+    language,
+    Phrase.GeneralButtonText,
+  );
+  const sceneSettingsLabel = getLocalePhrase(language, Phrase.SceneButtonText);
 
   return (
     <div
       id="side-menu"
       aria-hidden={sidebarCollapsed || undefined}
       className={cn(
-        'relative h-full shrink-0 flex-col items-center overflow-hidden bg-background px-4 pb-2 pt-8',
-        sidebarCollapsed ? 'hidden' : 'flex',
+        'relative h-full shrink-0',
+        sidebarCollapsed ? 'hidden' : 'block',
       )}
       style={{ width: sidebarWidth }}
     >
-      <ApplicationStatusCard
-        recorderStatus={recorderStatus}
-        activityStatus={activityStatus}
-        error={error}
-        micStatus={micStatus}
-        errorReports={errorReports}
-        savingStatus={savingStatus}
-        config={config}
-        appState={appState}
-        combatLoggingStatus={combatLoggingStatus}
-        setPreviewEnabled={setPreviewEnabled}
-      />
-      <CloudStatusCard
-        appState={appState}
-        setPreviewEnabled={setPreviewEnabled}
-      />
+      <div className="flex h-full w-full flex-col items-center overflow-hidden bg-background px-4 pb-2 pt-8">
+        <ApplicationStatusCard
+          recorderStatus={recorderStatus}
+          activityStatus={activityStatus}
+          error={error}
+          micStatus={micStatus}
+          errorReports={errorReports}
+          savingStatus={savingStatus}
+          config={config}
+          appState={appState}
+          combatLoggingStatus={combatLoggingStatus}
+          setPreviewEnabled={setPreviewEnabled}
+        />
+        <CloudStatusCard
+          appState={appState}
+          setPreviewEnabled={setPreviewEnabled}
+        />
 
-      <ScrollArea
-        className="w-full h-[calc(100%-80px)]"
-        withScrollIndicators={false}
-      >
-        <>
-          <Separator />
-          <button
-            type="button"
-            aria-expanded={replayExpanded}
-            aria-controls="sidebar-replay-options"
-            onClick={() => setReplayExpanded((expanded) => !expanded)}
-            className="flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs font-extrabold text-foreground transition-colors hover:bg-card/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-          >
-            <ChevronRight
-              size={14}
-              strokeWidth={2.5}
-              aria-hidden="true"
-              className={cn(
-                'shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-                replayExpanded && 'rotate-90',
-              )}
-            />
-            <span>{getLocalePhrase(language, Phrase.ReplaySectionLabel)}</span>
-          </button>
-          {replayExpanded && (
-            <div
-              id="sidebar-replay-options"
-              className="mt-1 flex w-full flex-col gap-y-1"
+        <ScrollArea
+          className="w-full h-[calc(100%-80px)]"
+          withScrollIndicators={false}
+        >
+          <>
+            <Separator />
+            <button
+              type="button"
+              aria-expanded={replayExpanded}
+              aria-controls="sidebar-replay-options"
+              onClick={() => setReplayExpanded((expanded) => !expanded)}
+              className="flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs font-extrabold text-foreground transition-colors hover:bg-card/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
             >
-              <Menu
-                className="min-w-0 w-full"
-                initialValue={
-                  appState.page === Pages.InstantReplay ? appState.page : false
-                }
-                onChange={handleChangePage}
+              <ChevronRight
+                size={14}
+                strokeWidth={2.5}
+                aria-hidden="true"
+                className={cn(
+                  'shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+                  replayExpanded && 'rotate-90',
+                )}
+              />
+              <span>
+                {getLocalePhrase(language, Phrase.ReplaySectionLabel)}
+              </span>
+            </button>
+            {replayExpanded && (
+              <div
+                id="sidebar-replay-options"
+                className="mt-1 flex w-full flex-col gap-y-1"
               >
-                {renderInstantReplayTab()}
-              </Menu>
-              {renderSaveBufferButton()}
+                <Menu
+                  className="min-w-0 w-full"
+                  initialValue={
+                    appState.page === Pages.InstantReplay
+                      ? appState.page
+                      : false
+                  }
+                  onChange={handleChangePage}
+                >
+                  {renderInstantReplayTab()}
+                </Menu>
+                {renderSaveBufferButton()}
+              </div>
+            )}
+            <Separator className="mb-4" />
+          </>
+
+          <Menu
+            initialValue={appState.page === Pages.None ? category : false}
+            onChange={handleChangeCategory}
+          >
+            <Menu.Label>
+              {getLocalePhrase(language, Phrase.RecordingsHeading)}
+            </Menu.Label>
+            {renderCategoryTab(
+              VideoCategory.TwoVTwo,
+              <Dice2 size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.ThreeVThree,
+              <Dice3 size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.FiveVFive,
+              <Dice5 size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.Skirmish,
+              <Sword size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.SoloShuffle,
+              <Swords size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(VideoCategory.MythicPlus, mythicPlusIcon)}
+            {renderCategoryTab(VideoCategory.Raids, raidsIcon)}
+            {renderCategoryTab(
+              VideoCategory.Battlegrounds,
+              <Goal size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.Manual,
+              <HardHat size={SIDEBAR_ICON_SIZE} />,
+            )}
+            {renderCategoryTab(
+              VideoCategory.Clips,
+              <Clapperboard size={SIDEBAR_ICON_SIZE} />,
+            )}
+          </Menu>
+        </ScrollArea>
+        <div className="mt-auto w-full">
+          <Separator className="mb-4" />
+          <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 [&_svg]:h-[18px] [&_svg]:w-[18px]">
+            <UpdateNotifier
+              updateAvailable={updateAvailable}
+              appState={appState}
+            />
+            <DiagnosticsDialog
+              appState={appState}
+              setPreviewEnabled={setPreviewEnabled}
+            >
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={getLocalePhrase(language, Phrase.Diagnostics)}
+              >
+                <FileText size={SIDEBAR_ICON_SIZE} />
+              </Button>
+            </DiagnosticsDialog>
+            <TestButton recorderStatus={recorderStatus} appState={appState} />
+            <Tooltip content={generalSettingsLabel}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={generalSettingsLabel}
+                aria-current={
+                  appState.page === Pages.Settings ? 'page' : undefined
+                }
+                onClick={() => handleChangePage(Pages.Settings)}
+              >
+                <Cog size={SIDEBAR_ICON_SIZE} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={sceneSettingsLabel}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={sceneSettingsLabel}
+                aria-current={
+                  appState.page === Pages.SceneEditor ? 'page' : undefined
+                }
+                onClick={() => handleChangePage(Pages.SceneEditor)}
+              >
+                <MonitorCog size={SIDEBAR_ICON_SIZE} />
+              </Button>
+            </Tooltip>
+          </div>
+          {!!appVersion && (
+            <div className="w-full mt-1 flex items-center justify-center gap-1.5 font-sans text-[11px] font-bold text-foreground opacity-75">
+              <span>
+                {getLocalePhrase(language, Phrase.Version)} {appVersion}
+              </span>
+              {isFork && (
+                <span
+                  className="rounded-full border border-primary/40 bg-primary/15 px-1.5 py-px text-[9px] font-bold uppercase leading-none tracking-wide text-primary"
+                  title="Warcraft Recorder fork build, updated from this fork"
+                >
+                  Fork
+                </span>
+              )}
             </div>
           )}
-        </>
-
-        <Menu
-          initialValue={appState.page === Pages.None ? category : false}
-          onChange={handleChangeCategory}
-        >
-          <Separator className="mb-4" />
-          <Menu.Label>
-            {getLocalePhrase(language, Phrase.RecordingsHeading)}
-          </Menu.Label>
-          {renderCategoryTab(VideoCategory.TwoVTwo, <Dice2 />)}
-          {renderCategoryTab(VideoCategory.ThreeVThree, <Dice3 />)}
-          {renderCategoryTab(VideoCategory.FiveVFive, <Dice5 />)}
-          {renderCategoryTab(VideoCategory.Skirmish, <Sword />)}
-          {renderCategoryTab(VideoCategory.SoloShuffle, <Swords />)}
-          {renderCategoryTab(VideoCategory.MythicPlus, mythicPlusIcon)}
-          {renderCategoryTab(VideoCategory.Raids, raidsIcon)}
-          {renderCategoryTab(VideoCategory.Battlegrounds, <Goal />)}
-          {renderCategoryTab(VideoCategory.Manual, <HardHat />)}
-          {renderCategoryTab(VideoCategory.Clips, <Clapperboard />)}
-        </Menu>
-        <Separator className="my-5" />
-        <Menu
-          initialValue={
-            appState.page === Pages.Settings ||
-            appState.page === Pages.SceneEditor ||
-            (CUE_CARD_FEATURE_ENABLED && appState.page === Pages.LatestPull)
-              ? appState.page
-              : false
-          }
-          onChange={handleChangePage}
-        >
-          <Menu.Label>
-            {getLocalePhrase(language, Phrase.SettingsHeading)}
-          </Menu.Label>
-          {renderLatestPullTab()}
-          {renderSettingsTab()}
-          {renderSceneTab()}
-        </Menu>
-      </ScrollArea>
-      <div className="mt-auto w-full">
-        <Separator className="mb-4" />
-        <div className="flex items-center justify-center gap-x-4">
-          <UpdateNotifier
-            updateAvailable={updateAvailable}
-            appState={appState}
-          />
-          <DiagnosticsDialog
-            appState={appState}
-            setPreviewEnabled={setPreviewEnabled}
-          >
-            <Button variant="ghost" size="icon">
-              <FileText size={20} />
-            </Button>
-          </DiagnosticsDialog>
-          <TestButton recorderStatus={recorderStatus} appState={appState} />
-          <DiscordButton appState={appState} />
-          <PatreonButton appState={appState} />
         </div>
-        {!!appVersion && (
-          <div className="w-full mt-1 flex items-center justify-center gap-1.5 font-sans text-[11px] font-bold text-foreground opacity-75">
-            <span>
-              {getLocalePhrase(language, Phrase.Version)} {appVersion}
-            </span>
-            {isFork && (
-              <span
-                className="rounded-full border border-primary/40 bg-primary/15 px-1.5 py-px text-[9px] font-bold uppercase leading-none tracking-wide text-primary"
-                title="Warcraft Recorder fork build, updated from this fork"
-              >
-                Fork
-              </span>
-            )}
-          </div>
-        )}
       </div>
       <ResizeHandle
         id="sidebar-resize-handle"
@@ -736,7 +757,7 @@ const SideMenu = (props: IProps) => {
         aria-valuenow={sidebarWidth}
         tabIndex={0}
         title={resizeLabel}
-        className="absolute right-0 top-0 z-20"
+        className="absolute right-0 top-0 z-20 translate-x-1/2"
         onPointerDown={startResize}
         onPointerMove={handleResizeMove}
         onPointerUp={finishResize}

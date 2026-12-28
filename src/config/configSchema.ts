@@ -725,6 +725,6 @@ export const configSchema = {
   showAllGamesLogPathSettings: {
     description: Phrase.ShowAllGamesLogPathSettingsDescription,
     type: 'boolean',
-    default: false,
+    default: true,
   },
 };

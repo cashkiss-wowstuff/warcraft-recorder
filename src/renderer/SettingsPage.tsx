@@ -9,17 +9,25 @@ import {
 import { ConfigurationSchema } from 'config/configSchema';
 import { getLocalePhrase } from 'localisation/translations';
 import {
+  Cloud,
+  Crown,
+  FileText,
+  Gamepad2,
   HardDrive,
   HeartPulse,
   History,
+  Keyboard,
   Languages,
   Monitor,
   Settings as SettingsGlyph,
+  Shield,
+  Swords,
 } from 'lucide-react';
 import GeneralSettings from './GeneralSettings';
 import DeathsSettings from './DeathsSettings';
+import DiscordUploadLog from './DiscordUploadLog';
 import ReplayBufferSettings from './ReplayBufferSettings';
-import FlavourSettings from './FlavourSettings';
+import FlavourSettings, { FlavourHeaderToggles } from './FlavourSettings';
 import PVESettings from './PVESettings';
 import PVPSettings from './PVPSettings';
 import CloudSettings from './CloudSettings';
@@ -29,7 +37,6 @@ import {
   TabsContent,
   TabsTrigger,
 } from './components/Tabs/Tabs';
-import Separator from './components/Separator/Separator';
 import { ScrollArea } from './components/ScrollArea/ScrollArea';
 import LocaleSettings from './LocaleSettings';
 import WindowsSettings from './WindowsSettings';
@@ -54,10 +61,6 @@ interface IProps {
   videoState: RendererVideo[];
   activityStatus: ActivityStatus | null;
 }
-
-const CategoryHeading = ({ children }: { children: React.ReactNode }) => (
-  <h2 className="text-foreground-lighter font-bold">{children}</h2>
-);
 
 const DIAL_RADIUS = 18;
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * DIAL_RADIUS;
@@ -219,7 +222,7 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   icon={<History size={12} aria-hidden="true" />}
                 />
 
-                <section className="settings-card settings-span7">
+                <section className="settings-card settings-span-primary">
                   <div className="settings-card-head">
                     <div className="settings-card-title">
                       <SettingsGlyph size={16} aria-hidden="true" />
@@ -243,7 +246,7 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   </div>
                 </section>
 
-                <section className="settings-card settings-span5">
+                <section className="settings-card settings-span-secondary">
                   <div className="settings-card-head">
                     <div className="settings-card-title">
                       <History size={16} aria-hidden="true" />
@@ -272,23 +275,33 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   </div>
                 </section>
 
-                <section className="settings-card settings-span12">
-                  <div className="settings-card-head settings-deaths-head">
-                    <div className="min-w-0">
-                      <div className="settings-card-title">
-                        <HeartPulse size={16} aria-hidden="true" />
-                        <h2>Deaths panel</h2>
-                      </div>
-                      <p className="settings-card-desc">
-                        {getLocalePhrase(
-                          language,
-                          Phrase.DeathsPanelDescription,
-                        )}
-                      </p>
+                <section className="settings-card settings-span-primary">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <HeartPulse size={16} aria-hidden="true" />
+                      <h2>Deaths panel</h2>
                     </div>
+                    <p className="settings-card-desc">
+                      {getLocalePhrase(language, Phrase.DeathsPanelDescription)}
+                    </p>
                   </div>
-                  <div className="settings-deaths-body">
+                  <div className="settings-card-body">
                     <DeathsSettings />
+                  </div>
+                </section>
+
+                <section className="settings-card settings-span-secondary settings-log-panel">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <FileText size={16} aria-hidden="true" />
+                      <h2>Discord upload log</h2>
+                    </div>
+                    <p className="settings-card-desc">
+                      Kept 90 days or 1000 rows; unresolved failures stay.
+                    </p>
+                  </div>
+                  <div className="settings-card-body settings-log-card-body">
+                    <DiscordUploadLog />
                   </div>
                 </section>
               </div>
@@ -315,7 +328,7 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   </div>
                 </header>
 
-                <section className="settings-card settings-span6">
+                <section className="settings-card settings-span-primary">
                   <div className="settings-card-head">
                     <div className="settings-card-title">
                       <Monitor size={16} aria-hidden="true" />
@@ -333,7 +346,7 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   </div>
                 </section>
 
-                <section className="settings-card settings-span6">
+                <section className="settings-card settings-span-secondary">
                   <div className="settings-card-head">
                     <div className="settings-card-title">
                       <Languages size={16} aria-hidden="true" />
@@ -356,67 +369,129 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
           </TabsContent>
 
           <TabsContent value="game">
-            <div className="p-4 flex flex-col gap-y-8">
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(appState.language, Phrase.GameSettingsLabel)}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <FlavourSettings
-                  recorderStatus={recorderStatus}
-                  config={config}
-                  setConfig={setConfig}
-                  appState={appState}
-                  combatLoggingStatus={combatLoggingStatus}
-                />
-              </div>
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(appState.language, Phrase.PVESettingsLabel)}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <PVESettings appState={appState} />
-              </div>
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(appState.language, Phrase.PVPSettingsLabel)}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <PVPSettings appState={appState} />
-              </div>
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(
-                    appState.language,
-                    Phrase.ManualRecordSettingsLabel,
-                  )}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <ManualSettings
-                  activityStatus={activityStatus}
-                  appState={appState}
-                  config={config}
-                  setConfig={setConfig}
-                />
+            <div className="settings-deck">
+              <div className="settings-grid">
+                <header className="settings-hero settings-hero-full">
+                  <div className="settings-hero-icon">
+                    <Gamepad2 size={20} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="settings-title">
+                      {getLocalePhrase(language, Phrase.SettingsPageGameHeader)}
+                    </h1>
+                  </div>
+                </header>
+
+                <section className="settings-card settings-span-primary">
+                  <div className="settings-card-head settings-card-head-row">
+                    <div className="settings-card-title">
+                      <Gamepad2 size={16} aria-hidden="true" />
+                      <h2>
+                        {getLocalePhrase(language, Phrase.GameSettingsLabel)}
+                      </h2>
+                    </div>
+                    <FlavourHeaderToggles
+                      recorderStatus={recorderStatus}
+                      config={config}
+                      setConfig={setConfig}
+                      appState={appState}
+                    />
+                  </div>
+                  <div className="settings-card-body">
+                    <FlavourSettings
+                      recorderStatus={recorderStatus}
+                      config={config}
+                      setConfig={setConfig}
+                      appState={appState}
+                      combatLoggingStatus={combatLoggingStatus}
+                    />
+                  </div>
+                </section>
+
+                <section className="settings-card settings-span-secondary">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <Shield size={16} aria-hidden="true" />
+                      <h2>
+                        {getLocalePhrase(language, Phrase.PVPSettingsLabel)}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="settings-card-body">
+                    <PVPSettings appState={appState} />
+                  </div>
+                </section>
+
+                <section className="settings-card settings-span-primary">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <Swords size={16} aria-hidden="true" />
+                      <h2>
+                        {getLocalePhrase(language, Phrase.PVESettingsLabel)}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="settings-card-body">
+                    <PVESettings appState={appState} />
+                  </div>
+                </section>
+
+                <section className="settings-card settings-span-secondary">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <Keyboard size={16} aria-hidden="true" />
+                      <h2>
+                        {getLocalePhrase(
+                          language,
+                          Phrase.ManualRecordSettingsLabel,
+                        )}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="settings-card-body">
+                    <ManualSettings
+                      activityStatus={activityStatus}
+                      appState={appState}
+                      config={config}
+                      setConfig={setConfig}
+                    />
+                  </div>
+                </section>
               </div>
             </div>
           </TabsContent>
           <TabsContent value="pro">
-            <div className="p-4 flex flex-col gap-y-8">
-              <div>
-                <CategoryHeading>
-                  {getLocalePhrase(
-                    appState.language,
-                    Phrase.CloudSettingsLabel,
-                  )}
-                </CategoryHeading>
-                <Separator className="mt-2 mb-4" />
-                <CloudSettings
-                  appState={appState}
-                  config={config}
-                  setConfig={setConfig}
-                  videoState={videoState}
-                />
+            <div className="settings-deck">
+              <div className="settings-grid">
+                <header className="settings-hero settings-hero-full">
+                  <div className="settings-hero-icon">
+                    <Crown size={20} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="settings-title">
+                      {getLocalePhrase(language, Phrase.SettingsPageProHeader)}
+                    </h1>
+                  </div>
+                </header>
+
+                <section className="settings-card settings-span-primary">
+                  <div className="settings-card-head">
+                    <div className="settings-card-title">
+                      <Cloud size={16} aria-hidden="true" />
+                      <h2>
+                        {getLocalePhrase(language, Phrase.CloudSettingsLabel)}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="settings-card-body">
+                    <CloudSettings
+                      appState={appState}
+                      config={config}
+                      setConfig={setConfig}
+                      videoState={videoState}
+                    />
+                  </div>
+                </section>
               </div>
             </div>
           </TabsContent>

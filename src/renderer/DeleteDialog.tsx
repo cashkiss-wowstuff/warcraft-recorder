@@ -8,7 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from './components/Dialog/Dialog';
 import { Button } from './components/Button/Button';
 import {
@@ -51,7 +50,6 @@ const byPlayerName = (a: RendererVideo, b: RendererVideo) => {
 type DeleteDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  children: ReactNode;
   targetVideoIds: Array<string>;
   language: Language;
   parentLookupMap: Map<string, RendererVideo>;
@@ -67,7 +65,6 @@ const DeleteDialog = (props: DeleteDialogProps) => {
     targetVideoIds,
     parentLookupMap,
     setVideoState,
-    children,
     appState,
   } = props;
   const { run, isPending } = useVideoActions(setVideoState, language);
@@ -289,7 +286,6 @@ const DeleteDialog = (props: DeleteDialogProps) => {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="max-w-[498px]">
         <DialogHeader>
           <DialogTitle>

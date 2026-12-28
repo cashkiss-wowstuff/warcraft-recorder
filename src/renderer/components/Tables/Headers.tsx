@@ -67,5 +67,3 @@ export const TypeHeader = (language: Language) => (
 export const ActivityHeader = (language: Language) => (
   <HeaderLabel>{getLocalePhrase(language, Phrase.Activity)}</HeaderLabel>
 );
-
-export const DetailsHeader = () => <span className="inline-flex" />;

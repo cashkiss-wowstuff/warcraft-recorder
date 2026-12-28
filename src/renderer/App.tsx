@@ -117,7 +117,7 @@ const WarcraftRecorder = () => {
     },
 
     // The storage filter.
-    storageFilter: StorageFilter.BOTH,
+    storageFilter: StorageFilter.DISK,
 
     // We use this to conditionally hide the recording preview.
     videoFullScreen: false,

@@ -7,7 +7,13 @@ import {
   Row,
   stockFeatures,
 } from '@tanstack/react-table';
-import React, { Fragment, RefObject, useCallback, useEffect } from 'react';
+import React, {
+  Fragment,
+  RefObject,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -26,6 +32,7 @@ import SelectAllShortcut from '../Shortcuts/SelectAllShortcut';
 import SelectMultiShortcut from '../Shortcuts/SelectMultiShortcut';
 import SelectRangeShortcut from '../Shortcuts/SelectRangeShortcut';
 import NavigateShortcut from '../Shortcuts/NavigateShortcut';
+import RowContextMenu, { RowContextMenuAction } from './RowContextMenu';
 
 interface IProps {
   table: ReturnType<typeof useVideoSelectionTable>;
@@ -33,6 +40,7 @@ interface IProps {
   setAppState: React.Dispatch<React.SetStateAction<AppState>>;
   persistentProgressRef: RefObject<number>;
   dialogOpen: boolean;
+  getRowActions: (video: RendererVideo) => RowContextMenuAction[];
 }
 
 /**
@@ -40,8 +48,14 @@ interface IProps {
  * columns for a quick overview, the ability to sort by column.
  */
 const VideoSelectionTable = (props: IProps) => {
-  const { appState, setAppState, persistentProgressRef, table, dialogOpen } =
-    props;
+  const {
+    appState,
+    setAppState,
+    persistentProgressRef,
+    table,
+    dialogOpen,
+    getRowActions,
+  } = props;
 
   const {
     videoFilterTags,
@@ -54,6 +68,58 @@ const VideoSelectionTable = (props: IProps) => {
   const { pageIndex, pageSize } = table.state.pagination;
   const selectedRowRef = React.useRef<HTMLTableRowElement>(null);
   const hasScrolledToSelection = React.useRef(false);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    video: RendererVideo;
+  } | null>(null);
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  /**
+   * Select only the given row and update the video player to play the
+   * preferred viewpoint.
+   */
+  const focusRow = useCallback(
+    (row: Row<typeof stockFeatures, RendererVideo>) => {
+      const selectedRows = table.getSelectedRowModel().rows;
+      const isSelected = selectedRows.some((r) => r.id === row.id);
+      const video = row.original;
+      const povs = [video, ...video.multiPov].sort(povDiskFirstNameSort);
+
+      let toSelect: RendererVideo | undefined;
+
+      if (preferredViewpoint) {
+        toSelect = povs.find((pov) => pov.player?._name === preferredViewpoint);
+      }
+
+      if (!toSelect) {
+        toSelect = povs[0];
+      }
+
+      if (!isSelected) {
+        persistentProgressRef.current = 0;
+      }
+
+      selectedRows.forEach((r) => {
+        if (r.id !== row.id) {
+          r.toggleSelected(false);
+        }
+      });
+
+      if (!isSelected) {
+        row.toggleSelected(true);
+      }
+
+      setAppState((prevState) => ({
+        ...prevState,
+        selectedVideos: toSelect ? [toSelect] : [],
+        multiPlayerMode: false,
+        playing: false,
+      }));
+    },
+    [persistentProgressRef, setAppState, table, preferredViewpoint],
+  );
 
   /**
    * Mark the row as selected and update the video player to play the first
@@ -69,7 +135,6 @@ const VideoSelectionTable = (props: IProps) => {
     ) => {
       const allRows = table.getSortedRowModel().rows;
       const selectedRows = table.getSelectedRowModel().rows;
-      const isSelected = selectedRows.some((r) => r.id === row.id);
       const targetIndex = allRows.findIndex((r) => r.id === row.id);
 
       if (event.shiftKey) {
@@ -98,43 +163,9 @@ const VideoSelectionTable = (props: IProps) => {
         return;
       }
 
-      const video = row.original;
-      const povs = [video, ...video.multiPov].sort(povDiskFirstNameSort);
-
-      let toSelect: RendererVideo | undefined;
-
-      if (preferredViewpoint) {
-        toSelect = povs.find((pov) => pov.player?._name === preferredViewpoint);
-      }
-
-      if (!toSelect) {
-        toSelect = povs[0];
-      }
-
-      if (!row.getIsSelected()) {
-        persistentProgressRef.current = 0;
-      }
-
-      // It's a regular click, so unselect any other selected rows.
-      selectedRows.forEach((r) => {
-        if (r.id !== row.id) {
-          r.getToggleSelectedHandler()(event);
-        }
-      });
-
-      // Make sure the clicked row is selected after we're done.
-      if (!isSelected) {
-        row.getToggleSelectedHandler()(event);
-      }
-
-      setAppState((prevState) => ({
-        ...prevState,
-        selectedVideos: toSelect ? [toSelect] : [],
-        multiPlayerMode: false,
-        playing: false,
-      }));
+      focusRow(row);
     },
-    [persistentProgressRef, setAppState, table, preferredViewpoint],
+    [focusRow, table],
   );
 
   /**
@@ -279,13 +310,8 @@ const VideoSelectionTable = (props: IProps) => {
   const renderIndividualHeader = (
     header: Header<typeof stockFeatures, RendererVideo, unknown>,
   ) => {
-    const isActionColumn = [
-      'Details',
-      'Source',
-      'Copy',
-      'Discord',
-      'Kill Video Creator',
-    ].includes(header.column.id);
+    const isSelectColumn = header.column.id === 'Select';
+    const isActionColumn = header.column.id === 'Select';
     const canSort = header.column.getCanSort() && !isActionColumn;
     const sorted = header.column.getIsSorted() as string | false;
 
@@ -346,7 +372,22 @@ const VideoSelectionTable = (props: IProps) => {
             )}
           </button>
         ) : (
-          <div className="flex h-9 min-w-0 items-center px-2">
+          <div
+            className={`flex h-9 min-w-0 items-center px-2 ${
+              isSelectColumn ? 'group/checkbox cursor-pointer select-none' : ''
+            }`}
+            onClick={
+              isSelectColumn
+                ? (event) => {
+                    event.stopPropagation();
+                    const headerTable = header.getContext().table;
+                    headerTable.toggleAllRowsSelected(
+                      !headerTable.getIsAllRowsSelected(),
+                    );
+                  }
+                : undefined
+            }
+          >
             {flexRender(header.column.columnDef.header, header.getContext())}
           </div>
         )}
@@ -379,6 +420,7 @@ const VideoSelectionTable = (props: IProps) => {
         ? 'auto'
         : cell.column.getSize();
 
+    const isSelectColumn = cell.column.id === 'Select';
     const isNumeric = ['Result', 'Pull', 'Duration', 'Date', 'Level'].includes(
       cell.column.id,
     );
@@ -386,15 +428,48 @@ const VideoSelectionTable = (props: IProps) => {
     return (
       <td
         className={`overflow-hidden px-2 align-middle ${
-          isNumeric ? 'tabular-nums' : ''
-        }`}
+          isSelectColumn ? 'group/checkbox cursor-pointer select-none' : ''
+        } ${isNumeric ? 'tabular-nums' : ''}`}
         key={cell.id}
         style={{ width }}
+        onClick={
+          isSelectColumn
+            ? (event) => {
+                event.stopPropagation();
+                cell.row.toggleSelected();
+              }
+            : undefined
+        }
       >
         {flexRender(cell.column.columnDef.cell, cell.getContext())}
       </td>
     );
   };
+
+  const handleRowContextMenu = useCallback(
+    (
+      event: React.MouseEvent<HTMLTableRowElement>,
+      row: Row<typeof stockFeatures, RendererVideo>,
+    ) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const selectedRows = table.getSelectedRowModel().rows;
+      const isOnlySelected =
+        selectedRows.length === 1 && selectedRows[0].id === row.id;
+
+      if (!isOnlySelected) {
+        focusRow(row);
+      }
+
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        video: row.original,
+      });
+    },
+    [focusRow, table],
+  );
 
   /**
    * Render the base row.
@@ -426,6 +501,7 @@ const VideoSelectionTable = (props: IProps) => {
         aria-selected={selected}
         className={className}
         onClick={(event) => onRowClick(event, row)}
+        onContextMenu={(event) => handleRowContextMenu(event, row)}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) {
             return;
@@ -536,9 +612,9 @@ const VideoSelectionTable = (props: IProps) => {
   };
 
   return (
-    <div className="w-full h-full overflow-hidden px-2">
+    <div className="w-full h-full overflow-hidden">
       <ScrollArea withScrollIndicators={false} className="h-full w-full">
-        <div className="pb-2 px-4">
+        <div className="px-2 pb-2">
           <table className="table-fixed w-full border-separate border-spacing-0">
             {renderTableHeader()}
             {renderTableBody()}
@@ -546,6 +622,14 @@ const VideoSelectionTable = (props: IProps) => {
           {renderPagnationButtons()}
         </div>
       </ScrollArea>
+      {contextMenu && (
+        <RowContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          actions={getRowActions(contextMenu.video)}
+          onClose={closeContextMenu}
+        />
+      )}
     </div>
   );
 };

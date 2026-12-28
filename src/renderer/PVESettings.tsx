@@ -1,12 +1,11 @@
 import { configSchema, ConfigurationSchema } from 'config/configSchema';
 import React from 'react';
-import { Info } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { AppState } from 'main/types';
 import { setConfigValues, useSettings } from './useSettings';
 import Switch from './components/Switch/Switch';
 import Label from './components/Label/Label';
-import { Tooltip } from './components/Tooltip/Tooltip';
+import SettingsInfo from './SettingsInfo';
 import { Input } from './components/Input/Input';
 import {
   Select,
@@ -103,20 +102,22 @@ const PVESettings = (props: IProps) => {
 
   const getRecordRaidSwitch = () => {
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="recordRaids" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.RecordRaidsLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.recordRaids.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="recordRaids"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(appState.language, Phrase.RecordRaidsLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.recordRaids.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('recordRaids', setRecordRaids)}
         </div>
       </div>
@@ -138,26 +139,25 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label
-          htmlFor="recordCurrentRaidEncountersOnly"
-          className="flex items-center"
-        >
-          {getLocalePhrase(
-            appState.language,
-            Phrase.RecordCurrentRaidsOnlyLabel,
-          )}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.recordCurrentRaidEncountersOnly.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="recordCurrentRaidEncountersOnly"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(
+              appState.language,
+              Phrase.RecordCurrentRaidsOnlyLabel,
+            )}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.recordCurrentRaidEncountersOnly.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch(
             'recordCurrentRaidEncountersOnly',
             setRecordCurrentRaidEncountersOnly,
@@ -178,29 +178,26 @@ const PVESettings = (props: IProps) => {
 
   const getRecordCalibrationChamberRow = () => {
     return (
-      <div className="flex flex-row gap-x-6">
-        <div className="flex flex-col">
+      <div className="settings-frow">
+        <div className="settings-copy">
           <Label
             htmlFor="recordCalibrationChamber"
-            className="flex items-center whitespace-nowrap"
+            className="settings-label flex items-center"
           >
             {getLocalePhrase(
               appState.language,
               Phrase.RecordCalibrationChamberLabel,
             )}
-            <Tooltip
+            <SettingsInfo
               content={getLocalePhrase(
                 appState.language,
                 configSchema.recordCalibrationChamber.description,
               )}
-              side="top"
-            >
-              <Info size={20} className="inline-flex ml-2" />
-            </Tooltip>
+            />
           </Label>
-          <div className="flex h-10 items-center">
-            {getSwitch('recordCalibrationChamber', setRecordCalibrationChamber)}
-          </div>
+        </div>
+        <div className="settings-ctl">
+          {getSwitch('recordCalibrationChamber', setRecordCalibrationChamber)}
         </div>
       </div>
     );
@@ -235,31 +232,38 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="minEncounterDuration" className="flex items-center">
-          {getLocalePhrase(
-            appState.language,
-            Phrase.MinimumEncounterDurationLabel,
-          )}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.minEncounterDuration.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="minEncounterDuration"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          value={
-            config.minEncounterDuration >= 0 ? config.minEncounterDuration : ''
-          }
-          name="minEncounterDuration"
-          disabled={!config.recordRaids}
-          onChange={setMinEncounterDuration}
-          type="numeric"
-        />
+            {getLocalePhrase(
+              appState.language,
+              Phrase.MinimumEncounterDurationLabel,
+            )}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.minEncounterDuration.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            value={
+              config.minEncounterDuration >= 0
+                ? config.minEncounterDuration
+                : ''
+            }
+            name="minEncounterDuration"
+            disabled={!config.recordRaids}
+            onChange={setMinEncounterDuration}
+            type="numeric"
+          />
+        </div>
       </div>
     );
   };
@@ -279,43 +283,47 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="minRaidDifficulty" className="flex items-center">
-          {getLocalePhrase(
-            appState.language,
-            Phrase.MinimumRaidDifficultyLabel,
-          )}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.minRaidDifficulty.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="minRaidDifficulty"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Select
-          onValueChange={setMinRaidDifficulty}
-          disabled={!config.recordRaids}
-          value={config.minRaidDifficulty}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue
-              placeholder={getLocalePhrase(
+            {getLocalePhrase(
+              appState.language,
+              Phrase.MinimumRaidDifficultyLabel,
+            )}
+            <SettingsInfo
+              content={getLocalePhrase(
                 appState.language,
-                Phrase.SelectDifficulty,
+                configSchema.minRaidDifficulty.description,
               )}
             />
-          </SelectTrigger>
-          <SelectContent>
-            {raidDifficultyOptions.map((difficulty) => (
-              <SelectItem key={difficulty.name} value={difficulty.name}>
-                {getLocalePhrase(appState.language, difficulty.phrase)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          </Label>
+        </div>
+        <div className="settings-ctl settings-ctl-select">
+          <Select
+            onValueChange={setMinRaidDifficulty}
+            disabled={!config.recordRaids}
+            value={config.minRaidDifficulty}
+          >
+            <SelectTrigger className="settings-select-trigger">
+              <SelectValue
+                placeholder={getLocalePhrase(
+                  appState.language,
+                  Phrase.SelectDifficulty,
+                )}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {raidDifficultyOptions.map((difficulty) => (
+                <SelectItem key={difficulty.name} value={difficulty.name}>
+                  {getLocalePhrase(appState.language, difficulty.phrase)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     );
   };
@@ -348,26 +356,31 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="raidOverrun" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.RaidOverrunLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.raidOverrun.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="raidOverrun"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          value={config.raidOverrun >= 0 ? config.raidOverrun : ''}
-          name="raidOverrun"
-          disabled={!config.recordRaids}
-          onChange={setRaidOverrun}
-          type="numeric"
-        />
+            {getLocalePhrase(appState.language, Phrase.RaidOverrunLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.raidOverrun.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            value={config.raidOverrun >= 0 ? config.raidOverrun : ''}
+            name="raidOverrun"
+            disabled={!config.recordRaids}
+            onChange={setRaidOverrun}
+            type="numeric"
+          />
+        </div>
       </div>
     );
   };
@@ -404,26 +417,31 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="dungeonOverrun" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.MythicPlusOverrunLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.dungeonOverrun.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="dungeonOverrun"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          value={config.dungeonOverrun >= 0 ? config.dungeonOverrun : ''}
-          name="dungeonOverrun"
-          disabled={!config.recordDungeons}
-          onChange={setDungeonOverrun}
-          type="numeric"
-        />
+            {getLocalePhrase(appState.language, Phrase.MythicPlusOverrunLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.dungeonOverrun.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            value={config.dungeonOverrun >= 0 ? config.dungeonOverrun : ''}
+            name="dungeonOverrun"
+            disabled={!config.recordDungeons}
+            onChange={setDungeonOverrun}
+            type="numeric"
+          />
+        </div>
       </div>
     );
   };
@@ -448,20 +466,22 @@ const PVESettings = (props: IProps) => {
 
   const getRecordDungeonSwitch = () => {
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor="recordDungeons" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.RecordMythicPlusLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.recordDungeons.description,
-            )}
-            side="top"
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor="recordDungeons"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(appState.language, Phrase.RecordMythicPlusLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.recordDungeons.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('recordDungeons', setRecordDungeons)}
         </div>
       </div>
@@ -495,27 +515,35 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="minKeystoneLevel" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.MinimumKeystoneLevelLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.minKeystoneLevel.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="minKeystoneLevel"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <Input
-          value={config.minKeystoneLevel >= 0 ? config.minKeystoneLevel : ''}
-          name="minKeystoneLevel"
-          disabled={!config.recordDungeons}
-          onChange={setMinKeystoneLevel}
-          type="numeric"
-          min={2}
-        />
+            {getLocalePhrase(
+              appState.language,
+              Phrase.MinimumKeystoneLevelLabel,
+            )}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.minKeystoneLevel.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
+          <Input
+            className="settings-input settings-input-num"
+            value={config.minKeystoneLevel >= 0 ? config.minKeystoneLevel : ''}
+            name="minKeystoneLevel"
+            disabled={!config.recordDungeons}
+            onChange={setMinKeystoneLevel}
+            type="numeric"
+            min={2}
+          />
+        </div>
       </div>
     );
   };
@@ -526,20 +554,22 @@ const PVESettings = (props: IProps) => {
     }
 
     return (
-      <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-        <Label htmlFor="recordChallengeModes" className="flex items-center">
-          {getLocalePhrase(appState.language, Phrase.ChallengeModeLabel)}
-          <Tooltip
-            content={getLocalePhrase(
-              appState.language,
-              configSchema.recordChallengeModes.description,
-            )}
-            side="top"
+      <div className="settings-frow settings-frow-cond">
+        <div className="settings-copy">
+          <Label
+            htmlFor="recordChallengeModes"
+            className="settings-label flex items-center"
           >
-            <Info size={20} className="inline-flex ml-2" />
-          </Tooltip>
-        </Label>
-        <div className="flex h-10 items-center">
+            {getLocalePhrase(appState.language, Phrase.ChallengeModeLabel)}
+            <SettingsInfo
+              content={getLocalePhrase(
+                appState.language,
+                configSchema.recordChallengeModes.description,
+              )}
+            />
+          </Label>
+        </div>
+        <div className="settings-ctl">
           {getSwitch('recordChallengeModes', setRecordChallengeModes)}
         </div>
       </div>
@@ -547,25 +577,17 @@ const PVESettings = (props: IProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-y-4">
-      <div className="flex flex-row gap-x-6">
-        {getRecordRaidSwitch()}
-        {getRecordCurrentEncountersOnlySwitch()}
-        {getMinEncounterDurationField()}
-        {getRaidOverrunField()}
-        {getMinRaidDifficultySelect()}
-      </div>
-
+    <div className="settings-form">
+      {getRecordRaidSwitch()}
+      {getRecordCurrentEncountersOnlySwitch()}
+      {getMinEncounterDurationField()}
+      {getRaidOverrunField()}
+      {getMinRaidDifficultySelect()}
       {getRecordCalibrationChamberRow()}
-
-      <div className="flex flex-col gap-y-2">
-        <div className="flex flex-row gap-x-6">
-          {getRecordDungeonSwitch()}
-          {getChallengeModeField()}
-          {getMinKeystoneLevelField()}
-          {getDungeonOverrunField()}
-        </div>
-      </div>
+      {getRecordDungeonSwitch()}
+      {getChallengeModeField()}
+      {getMinKeystoneLevelField()}
+      {getDungeonOverrunField()}
     </div>
   );
 };

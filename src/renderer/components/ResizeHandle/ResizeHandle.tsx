@@ -23,8 +23,8 @@ const ResizeHandle = React.forwardRef<HTMLDivElement, ResizeHandleProps>(
         className={cn(
           'group relative flex touch-none select-none items-center justify-center outline-none',
           horizontal
-            ? 'h-full w-full cursor-row-resize before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-transparent before:transition-colors hover:before:bg-primary/70 focus-visible:before:bg-primary'
-            : 'h-full w-1.5 cursor-col-resize before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-transparent before:transition-colors hover:before:bg-primary/70 focus-visible:before:bg-primary',
+            ? 'h-full w-full cursor-row-resize before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-transparent before:transition-colors hover:before:bg-primary/70 focus-visible:before:bg-primary'
+            : 'h-full w-1.5 cursor-col-resize before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-transparent before:transition-colors hover:before:bg-primary/70 focus-visible:before:bg-primary',
           active && 'before:bg-primary',
           className,
         )}

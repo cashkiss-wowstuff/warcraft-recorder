@@ -57,13 +57,16 @@ const PVPSettings = (props: IProps) => {
     changeFn: (checked: boolean) => void,
   ) => {
     return (
-      <div className="flex flex-col w-[140px]">
-        <Label htmlFor={preference} className="flex items-center">
-          {getLocalePhrase(appState.language, label)}
-        </Label>
-        <div className="flex h-10 items-center">
-          {getSwitch(preference, changeFn)}
+      <div className="settings-frow">
+        <div className="settings-copy">
+          <Label
+            htmlFor={preference}
+            className="settings-label flex items-center"
+          >
+            {getLocalePhrase(appState.language, label)}
+          </Label>
         </div>
+        <div className="settings-ctl">{getSwitch(preference, changeFn)}</div>
       </div>
     );
   };
@@ -123,7 +126,7 @@ const PVPSettings = (props: IProps) => {
   };
 
   return (
-    <div className="flex flex-row flex-wrap gap-x-4">
+    <div className="settings-form">
       {getSwitchForm('recordTwoVTwo', Phrase.Record2v2Label, setRecord2v2)}
       {getSwitchForm('recordThreeVThree', Phrase.Record3v3Label, setRecord3v3)}
       {getSwitchForm('recordFiveVFive', Phrase.Record5v5Label, setRecord5v5)}
