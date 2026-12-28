@@ -770,7 +770,7 @@ const CategoryPage = (props: IProps) => {
 
     return (
       <>
-        <div className="flex w-full flex-wrap items-end gap-x-2 gap-y-1 border-y border-video-border/70 bg-background px-4 py-0.5">
+        <div className="relative z-20 flex w-full flex-wrap items-end gap-x-2 gap-y-1 border-y border-video-border/70 bg-background px-4 py-0.5">
           <MultiPovPlaybackToggles
             appState={appState}
             setAppState={setAppState}
